@@ -9,6 +9,7 @@ All notable changes to vefkit are listed here. The format follows
 ### Added
 
 - Secret scan: detect Twilio API key SIDs (`twilio-key` rule).
+- Secret scan: detect Telegram bot tokens (`telegram-bot-token` rule).
 - `vefkit-allow-next-line` marker to suppress secret scan findings on the
   following line only (without allowing its own line).
 - `archive.allowSecrets`: patterns for files that are archived without a secret
