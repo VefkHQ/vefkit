@@ -21,18 +21,20 @@ up. The catch is that session logs are exactly where API keys get pasted.
 npm install -g @vefkhq/vefkit
 
 mkdir my-archive && cd my-archive && git init
-vefkit init                 # writes vefkit.config.json
-# edit "sources" in vefkit.config.json to point at your folders
-vefkit archive --dry-run    # see what would happen
-vefkit archive              # copy, scan, commit
+vefkit init ~/Documents/claude-exports   # writes vefkit.config.json with that folder as a source
+vefkit archive --dry-run                 # see what would happen
+vefkit archive                           # copy, scan, commit
 ```
 
 ```text
-✓ /Users/you/Documents/claude-exports → claude-sessions/  +12 ~0 -0, 0 unchanged, 3 excluded
-    + claude-sessions/2026-12-01-logo-brief.md
+✓ /Users/you/Documents/claude-exports → claude-exports/  +12 ~0 -0, 0 unchanged, 3 excluded
+    + claude-exports/2026-12-01-logo-brief.md
     …
-✓ commit 3f9a2c1  claude: sync 12 files (+12 ~0 -0)
+✓ commit 3f9a2c1  claude-exports: sync 12 files (+12 ~0 -0)
 ```
+
+`vefkit init` takes any number of folders. Without one it writes a starter file
+with two placeholder sources for you to edit.
 
 Add `--push` to push after the commit. Without installing: `npx @vefkhq/vefkit archive --dry-run`.
 
@@ -150,7 +152,8 @@ vefkit archive [options]
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
 
-vefkit init              create a starter vefkit.config.json
+vefkit init [folder...]  create vefkit.config.json; each folder becomes a source
+                         (archived into a folder named after it)
 ```
 
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
