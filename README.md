@@ -230,7 +230,28 @@ vefkit init [folder...]  create vefkit.config.json; each folder becomes a source
 vefkit scan [path...] [options]
   -e, --exclude <pattern>  skip matching files or folders; can be repeated
   -v, --verbose            list every skipped file
+
+vefkit doctor [options]  check Node, git, the config, the archive repo and
+                         every source folder; changes nothing
+  -c, --config <path>    config file (default: ./vefkit.config.json)
 ```
+
+`vefkit doctor` is the quickest way to find out why a first run fails:
+
+```text
+✓ Node 22.11.0
+✓ git 2.47.1
+✓ config /Users/you/my-archive/vefkit.config.json
+✓ archive repo /Users/you/my-archive
+! the archive repo has no remote
+    "vefkit archive --push" needs one: git remote add origin <url>
+✗ source /Users/you/Documents/notes does not exist
+    create the folder, or fix "from" in the config
+
+1 problem found.
+```
+
+It exits `1` when a check fails; a line that starts with `!` is advice only.
 
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
 error, `3` git or file system error. `--dry-run` also exits `1` on a secret, so
@@ -281,6 +302,9 @@ Thank you to everyone who has built vefkit.
 - [@sapeya-dev](https://github.com/sapeya-dev): Telegram bot token (#75) and Twilio API key SID (#63) secret rules
 - [@Divyanshgupta2580](https://github.com/Divyanshgupta2580): the `vefkit-allow-next-line` marker (#46)
 - [@2k5shubham](https://github.com/2k5shubham): the public roadmap board link (#45)
+- [@Moaz-Khur](https://github.com/Moaz-Khur): the First contribution (#93) and Contributors (#95) sections, the private reporting form and scope in SECURITY.md (#94), and GitHub Actions pinned to commit SHAs (#96)
+- [@OussamaBouali88](https://github.com/OussamaBouali88): normalised file modes for archived files (#90) and hard excludes that no config can override (#113)
+- [@viftode4](https://github.com/viftode4): bounded the `generic-secret` and `url-credentials` rules so long lines cannot slow the scan down (#135)
 
 If vefkit helped you, a star on GitHub helps other people find it.
 
