@@ -13,6 +13,14 @@ All notable changes to vefkit are listed here. The format follows
   lists the missing folders once, points out an unedited `vefkit init` starter
   config and says what to edit. No git command runs in that case.
 
+### Security
+
+- **Breaking for JavaScript configs:** `vefkit.config.mjs` and
+  `vefkit.config.js` are no longer picked up from the current folder, because
+  loading them runs their code. Pass the file with `--config <path>` to use
+  it. Only `vefkit.config.json` is discovered automatically; when a JavaScript
+  config is found instead, the error says so and shows the flag.
+
 ## [0.1.0] - 2026-12-19
 
 First version. One command, `vefkit archive`.

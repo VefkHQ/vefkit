@@ -144,16 +144,30 @@ export function parseConfig(raw: unknown, file: string, home?: string): VefkitCo
   return config;
 }
 
-/** Finds the config file: an explicit path, or one of CONFIG_FILENAMES in `cwd`. */
+/** Config files that are code. They are loaded only when named with --config. */
+export const JS_CONFIG_FILENAMES: readonly string[] = CONFIG_FILENAMES.filter((name) => !name.endsWith(".json"));
+
+/**
+ * Finds the config file: an explicit path, or `vefkit.config.json` in `cwd`.
+ * A JavaScript config that merely sits in the folder is never picked up, since
+ * loading it runs its code; the user has to name it.
+ */
 export function findConfigFile(cwd: string, explicit?: string): string {
   if (explicit) {
     const file = path.resolve(cwd, expandHome(explicit));
     if (!existsSync(file)) throw new ConfigError(`config file not found: ${file}`);
     return file;
   }
-  for (const name of CONFIG_FILENAMES) {
-    const file = path.join(cwd, name);
-    if (existsSync(file)) return file;
+  const file = path.join(cwd, CONFIG_FILENAMES[0]);
+  if (existsSync(file)) return file;
+
+  const js = JS_CONFIG_FILENAMES.find((name) => existsSync(path.join(cwd, name)));
+  if (js) {
+    throw new ConfigError(
+      `no vefkit.config.json in ${cwd}\n` +
+        `  found ${js}; it is not loaded automatically, because loading it runs its code\n` +
+        `  to use it, pass: --config ${js}`,
+    );
   }
   throw new ConfigError(
     `no vefkit.config.json in ${cwd}\n  run "vefkit init" to create one, or pass --config <path>`,
