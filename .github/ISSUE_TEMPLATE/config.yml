@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/VefkHQ/vefkit/discussions
+    about: Ask how to do something, or float an idea before it becomes an issue.
+  - name: Security problem
+    url: https://github.com/VefkHQ/vefkit/blob/main/SECURITY.md
+    about: Please report vulnerabilities by email, not in a public issue.

@@ -1,0 +1,90 @@
+# Contributing to vefkit
+
+Thanks for helping. vefkit is small on purpose, so most contributions are an
+afternoon of work: a secret rule, a flag, a doc recipe. Issues labelled
+[`good first issue`](https://github.com/VefkHQ/vefkit/labels/good%20first%20issue)
+are scoped for that, with acceptance criteria and pointers into the code.
+
+## Setup
+
+You need Node 20 or newer and git.
+
+```bash
+git clone https://github.com/VefkHQ/vefkit.git
+cd vefkit
+npm install
+npm test          # type-checks, then runs the suite
+npm run build     # emits dist/
+node dist/cli.js archive --help
+```
+
+To try your build against real folders without touching anything, make a
+scratch archive repo and use `--dry-run`:
+
+```bash
+mkdir /tmp/archive && cd /tmp/archive && git init
+node /path/to/vefkit/dist/cli.js init
+node /path/to/vefkit/dist/cli.js archive --dry-run --verbose
+```
+
+## Where things live
+
+| Path | What |
+| --- | --- |
+| `src/cli.ts` | entry point, dispatches to a command |
+| `src/commands/` | one file per subcommand, registered in `index.ts` |
+| `src/config.ts` | config loading and validation |
+| `src/archive/exclude.ts` | built-in excludes and pattern matching |
+| `src/archive/secrets.ts` | secret rules and the scanner |
+| `src/archive/sync.ts` | plan and apply the copy |
+| `src/archive/run.ts` | the archive flow: plan, scan, copy, commit |
+| `test/` | `node:test` suites, one per module |
+
+## Ground rules
+
+- **No runtime dependencies.** vefkit installs in a second and has nothing to
+  audit. If a change seems to need a package, open an issue first.
+- **Sources are read-only.** Nothing in `archive` may write to, or delete from,
+  a source folder.
+- **A secret is never printed or committed**, including in tests. Build fake
+  tokens at runtime from pieces (see `samples` in `test/secrets.test.ts`).
+- **Every behaviour change comes with a test** and, if users can see it, a line
+  in `CHANGELOG.md` under "Unreleased" and an update to the README.
+- TypeScript is `strict`. No `any`, no `// @ts-ignore`.
+
+## Commit style
+
+`<area>: <what>`, imperative, lower case, no trailing period. The area is the
+part of the tool you touched.
+
+```text
+archive: add --quiet flag
+secrets: detect GitLab personal access tokens
+config: reject unknown keys
+docs: add launchd recipe
+ci: run tests on windows-latest
+```
+
+Keep commits focused; a PR may have several.
+
+## Pull requests
+
+1. Comment on the issue you are taking, so two people do not do the same work.
+   For anything without an issue, open one first and wait for a quick "yes".
+2. Branch from `main`: `git checkout -b archive/quiet-flag`.
+3. Make the change. Run `npm test`.
+4. Open the PR, fill in the template and link the issue (`Closes #12`).
+5. CI must be green. A maintainer reviews, usually within a few days.
+   Small follow-up fixes go on the same branch; no force-push needed, we squash on merge.
+
+## Reporting bugs and ideas
+
+Use the issue templates. For a bug, the output of the command with `--verbose`
+and your config (with private paths renamed) is usually enough. Questions and
+loose ideas fit better in [Discussions](https://github.com/VefkHQ/vefkit/discussions).
+
+Security problems do not go in public issues: see [SECURITY.md](SECURITY.md).
+
+## Conduct
+
+This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).

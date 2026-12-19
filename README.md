@@ -141,7 +141,12 @@ work in the archive repo is left alone.
 `archive` is the first command of a growing toolkit: next is `vefkit lint` for
 `CLAUDE.md`, skills and `.mcp.json`. See [ROADMAP.md](ROADMAP.md).
 
-## Development
+## Contributing
+
+Issues labelled [`good first issue`](https://github.com/VefkHQ/vefkit/labels/good%20first%20issue)
+are sized for an afternoon. Setup, commit style and the PR flow are in
+[CONTRIBUTING.md](CONTRIBUTING.md); questions go to
+[Discussions](https://github.com/VefkHQ/vefkit/discussions).
 
 ```bash
 npm install

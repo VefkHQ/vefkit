@@ -8,3 +8,5 @@ dist/
 .archive.sh.reference
 # sample/e2e scratch
 .sandbox/
+# internal launch drafts, not part of the package
+launch/
