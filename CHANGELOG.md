@@ -10,6 +10,8 @@ All notable changes to vefkit are listed here. The format follows
 
 - `vefkit-allow-next-line` marker to suppress secret scan findings on the
   following line only (without allowing its own line).
+- `vefkit rules` lists the built-in secret rules as aligned text, or as JSON
+  with each rule's pattern (`--format json`).
 
 ## [0.1.0] - not yet published
 

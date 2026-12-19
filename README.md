@@ -126,6 +126,10 @@ vefkit archive [options]
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
 
+vefkit rules [options]
+      --format <text|json>  aligned text (default), or JSON with each rule's pattern
+  -h, --help                show this help
+
 vefkit init              create a starter vefkit.config.json
 ```
 
