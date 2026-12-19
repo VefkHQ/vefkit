@@ -2,7 +2,7 @@ import { existsSync, lstatSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { CONFIG_FILENAMES, ConfigError, expandHome } from "../config.js";
+import { CONFIG_FILENAMES, ConfigError, expandHome, type ArchiveSource } from "../config.js";
 import type { Command } from "./types.js";
 
 export const STARTER_CONFIG = {
@@ -61,6 +61,15 @@ export function sourcesFromArgs(args: readonly string[], cwd: string, home: stri
     sources.push({ from: inHome ? `~/${rel.split(path.sep).join("/")}` : arg, to });
   }
   return sources;
+}
+
+/** True when `sources` are exactly the placeholder folders of STARTER_CONFIG. */
+export function isStarterSources(sources: readonly ArchiveSource[], home?: string): boolean {
+  const starter = STARTER_CONFIG.archive.sources;
+  return (
+    sources.length === starter.length &&
+    starter.every((s, i) => sources[i]?.to === s.to && sources[i]?.from === expandHome(s.from, home))
+  );
 }
 
 export const initCommand: Command = {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { ArchiveConfig } from "../config.js";
+import { ConfigError, type ArchiveConfig } from "../config.js";
 import * as git from "./git.js";
 import { scanBuffer } from "./secrets.js";
 import {
@@ -19,6 +19,10 @@ export interface ArchiveOptions {
   /** overrides the generated commit message */
   message?: string;
   verbose?: boolean;
+  /** path of the config file, named in messages that tell the user what to edit */
+  configFile?: string;
+  /** true when the sources are still the ones `vefkit init` wrote */
+  starterConfig?: boolean;
 }
 
 export type ArchiveStatus = "committed" | "no-changes" | "dry-run" | "blocked";
@@ -121,25 +125,38 @@ export function buildCommitMessage(
   return `archive: sync ${areas.join(", ")} ${stats}`;
 }
 
+function noSourcesMessage(config: ArchiveConfig, options: ArchiveOptions): string {
+  const where = options.configFile ?? "your config";
+  const lines = [
+    `none of the source folders in ${where} exist:`,
+    ...config.sources.map((source) => `    ${source.from}`),
+  ];
+  if (options.starterConfig) lines.push("  this looks like the unedited starter config from \"vefkit init\"");
+  lines.push(
+    "  edit \"archive.sources\" so that every \"from\" points at a folder that exists,",
+    "  then run: vefkit archive --dry-run",
+  );
+  return lines.join("\n");
+}
+
 export function runArchive(
   config: ArchiveConfig,
   options: ArchiveOptions = {},
   log: Logger = console.log,
 ): ArchiveResult {
+  const plans = planArchive(config);
+  // Nothing to archive is a configuration problem: say what to edit, before any git command runs.
+  if (plans.every((p) => p.missing)) throw new ConfigError(noSourcesMessage(config, options));
+
   if (!git.isGitRepo(config.repo)) {
     throw new git.GitError(
       `archive repo is not a git repository: ${config.repo}\n  create it with: git init "${config.repo}"`,
     );
   }
 
-  const plans = planArchive(config);
   const result: ArchiveResult = { status: "no-changes", plans, secrets: [], allowed: [], pushed: false };
   if (options.dryRun) log("Dry run: nothing will be copied, committed or pushed.");
   printPlans(log, plans, options.verbose ?? false);
-
-  if (plans.every((p) => p.missing)) {
-    throw new Error("none of the configured source folders exist; check archive.sources in your config");
-  }
 
   // 1. Scan what is about to enter the archive, before a single byte is written.
   const isAllowed = createAllowMatcher(config);

@@ -12,6 +12,13 @@ All notable changes to vefkit are listed here. The format follows
   `vefkit archive --dry-run` works right after it. Folders inside the home
   directory are written as `~/...`. Without arguments `init` behaves as before.
 
+### Changed
+
+- `vefkit archive` now stops with a configuration error (exit code `2`, was `3`)
+  when none of the source folders exist. The message names the config file,
+  lists the missing folders once, points out an unedited `vefkit init` starter
+  config and says what to edit. No git command runs in that case.
+
 ### Security
 
 - **Breaking for JavaScript configs:** `vefkit.config.mjs` and
