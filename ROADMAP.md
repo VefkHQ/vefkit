@@ -6,7 +6,7 @@ around AI-assisted work, ships on its own, and shares the same config file
 
 | Version | Command | Status |
 | --- | --- | --- |
-| v0.1 | `vefkit archive` | built, not yet published |
+| v0.1 | `vefkit archive` | built, not yet published to npm |
 | v0.2 | `vefkit lint` | next |
 | later | `vefkit fleet`, `vefkit docs` | idea stage |
 
@@ -30,8 +30,9 @@ Copy AI session exports and notes into a git repo, scan for secrets, commit.
 - [x] MIT license, CHANGELOG
 - [x] CI workflow (GitHub Actions: Node 20/22/24 on Linux, Node 22 on macOS)
 - [x] Local end-to-end run on a sample config
-- [ ] Create the public repo `VefkHQ/vefkit` and push `main` (needs owner OK)
-- [ ] First green CI run on GitHub
+- [x] Create the public repo `VefkHQ/vefkit` and push `main`
+- [x] First green CI run on GitHub
+- [x] Contributor docs, issue and PR templates
 - [ ] Try it for a week on the real archive, in place of the old zsh script
 - [ ] `npm publish` as `vefkit@0.1.0` (needs owner OK)
 - [ ] Tag `v0.1.0` and write the GitHub release (needs owner OK)
@@ -58,5 +59,8 @@ Catch mistakes in the files that steer coding agents, before the agent does.
 - **`fleet`**: run one check or command across many repos (status, stale branches, missing configs) from a single list.
 - **`docs`**: generate and refresh project docs (command reference, changelog drafts) from the repo itself.
 - Windows CI, shell completions, a Homebrew tap.
+
+Open work is tracked in [issues](https://github.com/VefkHQ/vefkit/issues), grouped by the
+[v0.1.x](https://github.com/VefkHQ/vefkit/milestone/1) and [v0.2](https://github.com/VefkHQ/vefkit/milestone/2) milestones.
 
 Order and scope follow real use: a command moves up when we need it in our own work.
