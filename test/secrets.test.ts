@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isBinary, scanBuffer, scanText } from "../src/archive/secrets.js";
+import { SECRET_RULES, isBinary, scanBuffer, scanText } from "../src/archive/secrets.js";
 
 // Fixtures are assembled at runtime so this file never contains a string that
 // looks like a real credential to GitHub's own push protection.
@@ -159,5 +159,26 @@ test("UTF-8 BOM, UTF-16 with a BOM and lone CR give the same findings", () => {
   assert.deepEqual(
     scanText(text.replaceAll("\n", "\r")).map((f) => [f.rule, f.line]),
     expected,
+  );
+});
+
+test("no rule backtracks badly on long adversarial input", () => {
+  const inputs = [rep("ab-", 60000), rep("secret-", 30000), rep("a", 180000), rep("x://", 30000)];
+  for (const text of inputs) {
+    for (const rule of SECRET_RULES) {
+      const start = performance.now();
+      scanText(text, [rule]);
+      const elapsed = performance.now() - start;
+      assert.ok(elapsed < 1000, `${rule.id} took ${elapsed.toFixed(0)} ms`);
+    }
+  }
+});
+
+test("long but realistic key names are still detected", () => {
+  const prefix = rep("service_production_database_", 40).slice(0, 60);
+  const text = `${prefix}_password = "${rep(MIXED, 20)}"`;
+  assert.deepEqual(
+    scanText(text).map((f) => f.rule),
+    ["generic-secret"],
   );
 });
