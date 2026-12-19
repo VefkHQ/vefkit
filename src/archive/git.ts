@@ -21,6 +21,25 @@ function git(cwd: string, args: string[]): string {
   }
 }
 
+/** The installed git version ("2.47.1"), or null when git is not on PATH. */
+export function gitVersion(): string | null {
+  try {
+    const out = execFileSync("git", ["--version"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return /(\d+\.\d+(?:\.\d+)?)/.exec(out)?.[1] ?? out.trim();
+  } catch {
+    return null;
+  }
+}
+
+/** Names of the remotes configured in `repo`; empty when there is none or `repo` is not a git repo. */
+export function remotes(repo: string): string[] {
+  try {
+    return git(repo, ["remote"]).split("\n").map((l) => l.trim()).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 export function isGitRepo(dir: string): boolean {
   if (!existsSync(dir)) return false;
   try {

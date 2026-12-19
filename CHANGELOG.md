@@ -15,6 +15,10 @@ All notable changes to vefkit are listed here. The format follows
   config file and no git repo. Same report as the archive block, `--exclude`
   can be repeated, exit code `1` on findings. Symlinks are never followed;
   binary and unreadable files are reported as skipped.
+- `vefkit doctor` checks the setup before the first run: Node version, git,
+  the config file, the archive repo and every source folder, one line per
+  check with a hint for each problem. Exit code `1` when a check fails. It
+  changes nothing and accepts `--config` (#30).
 
 ### Changed
 

@@ -224,7 +224,28 @@ vefkit init [folder...]  create vefkit.config.json; each folder becomes a source
 vefkit scan [path...] [options]
   -e, --exclude <pattern>  skip matching files or folders; can be repeated
   -v, --verbose            list every skipped file
+
+vefkit doctor [options]  check Node, git, the config, the archive repo and
+                         every source folder; changes nothing
+  -c, --config <path>    config file (default: ./vefkit.config.json)
 ```
+
+`vefkit doctor` is the quickest way to find out why a first run fails:
+
+```text
+✓ Node 22.11.0
+✓ git 2.47.1
+✓ config /Users/you/my-archive/vefkit.config.json
+✓ archive repo /Users/you/my-archive
+! the archive repo has no remote
+    "vefkit archive --push" needs one: git remote add origin <url>
+✗ source /Users/you/Documents/notes does not exist
+    create the folder, or fix "from" in the config
+
+1 problem found.
+```
+
+It exits `1` when a check fails; a line that starts with `!` is advice only.
 
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
 error, `3` git or file system error. `--dry-run` also exits `1` on a secret, so
