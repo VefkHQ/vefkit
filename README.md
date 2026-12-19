@@ -1,10 +1,25 @@
 # vefkit
 
-One CLI for the chores around AI-assisted work. It starts with one command:
+Archive your AI sessions into git, and block any secret before a single file is copied.
+
+[![npm version](https://img.shields.io/npm/v/%40vefkhq%2Fvefkit)](https://www.npmjs.com/package/@vefkhq/vefkit)
+[![CI](https://github.com/VefkHQ/vefkit/actions/workflows/ci.yml/badge.svg)](https://github.com/VefkHQ/vefkit/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Node 20+](https://img.shields.io/badge/node-20%2B-brightgreen)](package.json)
+[![zero dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](package.json)
+
+<img src="https://raw.githubusercontent.com/VefkHQ/vefkit/main/docs/demo.gif" width="720" alt="Terminal recording: vefkit init, then vefkit archive is blocked by a GitHub token in one file and nothing is copied; after the line is removed, vefkit archive commits three files; vefkit scan reports a clean folder.">
+
+```bash
+npm install -g @vefkhq/vefkit
+```
+
+[30-second quickstart ↓](#30-second-quickstart)
 
 **`vefkit archive`** copies your AI session exports, agent outputs and project
 notes into a git repo, **scans them for secrets before anything is written**,
-and commits with a tidy `<area>: <what>` message.
+and commits with a tidy `<area>: <what>` message. **`vefkit scan`** runs the
+same check on any folder, with no setup.
 
 Your work with Claude, Cursor and Codex ends up scattered over export folders
 and project directories. A git archive makes it searchable, diffable and backed
