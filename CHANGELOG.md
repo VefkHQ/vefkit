@@ -6,6 +6,11 @@ All notable changes to vefkit are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `vefkit-allow-next-line` marker to suppress secret scan findings on the
+  following line only (without allowing its own line).
+
 ## [0.1.0] - not yet published
 
 First version. One command, `vefkit archive`.
