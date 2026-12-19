@@ -275,6 +275,9 @@ Thank you to everyone who has built vefkit.
 - [@sapeya-dev](https://github.com/sapeya-dev): Telegram bot token (#75) and Twilio API key SID (#63) secret rules
 - [@Divyanshgupta2580](https://github.com/Divyanshgupta2580): the `vefkit-allow-next-line` marker (#46)
 - [@2k5shubham](https://github.com/2k5shubham): the public roadmap board link (#45)
+- [@Moaz-Khur](https://github.com/Moaz-Khur): the First contribution (#93) and Contributors (#95) sections, the private reporting form and scope in SECURITY.md (#94), and GitHub Actions pinned to commit SHAs (#96)
+- [@OussamaBouali88](https://github.com/OussamaBouali88): normalised file modes for archived files (#90) and hard excludes that no config can override (#113)
+- [@viftode4](https://github.com/viftode4): bounded the `generic-secret` and `url-credentials` rules so long lines cannot slow the scan down (#135)
 
 If vefkit helped you, a star on GitHub helps other people find it.
 
