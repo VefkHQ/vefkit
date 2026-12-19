@@ -27,6 +27,8 @@ vefkit archive --dry-run    # see what would happen
 vefkit archive              # copy, scan, commit
 ```
 
+Just want to check a folder for secrets? `npx @vefkhq/vefkit scan .` needs no setup.
+
 ```text
 ✓ /Users/you/Documents/claude-exports → claude-sessions/  +12 ~0 -0, 0 unchanged, 3 excluded
     + claude-sessions/2026-12-01-logo-brief.md
@@ -138,6 +140,28 @@ This is a safety net, not a guarantee. It catches known token formats; it cannot
 know that a random-looking string in prose is your password. For repos that
 matter, also turn on your git host's push protection.
 
+### Scan any folder
+
+The same rules run on their own, with no config file and no git repo:
+
+```bash
+npx @vefkhq/vefkit scan .          # the current folder
+vefkit scan notes/ deploy.md       # folders and single files
+vefkit scan . --exclude "vendor/"  # can be repeated
+```
+
+```text
+✗ Secret scan: 1 finding in 1 file. 2 files scanned, 1 skipped.
+  notes/deploy.md
+    line 2: GitHub token [github-token]  ghp_******** (40 chars)
+    excluded: 1 by .env
+```
+
+Nothing is written. Folders are walked with the built-in excludes listed under
+"What is never copied", so `.env` files and raw `.jsonl` transcripts are skipped
+and counted; name a file directly, or re-include it (`--exclude '!*.jsonl'`), to
+scan it. The exit code is `1` when something is found, so it works in scripts.
+
 To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 
 ## Commands and options
@@ -151,6 +175,10 @@ vefkit archive [options]
   -v, --verbose          list every file, including excluded ones
 
 vefkit init              create a starter vefkit.config.json
+
+vefkit scan [path...] [options]
+  -e, --exclude <pattern>  skip matching files or folders; can be repeated
+  -v, --verbose            list every skipped file
 ```
 
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config

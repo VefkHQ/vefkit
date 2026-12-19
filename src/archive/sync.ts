@@ -57,7 +57,8 @@ function sameContent(a: string, b: string): boolean {
   return readFileSync(a).equals(readFileSync(b));
 }
 
-function walkSource(
+/** Walks a folder in name order, reporting kept files to `onFile` and everything left out to `skipped`. */
+export function walkSource(
   root: string,
   matcher: ExcludeMatcher,
   maxFileSize: number,

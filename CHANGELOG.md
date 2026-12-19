@@ -6,6 +6,12 @@ All notable changes to vefkit are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `vefkit scan [path...]` runs the secret rules on any folder or file, with no
+  config file and no git repo. Same report as the archive block, `--exclude`
+  can be repeated, exit code `1` on findings.
+
 ## [0.1.0] - 2026-12-19
 
 First version. One command, `vefkit archive`.
