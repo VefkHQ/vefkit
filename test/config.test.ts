@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -105,4 +105,44 @@ test("loads vefkit.config.json and .mjs from disk", async () => {
 
   writeFileSync(path.join(dir, "broken.json"), "{ nope");
   await assert.rejects(loadConfig(dir, "broken.json"), /not valid JSON/);
+});
+
+test("a JavaScript config that was only discovered is never run; --config runs it", async () => {
+  for (const name of ["vefkit.config.mjs", "vefkit.config.js"]) {
+    const dir = mkdtempSync(path.join(tmpdir(), "vefkit-jsconfig-"));
+    const marker = path.join(dir, "marker.txt");
+    // CommonJS-free on purpose: the .js case needs a package.json with "type": "module"
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify({ type: "module" }));
+    writeFileSync(
+      path.join(dir, name),
+      `import { writeFileSync } from "node:fs";\n` +
+        `writeFileSync(${JSON.stringify(marker)}, "ran");\n` +
+        `export default { archive: { sources: [{ from: "a", to: "b" }] } };\n`,
+    );
+
+    await assert.rejects(loadConfig(dir), (err: Error) => {
+      assert.ok(err instanceof ConfigError);
+      assert.match(err.message, /no vefkit\.config\.json/);
+      assert.ok(err.message.includes(`found ${name}; it is not loaded automatically`));
+      assert.ok(err.message.includes(`--config ${name}`));
+      return true;
+    });
+    assert.equal(existsSync(marker), false);
+
+    const cfg = await loadConfig(dir, name);
+    assert.equal(cfg.archive?.sources[0]?.to, "b");
+    assert.equal(existsSync(marker), true);
+  }
+});
+
+test("vefkit.config.json is used and a JavaScript config next to it is ignored", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-jsconfig-"));
+  const marker = path.join(dir, "marker.txt");
+  writeFileSync(path.join(dir, "vefkit.config.json"), JSON.stringify({ archive: { sources: [{ from: "in", to: "out" }] } }));
+  writeFileSync(
+    path.join(dir, "vefkit.config.mjs"),
+    `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\nexport default {};\n`,
+  );
+  assert.equal((await loadConfig(dir)).archive?.sources[0]?.to, "out");
+  assert.equal(existsSync(marker), false);
 });

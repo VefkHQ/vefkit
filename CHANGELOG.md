@@ -12,6 +12,14 @@ All notable changes to vefkit are listed here. The format follows
   `vefkit archive --dry-run` works right after it. Folders inside the home
   directory are written as `~/...`. Without arguments `init` behaves as before.
 
+### Security
+
+- **Breaking for JavaScript configs:** `vefkit.config.mjs` and
+  `vefkit.config.js` are no longer picked up from the current folder, because
+  loading them runs their code. Pass the file with `--config <path>` to use
+  it. Only `vefkit.config.json` is discovered automatically; when a JavaScript
+  config is found instead, the error says so and shows the flag.
+
 ## [0.1.0] - 2026-12-19
 
 First version. One command, `vefkit archive`.

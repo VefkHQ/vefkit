@@ -41,7 +41,10 @@ If the report contains a real credential, redact it. We never need the value.
 - A secret format the scanner does not know yet. That is a welcome
   [feature request](https://github.com/VefkHQ/vefkit/issues/new/choose); the
   README states that the scan is pattern-based and not a guarantee.
-- A `vefkit.config.mjs` running code: JavaScript config files are code by design.
+- A JavaScript config file running code after the user passed it with
+  `--config`: such files are code by design. vefkit only discovers
+  `vefkit.config.json` on its own; a `.mjs` or `.js` config that is merely
+  present in the folder is not loaded.
 
 ## Supported versions
 
