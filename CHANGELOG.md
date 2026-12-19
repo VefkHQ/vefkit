@@ -8,6 +8,9 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit init <folder>...` writes a config with those folders as sources, so
+  `vefkit archive --dry-run` works right after it. Folders inside the home
+  directory are written as `~/...`. Without arguments `init` behaves as before.
 - `vefkit scan [path...]` runs the secret rules on any folder or file, with no
   config file and no git repo. Same report as the archive block, `--exclude`
   can be repeated, exit code `1` on findings. Symlinks are never followed;
