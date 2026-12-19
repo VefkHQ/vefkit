@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseSize } from "./archive/exclude.js";
+import { findProtectedReinclude, parseSize } from "./archive/exclude.js";
 
 export const CONFIG_FILENAMES = ["vefkit.config.json", "vefkit.config.mjs", "vefkit.config.js"] as const;
 
@@ -125,10 +125,18 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
     throw new ConfigError(`archive.mirror must be true or false`);
   }
 
+  const exclude = stringArray(raw.exclude, "archive.exclude");
+  const reinclude = findProtectedReinclude(exclude);
+  if (reinclude !== null) {
+    throw new ConfigError(
+      `archive.exclude: "${reinclude}" cannot re-include a protected file (protected files can't be re-included; see README: protected files)`,
+    );
+  }
+
   return {
     repo,
     sources,
-    exclude: stringArray(raw.exclude, "archive.exclude"),
+    exclude,
     maxFileSize,
     mirror: raw.mirror ?? true,
     allowSecrets: stringArray(raw.allowSecrets, "archive.allowSecrets"),

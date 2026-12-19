@@ -69,8 +69,19 @@ export function scanPaths(paths: readonly string[], cwd: string, exclude: readon
       result.skipped.push({ rel: display(abs), reason: "symlink" });
     } else if (stat.isDirectory()) {
       const skipped: SkippedEntry[] = [];
-      walkSource(abs, matcher, MAX_FILE_SIZE, (_rel, file) => scanFile(file), skipped, (rel, err) =>
-        skipped.push({ rel: rel ? `${rel}/` : ".", reason: unreadable(err) }),
+      // The only caller that opts out of walkSource's protection: a scanner
+      // must look at `.env`, `*.pem`, `id_rsa*` and similar names, otherwise a
+      // folder holding a leaked key could report a clean scan. They stay out
+      // of a normal walk via the built-in excludes unless a `!` re-includes
+      // them; a file named directly is always scanned.
+      walkSource(
+        abs,
+        matcher,
+        MAX_FILE_SIZE,
+        (_rel, file) => scanFile(file),
+        skipped,
+        (rel, err) => skipped.push({ rel: rel ? `${rel}/` : ".", reason: unreadable(err) }),
+        false,
       );
       for (const entry of skipped) result.skipped.push({ ...entry, rel: display(path.join(abs, entry.rel)) });
     } else if (!stat.isFile()) {

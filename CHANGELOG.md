@@ -17,9 +17,30 @@ All notable changes to vefkit are listed here. The format follows
   binary and unreadable files are reported as skipped. Files that could not be
   checked for secrets (a corrupt or oversized gzip) are listed by name, and the
   run does not print "clean" while any file is unchecked.
+- `vefkit doctor` checks the setup before the first run: Node version, git,
+  the config file, the archive repo and every source folder, one line per
+  check with a hint for each problem. Exit code `1` when a check fails. It
+  changes nothing and accepts `--config` (#30).
+
+- A JSON Schema for `vefkit.config.json` (`schema/vefkit.config.schema.json`,
+  shipped in the package). `vefkit init` writes a `$schema` line that points to
+  it, so editors offer completion and inline errors. The line is optional and
+  vefkit never fetches the schema (#10).
 
 ### Changed
 
+- Package metadata: expanded the npm `keywords` for discoverability (adding
+  `claude-code`, `ai-agents`, `secret-scanning`, `secrets`, `session-archive`,
+  `developer-tools`, `agents` and `zero-dependency`) and pointed `homepage` at
+  the repository instead of the README anchor.
+- **Breaking:** some files are now hard excludes that no config can override:
+  `.git` entries (a folder *or* a worktree/submodule gitfile), `.env`/`.env.*`
+  (except `.env.example`), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*` and
+  `id_ed25519*`. This is a breaking change for configs that used to re-include
+  a protected file with a `!` pattern (for example `!*.pem`): those configs now
+  fail with a config error instead of archiving the file. Protected files are
+  marked `protected` in verbose output. Hard excludes apply to `vefkit archive`
+  only; `vefkit scan` keeps looking at those files.
 - `vefkit archive` now stops with a configuration error (exit code `2`, was `3`)
   when none of the source folders exist. The message names the config file,
   lists the missing folders once, points out an unedited `vefkit init` starter
@@ -33,11 +54,20 @@ All notable changes to vefkit are listed here. The format follows
   it was not scanned, listed in the run output (with `--verbose`, file by
   file). Archive formats (`*.tar`, `*.tgz`, `*.bz2`, `*.xz`, `*.7z`, `*.rar`)
   are now in the built-in excludes.
+- Release workflow for npm trusted publishing (GitHub OIDC): versions are
+  published from GitHub Actions with no stored npm token, and npm attaches a
+  provenance statement that links the package to the commit and workflow run
+  that built it. `docs/releasing.md` describes the process and how to check a
+  published version. Takes effect with the first release made through it (#84).
 - **Breaking for JavaScript configs:** `vefkit.config.mjs` and
   `vefkit.config.js` are no longer picked up from the current folder, because
   loading them runs their code. Pass the file with `--config <path>` to use
   it. Only `vefkit.config.json` is discovered automatically; when a JavaScript
   config is found instead, the error says so and shows the flag.
+- The `generic-secret` and `url-credentials` rules no longer take quadratic
+  time on long lines of repeated text (a 60 KB line took several seconds).
+  A key name is matched with at most 64 characters before and after the
+  keyword, a URL scheme with at most 31. By @viftode4 in #135.
 
 ## [0.1.0] - 2026-12-19
 

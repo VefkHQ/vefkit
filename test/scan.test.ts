@@ -80,6 +80,29 @@ test("--exclude skips matching files and can be repeated", async () => {
   assert.equal((await run(dir, ["--exclude", "deploy.md", "-e", "old.txt"])).code, 0);
 });
 
+test("scan still detects secrets in protected names re-included in a folder walk", async () => {
+  const dir = fixture();
+  const pem = path.join("certs", "deploy.pem");
+  const key = path.join("keys", "id_rsa");
+  mkdirSync(path.join(dir, "certs"), { recursive: true });
+  mkdirSync(path.join(dir, "keys"), { recursive: true });
+  writeFileSync(path.join(dir, pem), `token: ${FAKE_TOKEN}\n`);
+  writeFileSync(path.join(dir, key), `token: ${FAKE_TOKEN}\n`);
+
+  // folder walks skip these names by default, just like archive's built-ins
+  assert.equal((await run(dir)).code, 0);
+
+  // unlike archive, scan has no unoverridable hard excludes: `!` brings them
+  // back into the walk so a folder holding a private key cannot report clean
+  const { code, lines } = await run(dir, ["-e", "!*.pem", "-e", "!id_rsa*"]);
+  assert.equal(code, 1);
+  const out = lines.join("\n");
+  assert.ok(lines.includes(`  ${pem}`), "the .pem is scanned and reported");
+  assert.ok(lines.includes(`  ${key}`), "id_rsa is scanned and reported");
+  assert.match(out, /\[github-token\]/);
+  assert.ok(!out.includes(FAKE_TOKEN));
+});
+
 test("a transcript the folder walk skips is scanned when the file itself is given", async () => {
   const dir = fixture();
   assert.equal((await run(dir)).code, 0);

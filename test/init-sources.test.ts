@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { initCommand, sourcesFromArgs, STARTER_CONFIG } from "../src/commands/init.js";
+import { CONFIG_SCHEMA_URL, initCommand, sourcesFromArgs, STARTER_CONFIG } from "../src/commands/init.js";
 import { ConfigError, loadConfig } from "../src/config.js";
 
 const freshDir = () => mkdtempSync(path.join(tmpdir(), "vefkit-init-sources-"));
@@ -45,7 +45,9 @@ test("init <a> <b> writes exactly those sources, and the config loads", async ()
 test("init without arguments still writes the starter config", async () => {
   const repo = freshDir();
   const lines = await runInit(repo, []);
-  assert.deepEqual(JSON.parse(readFileSync(configFile(repo), "utf8")), STARTER_CONFIG);
+  const { $schema, ...rest } = JSON.parse(readFileSync(configFile(repo), "utf8"));
+  assert.deepEqual(rest, STARTER_CONFIG);
+  assert.equal($schema, CONFIG_SCHEMA_URL);
   assert.ok(lines.some((l) => l.includes('edit "archive.sources"')));
 });
 

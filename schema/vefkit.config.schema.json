@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/VefkHQ/vefkit/main/schema/vefkit.config.schema.json",
+  "title": "vefkit configuration",
+  "description": "Settings for vefkit (vefkit.config.json). Each command reads its own top-level key.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "Location of this schema, so editors can offer completion and inline errors.",
+      "type": "string"
+    },
+    "archive": {
+      "description": "Settings for \"vefkit archive\".",
+      "type": "object",
+      "required": ["sources"],
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "description": "The git repo that receives the copies. \"~\" and paths relative to the config file work. Default: the config file's folder.",
+          "type": "string",
+          "default": "."
+        },
+        "sources": {
+          "description": "The folders to archive. Source folders are never modified.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["from", "to"],
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "description": "Folder to copy from. \"~\" and paths relative to the config file work. A missing folder is skipped with a note.",
+                "type": "string",
+                "minLength": 1
+              },
+              "to": {
+                "description": "Folder inside the archive repo, relative, with \"/\" between segments. Must stay inside the repo.",
+                "type": "string",
+                "minLength": 1
+              },
+              "area": {
+                "description": "The <area> in the commit message. Default: the first segment of \"to\".",
+                "type": "string",
+                "pattern": "^[\\w.-]+$"
+              }
+            }
+          }
+        },
+        "exclude": {
+          "description": "Extra exclude patterns (gitignore-like), added to the built-in list. A \"!\" pattern re-includes a file, except protected files such as .env and key files.",
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "allowSecrets": {
+          "description": "Patterns, relative to a source root, for files that are archived without a secret scan.",
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "maxFileSize": {
+          "description": "Files larger than this are skipped. A size such as \"10MB\" or \"500KB\", or a number of bytes.",
+          "type": ["string", "number"],
+          "default": "10MB"
+        },
+        "mirror": {
+          "description": "Delete archive files whose source file is gone (like rsync --delete).",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    }
+  }
+}

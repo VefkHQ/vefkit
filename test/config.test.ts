@@ -74,6 +74,39 @@ test("rejects invalid configs with a message that names the field", () => {
   }
 });
 
+test("rejects any exclude pattern that re-includes a protected file", () => {
+  const attempts = [
+    "!.git",
+    "!deep/.git",
+    "!.env",
+    "!.env.*",
+    "!*.pem",
+    "!*.key",
+    "!*.p12",
+    "!*.pfx",
+    "!id_rsa*",
+    "!id_ed25519*",
+    "!certs/*.pem", // path-qualified re-include
+    "!.git/", // folder-targeted re-include
+    "!*", // re-include everything
+  ];
+  for (const pattern of attempts) {
+    assert.throws(
+      () => parse({ sources: [{ from: "/a", to: "a" }], exclude: [pattern] }),
+      (err: Error) =>
+        err instanceof ConfigError &&
+        err.message.startsWith(`archive.exclude: "${pattern}" cannot re-include a protected file`) &&
+        err.message.includes("protected files can't be re-included; see README: protected files"),
+      pattern,
+    );
+  }
+});
+
+test("allows ! patterns that do not touch a protected name", () => {
+  const cfg = parse({ sources: [{ from: "/a", to: "a" }], exclude: ["!*.jsonl", "!.env.example"] });
+  assert.deepEqual(cfg.exclude, ["!*.jsonl", "!.env.example"]);
+});
+
 test("rejects overlapping targets", () => {
   assert.throws(
     () => parse({ sources: [{ from: "/a", to: "notes" }, { from: "/b", to: "notes/sub" }] }),

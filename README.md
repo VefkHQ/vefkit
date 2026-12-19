@@ -1,10 +1,25 @@
 # vefkit
 
-One CLI for the chores around AI-assisted work. It starts with one command:
+Archive your AI sessions into git, and block any secret before a single file is copied.
+
+[![npm version](https://img.shields.io/npm/v/%40vefkhq%2Fvefkit)](https://www.npmjs.com/package/@vefkhq/vefkit)
+[![CI](https://github.com/VefkHQ/vefkit/actions/workflows/ci.yml/badge.svg)](https://github.com/VefkHQ/vefkit/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Node 20+](https://img.shields.io/badge/node-20%2B-brightgreen)](package.json)
+[![zero dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](package.json)
+
+<img src="https://raw.githubusercontent.com/VefkHQ/vefkit/main/docs/demo.gif" width="720" alt="Terminal recording: vefkit init, then vefkit archive is blocked by a GitHub token in one file and nothing is copied; after the line is removed, vefkit archive commits three files; vefkit scan reports a clean folder.">
+
+```bash
+npm install -g @vefkhq/vefkit
+```
+
+[30-second quickstart ↓](#30-second-quickstart)
 
 **`vefkit archive`** copies your AI session exports, agent outputs and project
 notes into a git repo, **scans them for secrets before anything is written**,
-and commits with a tidy `<area>: <what>` message.
+and commits with a tidy `<area>: <what>` message. **`vefkit scan`** runs the
+same check on any folder, with no setup.
 
 Your work with Claude, Cursor and Codex ends up scattered over export folders
 and project directories. A git archive makes it searchable, diffable and backed
@@ -47,6 +62,7 @@ archive repo itself). Use `--config <path>` to point elsewhere.
 
 ```json
 {
+  "$schema": "https://raw.githubusercontent.com/VefkHQ/vefkit/main/schema/vefkit.config.schema.json",
   "archive": {
     "repo": ".",
     "sources": [
@@ -70,6 +86,11 @@ archive repo itself). Use `--config <path>` to point elsewhere.
 | `allowSecrets` | `[]` | Patterns for files that are archived without a secret scan. See below. |
 | `maxFileSize` | `10MB` | Larger files are skipped. |
 | `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). |
+
+The `$schema` line is optional. `vefkit init` writes it, and editors that
+understand JSON Schema (VS Code, JetBrains, Zed) use it for completion and
+inline errors while you type. vefkit itself never fetches it; the same file
+ships in the package as `schema/vefkit.config.schema.json`.
 
 A JavaScript config (`vefkit.config.mjs` or `.js` with a default export) works
 too, but only when you name it: `vefkit archive --config vefkit.config.mjs`.
@@ -97,6 +118,27 @@ segment, `**` across segments, a trailing `/` for folders only, a leading `/`
 to anchor at the source root, and `!pattern` to re-include (the last match wins,
 so `"!*.jsonl"` brings raw transcripts back). Run with `--verbose` to see every
 skipped file and the pattern that skipped it.
+
+### Protected files
+
+Some names are **protected** and can never be archived, whatever `exclude`
+says. They are applied after your patterns and cannot be negated — a `!` pattern
+that tries to re-include one is a config error, e.g.
+`archive.exclude: "!*.pem" cannot re-include a protected file (protected files can't be re-included; see README: protected files)`.
+There is no switch to override this; open an issue if you have a real use case.
+Protected files are listed as `protected` in the verbose output so you can tell
+them apart from ordinary excludes.
+
+These protections apply to `vefkit archive` only. `vefkit scan` still looks at
+these names (for example, `--exclude '!*.pem'` scans `*.pem` files in a folder)
+so a folder holding a private key cannot report clean.
+
+The protected patterns are:
+
+- any entry named `.git` — a folder *or* a worktree/submodule gitfile
+- `.env` and `.env.*`, except `.env.example`
+- `*.pem`, `*.key`, `*.p12`, `*.pfx`
+- `id_rsa*`, `id_ed25519*`
 
 ### What gets copied
 
@@ -199,7 +241,28 @@ vefkit init [folder...]  create vefkit.config.json; each folder becomes a source
 vefkit scan [path...] [options]
   -e, --exclude <pattern>  skip matching files or folders; can be repeated
   -v, --verbose            list every skipped file
+
+vefkit doctor [options]  check Node, git, the config, the archive repo and
+                         every source folder; changes nothing
+  -c, --config <path>    config file (default: ./vefkit.config.json)
 ```
+
+`vefkit doctor` is the quickest way to find out why a first run fails:
+
+```text
+✓ Node 22.11.0
+✓ git 2.47.1
+✓ config /Users/you/my-archive/vefkit.config.json
+✓ archive repo /Users/you/my-archive
+! the archive repo has no remote
+    "vefkit archive --push" needs one: git remote add origin <url>
+✗ source /Users/you/Documents/notes does not exist
+    create the folder, or fix "from" in the config
+
+1 problem found.
+```
+
+It exits `1` when a check fails; a line that starts with `!` is advice only.
 
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
 error, `3` git or file system error. `--dry-run` also exits `1` on a secret, so
@@ -250,6 +313,9 @@ Thank you to everyone who has built vefkit.
 - [@sapeya-dev](https://github.com/sapeya-dev): Telegram bot token (#75) and Twilio API key SID (#63) secret rules
 - [@Divyanshgupta2580](https://github.com/Divyanshgupta2580): the `vefkit-allow-next-line` marker (#46)
 - [@2k5shubham](https://github.com/2k5shubham): the public roadmap board link (#45)
+- [@Moaz-Khur](https://github.com/Moaz-Khur): the First contribution (#93) and Contributors (#95) sections, the private reporting form and scope in SECURITY.md (#94), and GitHub Actions pinned to commit SHAs (#96)
+- [@OussamaBouali88](https://github.com/OussamaBouali88): normalised file modes for archived files (#90) and hard excludes that no config can override (#113)
+- [@viftode4](https://github.com/viftode4): bounded the `generic-secret` and `url-credentials` rules so long lines cannot slow the scan down (#135)
 
 If vefkit helped you, a star on GitHub helps other people find it.
 

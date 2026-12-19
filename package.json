@@ -4,19 +4,37 @@
   "description": "One CLI for the chores around AI-assisted work. First command: archive your AI sessions and notes into git, with a secret scan in front of every commit.",
   "license": "MIT",
   "author": "VEFK HQ (https://github.com/VefkHQ)",
-  "homepage": "https://github.com/VefkHQ/vefkit#readme",
+  "homepage": "https://github.com/VefkHQ/vefkit",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/VefkHQ/vefkit.git"
   },
   "bugs": "https://github.com/VefkHQ/vefkit/issues",
-  "keywords": ["cli", "archive", "backup", "git", "secret-scan", "claude", "cursor", "codex", "ai"],
+  "keywords": [
+    "cli",
+    "archive",
+    "backup",
+    "git",
+    "secret-scan",
+    "claude",
+    "cursor",
+    "codex",
+    "ai",
+    "claude-code",
+    "ai-agents",
+    "secret-scanning",
+    "secrets",
+    "session-archive",
+    "developer-tools",
+    "agents",
+    "zero-dependency"
+  ],
   "publishConfig": { "access": "public" },
   "type": "module",
   "bin": {
     "vefkit": "dist/cli.js"
   },
-  "files": ["dist", "README.md", "LICENSE", "CHANGELOG.md"],
+  "files": ["dist", "schema", "README.md", "LICENSE", "CHANGELOG.md"],
   "engines": {
     "node": ">=20"
   },

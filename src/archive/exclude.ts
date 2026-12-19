@@ -71,6 +71,26 @@ export const DEFAULT_EXCLUDES: readonly string[] = [
   "*.jsonl.gz",
 ];
 
+/**
+ * Patterns that can never reach the archive, whatever `archive.exclude` says.
+ * These are applied after the user patterns and cannot be negated: an entry
+ * matched here is always protected, so even a later `!` in the config loses.
+ * `.git` has no trailing `/` on purpose: a worktree or submodule stores it as
+ * a *file* containing `gitdir: ...`, which must not be copied either.
+ */
+export const HARD_EXCLUDES: readonly string[] = [
+  ".git",
+  ".env",
+  ".env.*",
+  "!.env.example", // the one env file that is safe to archive
+  "*.pem",
+  "*.key",
+  "*.p12",
+  "*.pfx",
+  "id_rsa*",
+  "id_ed25519*",
+];
+
 interface CompiledPattern {
   source: string;
   negate: boolean;
@@ -127,29 +147,83 @@ export interface ExcludeMatcher {
    * @returns the pattern that excludes the entry, or null when it is kept
    */
   match(relPath: string, isDirectory: boolean): string | null;
+  /**
+   * @returns the HARD_EXCLUDES pattern protecting the entry, or null when the
+   * entry is not protected. Checked after `match` because it always wins.
+   */
+  matchProtected(relPath: string, isDirectory: boolean): string | null;
+}
+
+function compileAll(patterns: readonly string[]): CompiledPattern[] {
+  return patterns.map(compile).filter((p): p is CompiledPattern => p !== null);
+}
+
+function matches(p: CompiledPattern, relPath: string, isDirectory: boolean): boolean {
+  if (p.dirOnly && !isDirectory) return false;
+  const name = relPath.slice(relPath.lastIndexOf("/") + 1);
+  return p.regex.test(p.nameOnly ? name : relPath);
+}
+
+/** Last match wins, so a `!` pattern cancels an earlier exclusion. */
+function matchedBy(patterns: readonly CompiledPattern[], relPath: string, isDirectory: boolean): string | null {
+  let excludedBy: string | null = null;
+  for (const p of patterns) {
+    if (matches(p, relPath, isDirectory)) excludedBy = p.negate ? null : p.source;
+  }
+  return excludedBy;
 }
 
 export function createExcludeMatcher(
   extra: readonly string[] = [],
   defaults: readonly string[] = DEFAULT_EXCLUDES,
 ): ExcludeMatcher {
-  const patterns = [...defaults, ...extra]
-    .map(compile)
-    .filter((p): p is CompiledPattern => p !== null);
+  const patterns = compileAll([...defaults, ...extra]);
+  const hard = compileAll(HARD_EXCLUDES);
 
   return {
     match(relPath, isDirectory) {
-      const name = relPath.slice(relPath.lastIndexOf("/") + 1);
-      let excludedBy: string | null = null;
-      for (const p of patterns) {
-        if (p.dirOnly && !isDirectory) continue;
-        if (p.regex.test(p.nameOnly ? name : relPath)) {
-          excludedBy = p.negate ? null : p.source;
-        }
-      }
-      return excludedBy;
+      return matchedBy(patterns, relPath, isDirectory);
+    },
+    matchProtected(relPath, isDirectory) {
+      return matchedBy(hard, relPath, isDirectory);
     },
   };
+}
+
+/** A concrete path a glob would match, used to probe for re-include attempts. */
+function exampleFor(pattern: string): string {
+  let p = pattern.trim();
+  if (p.startsWith("!")) p = p.slice(1);
+  if (p.startsWith("./")) p = p.slice(2);
+  if (p.startsWith("/")) p = p.slice(1);
+  if (p.endsWith("/")) p = p.slice(0, -1);
+  return p.replace(/\*\*/g, "x/y").replace(/\*/g, "x").replace(/\?/g, "x");
+}
+
+/**
+ * @returns the first `archive.exclude` pattern that tries to re-include a
+ * protected name, or null when all `!` patterns are harmless.
+ */
+export function findProtectedReinclude(extra: readonly string[]): string | null {
+  const hard = compileAll(HARD_EXCLUDES);
+  const protectedNames = HARD_EXCLUDES.filter((p) => !p.trim().startsWith("!")).map(exampleFor);
+
+  for (const raw of extra) {
+    const p = compile(raw);
+    if (!p || !p.negate) continue;
+    const candidates = new Set<string>([exampleFor(raw)]);
+    for (const name of protectedNames) {
+      candidates.add(name);
+      candidates.add(`nested/${name}`);
+    }
+    for (const candidate of candidates) {
+      // A `!name/` pattern re-includes a directory; a protected name is
+      // protected as both a file and a folder, so probe both shapes.
+      const reincludes = matches(p, candidate, false) || matches(p, candidate, true);
+      if (reincludes && matchedBy(hard, candidate, false) !== null) return raw;
+    }
+  }
+  return null;
 }
 
 const SIZE_UNITS: Record<string, number> = {

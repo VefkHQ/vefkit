@@ -15,7 +15,9 @@ import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
+import { createExcludeMatcher } from "../src/archive/exclude.js";
 import { buildCommitMessage, formatSkippedSummary, runArchive } from "../src/archive/run.js";
+import { planArchive, walkSource, type SkippedEntry } from "../src/archive/sync.js";
 import { archiveCommand } from "../src/commands/archive.js";
 import { isStarterSources, STARTER_CONFIG } from "../src/commands/init.js";
 import { ConfigError, parseArchiveConfig, type ArchiveConfig } from "../src/config.js";
@@ -96,6 +98,68 @@ test("copies, respects excludes and commits with an <area>: <what> message", () 
   assert.ok(lines.some((l) => l.includes("skipped (source folder missing)")));
   // sources are never modified
   assert.ok(existsSync(path.join(sessions, ".env")));
+});
+
+test("a .git file inside a source folder is never archived", () => {
+  const gitfile = path.join(sessions, ".git");
+  write(gitfile, "gitdir: /tmp/vefkit-worktree/gitdir\n");
+
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.equal(existsSync(path.join(repo, "claude-sessions/.git")), false);
+  assert.ok(!git("ls-files").split("\n").includes("claude-sessions/.git"), ".git file is not tracked");
+  assert.ok(existsSync(gitfile), "the source is read-only");
+
+  lines = [];
+  runArchive(config, { verbose: true }, log);
+  assert.ok(lines.some((l) => l.includes("claude-sessions/.git") && l.includes("protected (.git)")));
+});
+
+test("the skipped list marks hard-excluded files as protected", () => {
+  write(path.join(notes, "certs/deploy.pem"), "not a real key\n");
+  assert.equal(runArchive(config, {}, log).status, "committed");
+  assert.equal(existsSync(path.join(repo, "notes/certs/deploy.pem")), false);
+
+  lines = [];
+  runArchive(config, { verbose: true }, log);
+  assert.ok(lines.some((l) => l.includes("notes/certs/deploy.pem") && l.includes("protected (*.pem)")));
+});
+
+test("archive never plans a protected file, even if a ! re-include reaches the matcher", () => {
+  // parseArchiveConfig rejects `!` re-includes of protected names, but the
+  // walk itself must also refuse to copy them if a pattern slips through.
+  write(path.join(notes, "certs/deploy.pem"), "not a real key\n");
+  write(path.join(notes, "keys/id_rsa"), "not a real key\n");
+  const forced = { ...config, exclude: ["!*.pem", "!id_rsa*", "!.env"] };
+  const files = planArchive(forced).flatMap((p) => [...p.add, ...p.modify]);
+  const rels = files.map((f) => f.rel);
+
+  assert.ok(!rels.some((r) => r.endsWith(".pem")), "no .pem is planned");
+  assert.ok(!rels.some((r) => r.endsWith("id_rsa")), "no id_rsa is planned");
+  assert.ok(!rels.some((r) => r.endsWith("/.env")), "no .env is planned");
+  assert.ok(rels.includes("notes/ideas.md"), "ordinary files are still planned");
+});
+
+test("walkSource protects files by default, without the flag", () => {
+  const folder = path.join(root, "walk-default");
+  write(path.join(folder, "notes.md"), "notes\n");
+  write(path.join(folder, ".env"), "SECRET=1\n");
+  write(path.join(folder, "certs/deploy.pem"), "not a real key\n");
+  write(path.join(folder, "keys/id_rsa"), "not a real key\n");
+
+  // No defaults and no user patterns: the only thing that can keep a protected
+  // name out is walkSource's own protection, with no flag passed by the caller.
+  const matcher = createExcludeMatcher([], []);
+  const kept: string[] = [];
+  const skipped: SkippedEntry[] = [];
+  walkSource(folder, matcher, 1024 * 1024, (rel) => kept.push(rel), skipped);
+
+  assert.deepEqual(kept, ["notes.md"]);
+  assert.deepEqual(
+    skipped.map((entry) => entry.rel).sort(),
+    [".env", "certs/deploy.pem", "keys/id_rsa"],
+  );
+  assert.ok(skipped.every((entry) => entry.reason.startsWith("protected (")), "skipped as protected");
 });
 
 test(
@@ -295,6 +359,17 @@ test("formatSkippedSummary groups reasons, most common first, and collapses the 
       entry("larger than 1 KB (2.0 KB)"),
     ]),
     "    excluded: 2 by a, 2 by b, 1 by c, 1 larger than 1 KB, … 1 more reason",
+  );
+});
+
+test("formatSkippedSummary shows protected as its own reason", () => {
+  assert.equal(
+    formatSkippedSummary([
+      { rel: "a.pem", reason: "protected (*.pem)" },
+      { rel: "b.pem", reason: "protected (*.pem)" },
+      { rel: ".env", reason: "protected (.env)" },
+    ]),
+    "    excluded: 2 protected (*.pem), 1 protected (.env)",
   );
 });
 
