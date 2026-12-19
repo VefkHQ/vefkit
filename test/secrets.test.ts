@@ -17,6 +17,7 @@ const samples: Record<string, string> = {
   "slack-token": "xox" + "b-" + "1234567890-" + rep(MIXED, 20),
   "stripe-key": "sk_" + "live_" + rep(MIXED, 24),
   "npm-token": "npm" + "_" + rep(MIXED, 36),
+  "twilio-key": "S" + "K" + rep("a1b2c3d4e5f6", 32),
   jwt: "eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30),
 };
 
@@ -56,6 +57,9 @@ test("ignores placeholders and prose", () => {
     `The token budget for this session was 200k, and the secret is patience.`,
     `Visit https://example.com/path?x=1 for details`,
     `git clone git@github.com:VefkHQ/vefkit.git`,
+    `commit aSK${rep("a1b2c3d4e5f6", 37)}`,
+    `The SKELETON crew shipped it`,
+    `note S${"K"}${rep("ghij", 32)} is not a key`,
   ].join("\n");
   assert.deepEqual(scanText(clean), []);
 });
