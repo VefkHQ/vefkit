@@ -3,7 +3,15 @@ import path from "node:path";
 import type { ArchiveConfig } from "../config.js";
 import * as git from "./git.js";
 import { scanBuffer } from "./secrets.js";
-import { applyPlan, createAllowMatcher, planArchive, scanPlan, type FileFindings, type SourcePlan } from "./sync.js";
+import {
+  applyPlan,
+  createAllowMatcher,
+  planArchive,
+  scanPlan,
+  type FileFindings,
+  type SkippedEntry,
+  type SourcePlan,
+} from "./sync.js";
 
 export interface ArchiveOptions {
   dryRun?: boolean;
@@ -39,6 +47,25 @@ function printList(log: Logger, sign: string, items: readonly string[], verbose:
   if (items.length > shown.length) log(`    … ${items.length - shown.length} more (use --verbose)`);
 }
 
+const REASON_LIMIT = 4;
+
+/** One line that explains what was left out, the most common reason first. */
+export function formatSkippedSummary(skipped: readonly SkippedEntry[]): string {
+  const counts = new Map<string, number>();
+  for (const entry of skipped) {
+    // oversize reasons carry each file's own size; group them under the limit
+    const reason = entry.reason.startsWith("larger than ")
+      ? entry.reason.replace(/ \([^)]*\)$/, "")
+      : entry.reason.replace(/^excluded /, "");
+    counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  }
+  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const parts = sorted.slice(0, REASON_LIMIT).map(([reason, count]) => `${count} ${reason}`);
+  const rest = sorted.length - REASON_LIMIT;
+  if (rest > 0) parts.push(`… ${plural(rest, "more reason")}`);
+  return `    excluded: ${parts.join(", ")}`;
+}
+
 function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean): void {
   for (const plan of plans) {
     if (plan.missing) {
@@ -53,6 +80,7 @@ function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean)
     printList(log, "+", plan.add.map((f) => f.rel), verbose);
     printList(log, "~", plan.modify.map((f) => f.rel), verbose);
     printList(log, "-", plan.remove, verbose);
+    if (!verbose && plan.skipped.length > 0) log(formatSkippedSummary(plan.skipped));
     if (verbose) {
       for (const s of plan.skipped) log(`    ! ${plan.source.to}/${s.rel}  (${s.reason})`);
     }

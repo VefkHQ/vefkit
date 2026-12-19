@@ -14,6 +14,8 @@ All notable changes to vefkit are listed here. The format follows
 - `archive.allowSecrets`: patterns for files that are archived without a secret
   scan, for false positives in files you cannot edit. Each run lists the files
   that skipped the scan.
+- `vefkit archive` prints a one-line breakdown of skipped files by reason
+  (most common first, at most four) unless `--verbose` is set.
 
 ## [0.1.0] - not yet published
 

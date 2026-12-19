@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
-import { buildCommitMessage, runArchive } from "../src/archive/run.js";
+import { buildCommitMessage, formatSkippedSummary, runArchive } from "../src/archive/run.js";
 import { parseArchiveConfig, type ArchiveConfig } from "../src/config.js";
 
 // git needs an identity to commit; keep the tests independent of the machine's config
@@ -196,4 +196,44 @@ test("buildCommitMessage", () => {
     ]),
     "archive: sync notes, claude (+0 ~1 -1)",
   );
+});
+
+test("formatSkippedSummary groups reasons, most common first, and collapses the rest", () => {
+  const entry = (reason: string) => ({ rel: "file", reason });
+  assert.equal(
+    formatSkippedSummary([
+      entry("excluded by *.mp4"),
+      entry("excluded by *.jsonl"),
+      entry("excluded by *.jsonl"),
+      entry("larger than 10.0 MB (12.0 MB)"),
+      entry("larger than 10.0 MB (20.0 MB)"),
+      entry("symlink"),
+    ]),
+    "    excluded: 2 by *.jsonl, 2 larger than 10.0 MB, 1 by *.mp4, 1 symlink",
+  );
+  assert.equal(
+    formatSkippedSummary([
+      entry("excluded by b"),
+      entry("excluded by b"),
+      entry("excluded by a"),
+      entry("excluded by a"),
+      entry("excluded by c"),
+      entry("symlink"),
+      entry("larger than 1 KB (2.0 KB)"),
+    ]),
+    "    excluded: 2 by a, 2 by b, 1 by c, 1 larger than 1 KB, … 1 more reason",
+  );
+});
+
+test("the skipped summary is printed by default; --verbose keeps the detailed list", () => {
+  runArchive(config, {}, log);
+  const summaries = lines.filter((l) => l.startsWith("    excluded: "));
+  assert.equal(summaries.length, 1);
+  assert.match(summaries[0]!, /1 by \*\.jsonl/);
+  assert.match(summaries[0]!, /… 1 more reason$/);
+
+  lines = [];
+  runArchive(config, { verbose: true }, log);
+  assert.equal(lines.filter((l) => l.startsWith("    excluded: ")).length, 0);
+  assert.ok(lines.some((l) => l.includes("(excluded by *.jsonl)")));
 });
