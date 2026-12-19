@@ -3,7 +3,9 @@
 Thanks for helping. vefkit is small on purpose, so most contributions are an
 afternoon of work: a secret rule, a flag, a doc recipe. Issues labelled
 [`good first issue`](https://github.com/VefkHQ/vefkit/labels/good%20first%20issue)
-are scoped for that, with acceptance criteria and pointers into the code.
+are scoped for that, with acceptance criteria and pointers into the code. You
+can also browse the [public roadmap board](https://github.com/orgs/VefkHQ/projects/2)
+and filter by **Priority** and **Size** to find something to work on.
 
 ## Setup
 

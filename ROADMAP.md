@@ -1,5 +1,8 @@
 # Roadmap
 
+Live status, priorities, and target dates live on the
+[public roadmap board](https://github.com/orgs/VefkHQ/projects/2).
+
 vefkit is one CLI whose commands grow over time. Each command solves one chore
 around AI-assisted work, ships on its own, and shares the same config file
 (`vefkit.config.*`, one top-level key per command).

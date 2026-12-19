@@ -139,7 +139,8 @@ work in the archive repo is left alone.
 ## Roadmap
 
 `archive` is the first command of a growing toolkit: next is `vefkit lint` for
-`CLAUDE.md`, skills and `.mcp.json`. See [ROADMAP.md](ROADMAP.md).
+`CLAUDE.md`, skills and `.mcp.json`. See [ROADMAP.md](ROADMAP.md) and the
+live [public roadmap board](https://github.com/orgs/VefkHQ/projects/2).
 
 ## Contributing
 
