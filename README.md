@@ -143,9 +143,10 @@ Every run prints which files skipped the scan.
 
 Gzip files (`.gz`) are unpacked in memory and scanned like text. The unpacked
 output is capped at `archive.maxFileSize` (10 MB by default), which is also the
-limit against gzip bombs. A gzip file that is corrupt or larger than that, and
-any binary file, is still archived, but the run lists it as archived without a
-secret scan. Binary files are not searched for secrets; if one may contain
+limit against gzip bombs. Only one level is unpacked: a gzip inside a gzip is
+treated as a binary file. A gzip file that is corrupt or larger than the cap,
+and any binary file, is still archived, but the run lists it as archived without
+a secret scan. Binary files are not searched for secrets; if one may contain
 credentials, add it to `archive.exclude`.
 
 This is a safety net, not a guarantee. It catches known token formats; it cannot
@@ -174,8 +175,11 @@ Nothing is written. Folders are walked with the built-in excludes listed under
 are skipped, and the summary says how many and why. Those names are protected
 in `archive`; `scan` only reads, so to check one of them give the file itself:
 `vefkit scan .env`. Symlinks are never followed. Binary files and files that
-cannot be read are counted as skipped, not as scanned. The exit code is `1`
-when something is found, so it works in scripts.
+cannot be read are counted as skipped, not as scanned. Gzip files are unpacked
+once and scanned like text; a gzip that is corrupt or over the size cap is not
+checked, and `scan` lists it by name under "Not checked for secrets". A run
+that did not check some file never prints "clean". The exit code is `1` when
+something is found, so it works in scripts.
 
 To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 

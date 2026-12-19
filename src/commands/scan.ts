@@ -3,7 +3,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { createExcludeMatcher, formatSize, parseSize } from "../archive/exclude.js";
 import { formatSkippedSummary } from "../archive/run.js";
-import { decodeText, scanText, type SecretFinding } from "../archive/secrets.js";
+import { scanFile as scanBytes, type SecretFinding } from "../archive/secrets.js";
 import { walkSource, type SkippedEntry } from "../archive/sync.js";
 import { ConfigError, expandHome } from "../config.js";
 import type { Command } from "./types.js";
@@ -16,6 +16,8 @@ export interface ScanResult {
   skipped: SkippedEntry[];
   /** files with at least one finding; `file` is the path as it is printed */
   secrets: { file: string; findings: SecretFinding[] }[];
+  /** files that were read but could not be checked, such as a gzip that is corrupt or too large once unpacked; also in `skipped` */
+  unscanned: { file: string; reason: string }[];
 }
 
 function plural(n: number, word: string): string {
@@ -30,7 +32,7 @@ function plural(n: number, word: string): string {
  */
 export function scanPaths(paths: readonly string[], cwd: string, exclude: readonly string[] = []): ScanResult {
   const matcher = createExcludeMatcher(exclude);
-  const result: ScanResult = { scanned: 0, skipped: [], secrets: [] };
+  const result: ScanResult = { scanned: 0, skipped: [], secrets: [], unscanned: [] };
   const seen = new Set<string>();
   const display = (abs: string) => {
     const rel = path.relative(cwd, abs);
@@ -47,14 +49,15 @@ export function scanPaths(paths: readonly string[], cwd: string, exclude: readon
       result.skipped.push({ rel: display(abs), reason: unreadable(err) });
       return;
     }
-    const text = decodeText(buf);
-    if (text === null) {
-      result.skipped.push({ rel: display(abs), reason: "binary" });
+    // the same check `vefkit archive` runs: gzip is unpacked in memory first
+    const found = scanBytes(buf, MAX_FILE_SIZE);
+    if (found.unscanned !== null) {
+      result.skipped.push({ rel: display(abs), reason: found.unscanned });
+      if (found.unscanned !== "binary") result.unscanned.push({ file: display(abs), reason: found.unscanned });
       return;
     }
     result.scanned++;
-    const findings = scanText(text);
-    if (findings.length) result.secrets.push({ file: display(abs), findings });
+    if (found.findings.length) result.secrets.push({ file: display(abs), findings: found.findings });
   };
 
   for (const given of paths) {
@@ -131,8 +134,15 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
         log(`  ${file.file}`);
         for (const f of file.findings) log(`    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`);
       }
+    } else if (result.unscanned.length) {
+      // "clean" would hide the files that were never checked
+      log(`! Secret scan: no secrets in the files it could check, but ${plural(result.unscanned.length, "file")} not checked. ${counts}.`);
     } else {
       log(`✓ Secret scan: clean. ${counts}.`);
+    }
+    if (result.unscanned.length) {
+      log(`  Not checked for secrets (listed by name):`);
+      for (const file of result.unscanned) log(`    ${file.file}  (${file.reason})`);
     }
     if (result.skipped.length) {
       log(formatSkippedSummary(result.skipped));

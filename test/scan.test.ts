@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -135,7 +136,7 @@ test("a symlink given as a path is skipped too", { skip: noSymlinks }, async () 
   writeFileSync(path.join(outside, "secret.md"), `token: ${FAKE_TOKEN}\n`);
   symlinkSync(outside, path.join(dir, "link"), "dir");
   const result = scanPaths(["link"], dir);
-  assert.deepEqual(result, { scanned: 0, skipped: [{ rel: "link", reason: "symlink" }], secrets: [] });
+  assert.deepEqual(result, { scanned: 0, skipped: [{ rel: "link", reason: "symlink" }], secrets: [], unscanned: [] });
 });
 
 test("a binary file is skipped and not counted as scanned", async () => {
@@ -170,4 +171,25 @@ test("a file or folder that cannot be read is reported as skipped, and the scan 
     chmodSync(lockedFile, 0o644);
     chmodSync(lockedDir, 0o755);
   }
+});
+
+test("gzip is scanned inside, and a corrupt gzip is listed by name, not reported clean", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, "notes", "secret.md.gz"), gzipSync(`token: ${FAKE_TOKEN}\n`));
+  writeFileSync(path.join(dir, "notes", "fine.md.gz"), gzipSync("# nothing here\n"));
+  writeFileSync(path.join(dir, "notes", "broken.md.gz"), Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x01]));
+  const result = scanPaths(["notes"], dir);
+  assert.equal(result.secrets.length, 1);
+  assert.equal(result.secrets[0]!.file, path.join("notes", "secret.md.gz"));
+  assert.deepEqual(
+    result.unscanned.map((f) => f.file),
+    [path.join("notes", "broken.md.gz")],
+  );
+  const { code, lines } = await run(dir, ["notes"]);
+  assert.equal(code, 1);
+  assert.match(lines[0]!, /^✗ Secret scan: 1 finding in 1 file\./);
+  const broken = await run(dir, ["notes/broken.md.gz"]);
+  assert.equal(broken.code, 0);
+  assert.match(broken.lines[0]!, /^! Secret scan: no secrets in the files it could check, but 1 file not checked\./);
+  assert.ok(broken.lines.some((l) => l.includes("notes/broken.md.gz") || l.includes("notes\\broken.md.gz")));
 });
