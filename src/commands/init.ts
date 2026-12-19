@@ -5,6 +5,10 @@ import { parseArgs } from "node:util";
 import { CONFIG_FILENAMES, ConfigError, expandHome, type ArchiveSource } from "../config.js";
 import type { Command } from "./types.js";
 
+/** Written as `$schema` into a new config, so editors offer completion and inline errors. */
+export const CONFIG_SCHEMA_URL =
+  "https://raw.githubusercontent.com/VefkHQ/vefkit/main/schema/vefkit.config.schema.json";
+
 export const STARTER_CONFIG = {
   archive: {
     repo: ".",
@@ -101,9 +105,10 @@ Options:
     if (existing) throw new ConfigError(`${existing} already exists in ${cwd}`);
 
     const sources = sourcesFromArgs(positionals, cwd);
-    const config = sources.length
-      ? { archive: { ...STARTER_CONFIG.archive, sources } }
-      : STARTER_CONFIG;
+    const config = {
+      $schema: CONFIG_SCHEMA_URL,
+      archive: sources.length ? { ...STARTER_CONFIG.archive, sources } : STARTER_CONFIG.archive,
+    };
 
     const file = path.join(cwd, CONFIG_FILENAMES[0]);
     writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx" });

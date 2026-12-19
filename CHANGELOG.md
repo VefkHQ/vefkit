@@ -16,6 +16,11 @@ All notable changes to vefkit are listed here. The format follows
   can be repeated, exit code `1` on findings. Symlinks are never followed;
   binary and unreadable files are reported as skipped.
 
+- A JSON Schema for `vefkit.config.json` (`schema/vefkit.config.schema.json`,
+  shipped in the package). `vefkit init` writes a `$schema` line that points to
+  it, so editors offer completion and inline errors. The line is optional and
+  vefkit never fetches the schema (#10).
+
 ### Changed
 
 - **Breaking:** some files are now hard excludes that no config can override:

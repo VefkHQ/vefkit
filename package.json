@@ -16,7 +16,7 @@
   "bin": {
     "vefkit": "dist/cli.js"
   },
-  "files": ["dist", "README.md", "LICENSE", "CHANGELOG.md"],
+  "files": ["dist", "schema", "README.md", "LICENSE", "CHANGELOG.md"],
   "engines": {
     "node": ">=20"
   },

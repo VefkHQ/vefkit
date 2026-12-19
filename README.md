@@ -62,6 +62,7 @@ archive repo itself). Use `--config <path>` to point elsewhere.
 
 ```json
 {
+  "$schema": "https://raw.githubusercontent.com/VefkHQ/vefkit/main/schema/vefkit.config.schema.json",
   "archive": {
     "repo": ".",
     "sources": [
@@ -85,6 +86,11 @@ archive repo itself). Use `--config <path>` to point elsewhere.
 | `allowSecrets` | `[]` | Patterns for files that are archived without a secret scan. See below. |
 | `maxFileSize` | `10MB` | Larger files are skipped. |
 | `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). |
+
+The `$schema` line is optional. `vefkit init` writes it, and editors that
+understand JSON Schema (VS Code, JetBrains, Zed) use it for completion and
+inline errors while you type. vefkit itself never fetches it; the same file
+ships in the package as `schema/vefkit.config.schema.json`.
 
 A JavaScript config (`vefkit.config.mjs` or `.js` with a default export) works
 too, but only when you name it: `vefkit archive --config vefkit.config.mjs`.

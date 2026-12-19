@@ -36,6 +36,7 @@ node /path/to/vefkit/dist/cli.js archive --dry-run --verbose
 | `src/cli.ts` | entry point, dispatches to a command |
 | `src/commands/` | one file per subcommand, registered in `index.ts` |
 | `src/config.ts` | config loading and validation |
+| `schema/` | JSON Schema for `vefkit.config.json`; keep it in step with `src/config.ts` (a test checks) |
 | `src/archive/exclude.ts` | built-in excludes and pattern matching |
 | `src/archive/secrets.ts` | secret rules and the scanner |
 | `src/archive/sync.ts` | plan and apply the copy |
