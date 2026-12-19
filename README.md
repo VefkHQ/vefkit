@@ -109,8 +109,9 @@ and the kind of secret, with the value redacted:
 
 Detected: private key blocks, AWS access keys, GitHub tokens, Anthropic and
 OpenAI keys, Google API keys, Slack tokens and webhooks, Stripe live keys, npm
-tokens, JWTs, passwords inside URLs, and hard-coded `api_key = "…"` style
-assignments. Obvious placeholders (`your_api_key`, `<token>`, `xxxx…`) are ignored.
+tokens, Twilio API key SIDs, JWTs, passwords inside URLs, and hard-coded
+`api_key = "…"` style assignments. Obvious placeholders (`your_api_key`,
+`<token>`, `xxxx…`) are ignored.
 
 This is a safety net, not a guarantee. It catches known token formats; it cannot
 know that a random-looking string in prose is your password. For repos that
