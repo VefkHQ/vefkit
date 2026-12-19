@@ -1,0 +1,219 @@
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  rmdirSync,
+  utimesSync,
+} from "node:fs";
+import path from "node:path";
+import type { ArchiveConfig, ArchiveSource } from "../config.js";
+import { createExcludeMatcher, formatSize, type ExcludeMatcher } from "./exclude.js";
+import { scanBuffer, type SecretFinding } from "./secrets.js";
+
+export interface PlannedFile {
+  /** path relative to the archive repo, `/`-separated */
+  rel: string;
+  src: string;
+  dest: string;
+  size: number;
+}
+
+export interface SkippedEntry {
+  /** path relative to the source root */
+  rel: string;
+  reason: string;
+}
+
+export interface SourcePlan {
+  source: ArchiveSource;
+  missing: boolean;
+  add: PlannedFile[];
+  modify: PlannedFile[];
+  /** files to delete from the archive (mirror mode), relative to the repo */
+  remove: string[];
+  unchanged: number;
+  skipped: SkippedEntry[];
+}
+
+export interface FileFindings {
+  /** path relative to the archive repo */
+  rel: string;
+  /** where the content was read from */
+  file: string;
+  findings: SecretFinding[];
+}
+
+function isInside(child: string, parent: string): boolean {
+  const rel = path.relative(parent, child);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+function sameContent(a: string, b: string): boolean {
+  return readFileSync(a).equals(readFileSync(b));
+}
+
+function walkSource(
+  root: string,
+  matcher: ExcludeMatcher,
+  maxFileSize: number,
+  onFile: (rel: string, abs: string, size: number, mtimeMs: number) => void,
+  skipped: SkippedEntry[],
+): void {
+  const visit = (dir: string, relDir: string) => {
+    const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
+      const abs = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        skipped.push({ rel, reason: "symlink" });
+        continue;
+      }
+      const isDir = entry.isDirectory();
+      if (!isDir && !entry.isFile()) continue;
+      const pattern = matcher.match(rel, isDir);
+      if (pattern) {
+        skipped.push({ rel: isDir ? `${rel}/` : rel, reason: `excluded by ${pattern}` });
+        continue;
+      }
+      if (isDir) {
+        visit(abs, rel);
+        continue;
+      }
+      const stat = lstatSync(abs);
+      if (stat.size > maxFileSize) {
+        skipped.push({ rel, reason: `larger than ${formatSize(maxFileSize)} (${formatSize(stat.size)})` });
+        continue;
+      }
+      onFile(rel, abs, stat.size, stat.mtimeMs);
+    }
+  };
+  visit(root, "");
+}
+
+function listFiles(root: string): string[] {
+  const out: string[] = [];
+  const visit = (dir: string, relDir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === ".git") continue;
+      const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) visit(path.join(dir, entry.name), rel);
+      else out.push(rel);
+    }
+  };
+  if (existsSync(root)) visit(root, "");
+  return out;
+}
+
+/** Works out what a run would copy and delete. Does not touch the disk. */
+export function planArchive(config: ArchiveConfig): SourcePlan[] {
+  const matcher = createExcludeMatcher(config.exclude);
+
+  return config.sources.map((source): SourcePlan => {
+    const plan: SourcePlan = {
+      source,
+      missing: false,
+      add: [],
+      modify: [],
+      remove: [],
+      unchanged: 0,
+      skipped: [],
+    };
+    if (!existsSync(source.from) || !lstatSync(source.from).isDirectory()) {
+      plan.missing = true;
+      return plan;
+    }
+
+    const destRoot = path.join(config.repo, source.to);
+    if (isInside(destRoot, source.from) || isInside(source.from, destRoot)) {
+      throw new Error(
+        `source "${source.from}" and its archive target "${destRoot}" contain each other; ` +
+          `move the archive repo outside the source folder`,
+      );
+    }
+
+    const kept = new Set<string>();
+    walkSource(
+      source.from,
+      matcher,
+      config.maxFileSize,
+      (rel, abs, size, mtimeMs) => {
+        kept.add(rel);
+        const dest = path.join(destRoot, rel);
+        const file: PlannedFile = { rel: `${source.to}/${rel}`, src: abs, dest, size };
+        const destStat = lstatSync(dest, { throwIfNoEntry: false });
+        if (!destStat) {
+          plan.add.push(file);
+        } else if (!destStat.isFile()) {
+          plan.modify.push(file);
+        } else if (
+          destStat.size === size &&
+          (Math.abs(destStat.mtimeMs - mtimeMs) < 2 || sameContent(abs, dest))
+        ) {
+          plan.unchanged++;
+        } else {
+          plan.modify.push(file);
+        }
+      },
+      plan.skipped,
+    );
+
+    if (config.mirror) {
+      for (const rel of listFiles(destRoot)) {
+        if (!kept.has(rel)) plan.remove.push(`${source.to}/${rel}`);
+      }
+      plan.remove.sort();
+    }
+    return plan;
+  });
+}
+
+/** Scans every file that is about to be added or changed. */
+export function scanPlan(plans: readonly SourcePlan[]): FileFindings[] {
+  const results: FileFindings[] = [];
+  for (const plan of plans) {
+    for (const file of [...plan.add, ...plan.modify]) {
+      const findings = scanBuffer(readFileSync(file.src));
+      if (findings.length) results.push({ rel: file.rel, file: file.src, findings });
+    }
+  }
+  return results;
+}
+
+function pruneEmptyDirs(dir: string, stopAt: string): void {
+  let current = dir;
+  while (current !== stopAt && isInside(current, stopAt)) {
+    try {
+      rmdirSync(current); // fails when not empty, which ends the walk
+    } catch {
+      return;
+    }
+    current = path.dirname(current);
+  }
+}
+
+/** Copies and deletes files according to the plan. */
+export function applyPlan(config: ArchiveConfig, plans: readonly SourcePlan[]): void {
+  for (const plan of plans) {
+    if (plan.missing) continue;
+    const destRoot = path.join(config.repo, plan.source.to);
+    mkdirSync(destRoot, { recursive: true });
+
+    for (const rel of plan.remove) {
+      const abs = path.join(config.repo, rel);
+      rmSync(abs, { force: true });
+      pruneEmptyDirs(path.dirname(abs), destRoot);
+    }
+    for (const file of [...plan.add, ...plan.modify]) {
+      const destStat = lstatSync(file.dest, { throwIfNoEntry: false });
+      if (destStat && !destStat.isFile()) rmSync(file.dest, { recursive: true, force: true });
+      mkdirSync(path.dirname(file.dest), { recursive: true });
+      copyFileSync(file.src, file.dest);
+      const srcStat = lstatSync(file.src);
+      utimesSync(file.dest, srcStat.atime, srcStat.mtime);
+    }
+  }
+}

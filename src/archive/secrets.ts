@@ -1,0 +1,130 @@
+/**
+ * Secret detection for `vefkit archive`.
+ *
+ * Deliberately small and dependency-free: a list of high-signal token formats
+ * plus one generic "key = 'long value'" rule. It is a safety net in front of
+ * the commit, not a replacement for a dedicated scanner.
+ */
+
+export interface SecretRule {
+  id: string;
+  description: string;
+  regex: RegExp;
+  /** capture group that holds the secret itself (default: whole match) */
+  group?: number;
+}
+
+export interface SecretFinding {
+  rule: string;
+  description: string;
+  line: number;
+  /** redacted excerpt, safe to print */
+  preview: string;
+}
+
+/** Put this marker on a line to accept a known false positive. */
+export const ALLOW_MARKER = "vefkit-allow";
+
+export const SECRET_RULES: readonly SecretRule[] = [
+  {
+    id: "private-key",
+    description: "Private key block",
+    regex: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g,
+  },
+  { id: "aws-access-key", description: "AWS access key ID", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
+  {
+    id: "github-token",
+    description: "GitHub token",
+    regex: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/g,
+  },
+  { id: "anthropic-key", description: "Anthropic API key", regex: /\bsk-ant-[A-Za-z0-9_-]{24,}/g },
+  {
+    id: "openai-key",
+    description: "OpenAI API key",
+    regex: /\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{24,}|\bsk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}\b/g,
+  },
+  { id: "google-api-key", description: "Google API key", regex: /\bAIza[0-9A-Za-z_-]{35}\b/g },
+  { id: "slack-token", description: "Slack token", regex: /\bxox[abeprs]-[A-Za-z0-9-]{10,}/g },
+  {
+    id: "slack-webhook",
+    description: "Slack webhook URL",
+    regex: /https:\/\/hooks\.slack\.com\/services\/T[A-Za-z0-9]+\/B[A-Za-z0-9]+\/[A-Za-z0-9]+/g,
+  },
+  {
+    id: "stripe-key",
+    description: "Stripe live key",
+    regex: /\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b/g,
+  },
+  { id: "npm-token", description: "npm access token", regex: /\bnpm_[A-Za-z0-9]{36}\b/g },
+  {
+    id: "jwt",
+    description: "JSON Web Token",
+    regex: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
+  },
+  {
+    id: "url-credentials",
+    description: "Password inside a URL",
+    regex: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@'"]+:([^\s:/@'"]{6,})@[^\s/'"]+/gi,
+    group: 1,
+  },
+  {
+    id: "generic-secret",
+    description: "Hard-coded secret assignment",
+    regex:
+      /\b[A-Za-z0-9_.-]*(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]*["']?\s*[:=]\s*["']([^"'\s]{16,})["']/gi,
+    group: 1,
+  },
+];
+
+const PLACEHOLDER =
+  /^(?:x+|\*+|\.+|<.*>|\$\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|redacted|dummy|sample|process\.env|os\.environ|xxxx/i;
+
+function looksLikePlaceholder(value: string): boolean {
+  if (PLACEHOLDER.test(value)) return true;
+  // a single repeated character or a plain word is not a secret
+  return new Set(value).size < 6;
+}
+
+function redact(secret: string): string {
+  const head = secret.slice(0, Math.min(4, Math.floor(secret.length / 4)));
+  return `${head}${"*".repeat(8)} (${secret.length} chars)`;
+}
+
+/** True when the buffer looks like binary data (NUL byte in the first 8 KB). */
+export function isBinary(buf: Uint8Array): boolean {
+  const end = Math.min(buf.length, 8192);
+  for (let i = 0; i < end; i++) if (buf[i] === 0) return true;
+  return false;
+}
+
+export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RULES): SecretFinding[] {
+  const findings: SecretFinding[] = [];
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (line.includes(ALLOW_MARKER)) continue;
+    const seen = new Set<string>();
+    for (const rule of rules) {
+      rule.regex.lastIndex = 0;
+      for (const m of line.matchAll(rule.regex)) {
+        const secret = m[rule.group ?? 0] ?? m[0];
+        if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
+        // report each secret once per line, by the most specific rule
+        if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) continue;
+        seen.add(secret);
+        findings.push({
+          rule: rule.id,
+          description: rule.description,
+          line: i + 1,
+          preview: redact(secret),
+        });
+      }
+    }
+  }
+  return findings;
+}
+
+export function scanBuffer(buf: Uint8Array): SecretFinding[] {
+  if (isBinary(buf)) return [];
+  return scanText(Buffer.from(buf).toString("utf8"));
+}

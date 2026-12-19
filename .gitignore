@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.test-build/
+*.tgz
+.DS_Store
+.env*
+# local reference copy of the original script, never shipped
+.archive.sh.reference
+# sample/e2e scratch
+.sandbox/

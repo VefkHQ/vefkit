@@ -1,0 +1,174 @@
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseSize } from "./archive/exclude.js";
+
+export const CONFIG_FILENAMES = ["vefkit.config.json", "vefkit.config.mjs", "vefkit.config.js"] as const;
+
+export class ConfigError extends Error {
+  override name = "ConfigError";
+}
+
+export interface ArchiveSource {
+  /** absolute path of the folder to copy from */
+  from: string;
+  /** folder inside the archive repo, relative, `/`-separated */
+  to: string;
+  /** commit-message area, defaults to the first segment of `to` */
+  area: string;
+}
+
+export interface ArchiveConfig {
+  /** absolute path of the git repo that receives the copies */
+  repo: string;
+  sources: ArchiveSource[];
+  /** extra exclude patterns, applied after the built-in ones */
+  exclude: string[];
+  /** files larger than this many bytes are skipped */
+  maxFileSize: number;
+  /** remove files from the archive that no longer exist in the source */
+  mirror: boolean;
+}
+
+export interface VefkitConfig {
+  /** absolute path of the config file */
+  file: string;
+  archive?: ArchiveConfig;
+}
+
+export function expandHome(p: string, home: string = homedir()): string {
+  if (p === "~") return home;
+  if (p.startsWith("~/") || p.startsWith("~\\")) return path.join(home, p.slice(2));
+  return p;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function normalizeTarget(to: string, where: string): string {
+  const cleaned = to.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
+  const segments = cleaned.split("/");
+  if (!cleaned || path.isAbsolute(to) || cleaned.startsWith("~")) {
+    throw new ConfigError(`${where}.to must be a folder inside the archive repo (got "${to}")`);
+  }
+  if (segments.some((s) => s === "" || s === "." || s === "..")) {
+    throw new ConfigError(`${where}.to must not contain "." or ".." segments (got "${to}")`);
+  }
+  if (segments[0]!.toLowerCase() === ".git") {
+    throw new ConfigError(`${where}.to must not point into .git`);
+  }
+  return cleaned;
+}
+
+function stringArray(v: unknown, where: string): string[] {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) {
+    throw new ConfigError(`${where} must be an array of strings`);
+  }
+  return v as string[];
+}
+
+export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string): ArchiveConfig {
+  if (!isRecord(raw)) throw new ConfigError(`"archive" must be an object`);
+
+  const resolve = (p: string) => path.resolve(baseDir, expandHome(p, home));
+
+  if (raw.repo !== undefined && typeof raw.repo !== "string") {
+    throw new ConfigError(`archive.repo must be a path string`);
+  }
+  const repo = resolve(raw.repo ?? ".");
+
+  if (!Array.isArray(raw.sources) || raw.sources.length === 0) {
+    throw new ConfigError(`archive.sources must be a non-empty array of { from, to }`);
+  }
+  const sources = raw.sources.map((s, i): ArchiveSource => {
+    const where = `archive.sources[${i}]`;
+    if (!isRecord(s)) throw new ConfigError(`${where} must be an object with "from" and "to"`);
+    if (typeof s.from !== "string" || !s.from.trim()) throw new ConfigError(`${where}.from must be a path string`);
+    if (typeof s.to !== "string") throw new ConfigError(`${where}.to must be a string`);
+    if (s.area !== undefined && (typeof s.area !== "string" || !/^[\w.-]+$/.test(s.area))) {
+      throw new ConfigError(`${where}.area must be a short word like "claude" or "notes"`);
+    }
+    const to = normalizeTarget(s.to, where);
+    return { from: resolve(s.from), to, area: s.area ?? to.split("/")[0]! };
+  });
+
+  for (let i = 0; i < sources.length; i++) {
+    for (let j = i + 1; j < sources.length; j++) {
+      const a = sources[i]!.to + "/";
+      const b = sources[j]!.to + "/";
+      if (a.startsWith(b) || b.startsWith(a)) {
+        throw new ConfigError(
+          `archive.sources[${i}].to ("${sources[i]!.to}") and archive.sources[${j}].to ("${sources[j]!.to}") overlap`,
+        );
+      }
+    }
+  }
+
+  let maxFileSize = 10 * 1024 * 1024;
+  if (raw.maxFileSize !== undefined) {
+    if (typeof raw.maxFileSize !== "string" && typeof raw.maxFileSize !== "number") {
+      throw new ConfigError(`archive.maxFileSize must be a size like "10MB"`);
+    }
+    try {
+      maxFileSize = parseSize(raw.maxFileSize);
+    } catch (err) {
+      throw new ConfigError(`archive.maxFileSize: ${(err as Error).message}`);
+    }
+  }
+
+  if (raw.mirror !== undefined && typeof raw.mirror !== "boolean") {
+    throw new ConfigError(`archive.mirror must be true or false`);
+  }
+
+  return {
+    repo,
+    sources,
+    exclude: stringArray(raw.exclude, "archive.exclude"),
+    maxFileSize,
+    mirror: raw.mirror ?? true,
+  };
+}
+
+export function parseConfig(raw: unknown, file: string, home?: string): VefkitConfig {
+  if (!isRecord(raw)) throw new ConfigError(`${path.basename(file)} must contain an object`);
+  const config: VefkitConfig = { file };
+  if (raw.archive !== undefined) {
+    config.archive = parseArchiveConfig(raw.archive, path.dirname(file), home);
+  }
+  return config;
+}
+
+/** Finds the config file: an explicit path, or one of CONFIG_FILENAMES in `cwd`. */
+export function findConfigFile(cwd: string, explicit?: string): string {
+  if (explicit) {
+    const file = path.resolve(cwd, expandHome(explicit));
+    if (!existsSync(file)) throw new ConfigError(`config file not found: ${file}`);
+    return file;
+  }
+  for (const name of CONFIG_FILENAMES) {
+    const file = path.join(cwd, name);
+    if (existsSync(file)) return file;
+  }
+  throw new ConfigError(
+    `no vefkit.config.json in ${cwd}\n  run "vefkit init" to create one, or pass --config <path>`,
+  );
+}
+
+export async function loadConfig(cwd: string, explicit?: string): Promise<VefkitConfig> {
+  const file = findConfigFile(cwd, explicit);
+  let raw: unknown;
+  if (file.endsWith(".json")) {
+    try {
+      raw = JSON.parse(readFileSync(file, "utf8"));
+    } catch (err) {
+      throw new ConfigError(`${file} is not valid JSON: ${(err as Error).message}`);
+    }
+  } else {
+    const mod = (await import(pathToFileURL(file).href)) as { default?: unknown };
+    raw = mod.default;
+  }
+  return parseConfig(raw, file);
+}

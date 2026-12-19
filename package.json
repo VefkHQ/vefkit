@@ -1,0 +1,32 @@
+{
+  "name": "vefkit",
+  "version": "0.1.0",
+  "description": "One CLI for the chores around AI-assisted work. First command: archive your AI sessions and notes into git, with a secret scan in front of every commit.",
+  "license": "MIT",
+  "author": "VEFK HQ (https://github.com/VefkHQ)",
+  "homepage": "https://github.com/VefkHQ/vefkit#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/VefkHQ/vefkit.git"
+  },
+  "bugs": "https://github.com/VefkHQ/vefkit/issues",
+  "keywords": ["cli", "archive", "backup", "git", "secret-scan", "claude", "cursor", "codex", "ai"],
+  "type": "module",
+  "bin": {
+    "vefkit": "dist/cli.js"
+  },
+  "files": ["dist", "README.md", "LICENSE", "CHANGELOG.md"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test .test-build/test/*.test.js",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
+}
