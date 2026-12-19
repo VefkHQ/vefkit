@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to vefkit are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - not yet published
+
+First version. One command, `vefkit archive`.
+
+### Added
+
+- `vefkit archive`: copy configured source folders into a git archive repo and
+  commit with an `<area>: <what>` message. Sources are never modified.
+- Secret scan in front of every commit: 13 rules (cloud and AI provider keys,
+  tokens, private keys, JWTs, URL passwords, hard-coded assignments). A finding
+  blocks the run before anything is copied and reports file, line and rule with
+  the value redacted. `vefkit-allow` on a line accepts a false positive.
+- Built-in excludes for env files, keys, `node_modules`, build output, video and
+  audio, raw `.jsonl` transcripts and files over 10 MB; extendable with
+  gitignore-like `exclude` patterns, including `!` re-includes.
+- `--dry-run`, `--push`, `--message`, `--config`, `--verbose`.
+- Mirror mode (default on) removes archive files whose source is gone.
+- `vefkit init` writes a starter `vefkit.config.json`.
+- Config as `vefkit.config.json`, `.mjs` or `.js`, with one top-level key per command.

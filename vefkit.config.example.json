@@ -1,0 +1,13 @@
+{
+  "archive": {
+    "repo": "~/Documents/GitHub/my-archive",
+    "sources": [
+      { "from": "~/Documents/claude-exports", "to": "claude-sessions", "area": "claude" },
+      { "from": "~/Documents/cursor-notes", "to": "cursor", "area": "cursor" },
+      { "from": "~/Documents/projects/acme/notes", "to": "projects/acme" }
+    ],
+    "exclude": ["*.log", "drafts/", "!keep-this.jsonl"],
+    "maxFileSize": "10MB",
+    "mirror": true
+  }
+}
