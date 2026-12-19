@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { createExcludeMatcher, formatSize, parseSize } from "../archive/exclude.js";
 import { formatSkippedSummary } from "../archive/run.js";
-import { scanBuffer, type SecretFinding } from "../archive/secrets.js";
+import { decodeText, scanText, type SecretFinding } from "../archive/secrets.js";
 import { walkSource, type SkippedEntry } from "../archive/sync.js";
 import { ConfigError, expandHome } from "../config.js";
 import type { Command } from "./types.js";
@@ -11,7 +11,7 @@ import type { Command } from "./types.js";
 const MAX_FILE_SIZE = parseSize("10MB");
 
 export interface ScanResult {
-  /** files whose content was read and checked */
+  /** text files whose content was read and checked; binary and unreadable files are in `skipped` */
   scanned: number;
   skipped: SkippedEntry[];
   /** files with at least one finding; `file` is the path as it is printed */
@@ -24,8 +24,9 @@ function plural(n: number, word: string): string {
 
 /**
  * Runs the secret rules on folders and files. Needs no config and no git repo.
- * Folders are walked with the built-in excludes plus `exclude`; a file that is
- * named directly is always scanned, whatever its name.
+ * Folders are walked with the built-in excludes plus `exclude`; a regular file
+ * that is named directly is scanned whatever its name. Symlinks are never
+ * followed, and what could not be read is reported as skipped.
  */
 export function scanPaths(paths: readonly string[], cwd: string, exclude: readonly string[] = []): ScanResult {
   const matcher = createExcludeMatcher(exclude);
@@ -35,22 +36,42 @@ export function scanPaths(paths: readonly string[], cwd: string, exclude: readon
     const rel = path.relative(cwd, abs);
     return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : abs;
   };
+  const unreadable = (err: unknown) => `could not read (${(err as NodeJS.ErrnoException).code ?? "error"})`;
   const scanFile = (abs: string) => {
     if (seen.has(abs)) return;
     seen.add(abs);
+    let buf: Buffer;
+    try {
+      buf = readFileSync(abs);
+    } catch (err) {
+      result.skipped.push({ rel: display(abs), reason: unreadable(err) });
+      return;
+    }
+    const text = decodeText(buf);
+    if (text === null) {
+      result.skipped.push({ rel: display(abs), reason: "binary" });
+      return;
+    }
     result.scanned++;
-    const findings = scanBuffer(readFileSync(abs));
+    const findings = scanText(text);
     if (findings.length) result.secrets.push({ file: display(abs), findings });
   };
 
   for (const given of paths) {
     const abs = path.resolve(cwd, expandHome(given));
-    if (!existsSync(abs)) throw new ConfigError(`path does not exist: ${given}`);
-    const stat = statSync(abs);
-    if (stat.isDirectory()) {
+    // lstat on purpose: like `vefkit archive`, scan never follows a symlink
+    const stat = lstatSync(abs, { throwIfNoEntry: false });
+    if (!stat) throw new ConfigError(`path does not exist: ${given}`);
+    if (stat.isSymbolicLink()) {
+      result.skipped.push({ rel: display(abs), reason: "symlink" });
+    } else if (stat.isDirectory()) {
       const skipped: SkippedEntry[] = [];
-      walkSource(abs, matcher, MAX_FILE_SIZE, (_rel, file) => scanFile(file), skipped);
+      walkSource(abs, matcher, MAX_FILE_SIZE, (_rel, file) => scanFile(file), skipped, (rel, err) =>
+        skipped.push({ rel: rel ? `${rel}/` : ".", reason: unreadable(err) }),
+      );
       for (const entry of skipped) result.skipped.push({ ...entry, rel: display(path.join(abs, entry.rel)) });
+    } else if (!stat.isFile()) {
+      result.skipped.push({ rel: display(abs), reason: "not a regular file" });
     } else if (stat.size > MAX_FILE_SIZE) {
       result.skipped.push({
         rel: display(abs),
@@ -73,12 +94,13 @@ and reports file, line and rule with the value redacted. Nothing is written.
 Without a path the current folder is scanned.
 
 Folders are walked with the built-in excludes (.git, node_modules, .env files,
-key files, raw .jsonl transcripts, media, files over 10 MB). A file given as a
-path is always scanned. A vefkit.config.json in the folder is not read.
+key files, raw .jsonl transcripts, media, files over 10 MB). To scan one of
+those, give the file itself as a path. Symlinks are never followed. Binary
+files and files that cannot be read are counted as skipped, not as scanned.
+A vefkit.config.json in the folder is not read.
 
 Options:
   -e, --exclude <pattern>  skip matching files or folders; can be repeated
-                           ("!pattern" re-includes a built-in exclude)
   -v, --verbose            list every skipped file
   -h, --help               show this help
 

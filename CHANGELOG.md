@@ -10,7 +10,8 @@ All notable changes to vefkit are listed here. The format follows
 
 - `vefkit scan [path...]` runs the secret rules on any folder or file, with no
   config file and no git repo. Same report as the archive block, `--exclude`
-  can be repeated, exit code `1` on findings.
+  can be repeated, exit code `1` on findings. Symlinks are never followed;
+  binary and unreadable files are reported as skipped.
 
 ### Security
 

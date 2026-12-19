@@ -64,9 +64,18 @@ export function walkSource(
   maxFileSize: number,
   onFile: (rel: string, abs: string, size: number, mtimeMs: number) => void,
   skipped: SkippedEntry[],
+  /** when given, a folder that cannot be listed is reported here and the walk goes on; otherwise it throws */
+  onUnreadableDir?: (rel: string, err: NodeJS.ErrnoException) => void,
 ): void {
   const visit = (dir: string, relDir: string) => {
-    const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    } catch (err) {
+      if (!onUnreadableDir) throw err;
+      onUnreadableDir(relDir, err as NodeJS.ErrnoException);
+      return;
+    }
     for (const entry of entries) {
       const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
       const abs = path.join(dir, entry.name);

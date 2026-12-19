@@ -161,9 +161,12 @@ vefkit scan . --exclude "vendor/"  # can be repeated
 ```
 
 Nothing is written. Folders are walked with the built-in excludes listed under
-"What is never copied", so `.env` files and raw `.jsonl` transcripts are skipped
-and counted; name a file directly, or re-include it (`--exclude '!*.jsonl'`), to
-scan it. The exit code is `1` when something is found, so it works in scripts.
+"What is never copied", so `.env` files, key files and raw `.jsonl` transcripts
+are skipped, and the summary says how many and why. Those names are protected
+in `archive`; `scan` only reads, so to check one of them give the file itself:
+`vefkit scan .env`. Symlinks are never followed. Binary files and files that
+cannot be read are counted as skipped, not as scanned. The exit code is `1`
+when something is found, so it works in scripts.
 
 To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 
