@@ -69,8 +69,11 @@ archive repo itself). Use `--config <path>` to point elsewhere.
 | `maxFileSize` | `10MB` | Larger files are skipped. |
 | `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). |
 
-`vefkit.config.mjs` / `.js` with a default export also work. Each command reads
-its own top-level key, so future commands will not collide with `archive`.
+A JavaScript config (`vefkit.config.mjs` or `.js` with a default export) works
+too, but only when you name it: `vefkit archive --config vefkit.config.mjs`.
+vefkit never loads one just because it is in the folder, since loading it runs
+its code. Each command reads its own top-level key, so future commands will not
+collide with `archive`.
 
 ### What is never copied
 

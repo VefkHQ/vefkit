@@ -12,6 +12,14 @@ All notable changes to vefkit are listed here. The format follows
   config file and no git repo. Same report as the archive block, `--exclude`
   can be repeated, exit code `1` on findings.
 
+### Security
+
+- **Breaking for JavaScript configs:** `vefkit.config.mjs` and
+  `vefkit.config.js` are no longer picked up from the current folder, because
+  loading them runs their code. Pass the file with `--config <path>` to use
+  it. Only `vefkit.config.json` is discovered automatically; when a JavaScript
+  config is found instead, the error says so and shows the flag.
+
 ## [0.1.0] - 2026-12-19
 
 First version. One command, `vefkit archive`.
