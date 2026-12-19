@@ -70,6 +70,19 @@ test("rejects invalid configs with a message that names the field", () => {
   }
 });
 
+test("rejects unknown keys, suggesting the closest known one", () => {
+  const cases: [unknown, RegExp][] = [
+    [{ sources: [{ from: "/a", to: "a" }], exlude: ["*.log"] }, /archive\.exlude is not a known option \(did you mean "exclude"\?\)/],
+    [{ sources: [{ from: "/a", to: "a", ara: "notes" }] }, /archive\.sources\[0\]\.ara is not a known option \(did you mean "area"\?\)/],
+    [{ sources: [{ from: "/a", to: "a" }], maxFilesize: "5MB" }, /did you mean "maxFileSize"/],
+    // no suggestion when nothing is close
+    [{ sources: [{ from: "/a", to: "a" }], whatever: true }, /archive\.whatever is not a known option$/],
+  ];
+  for (const [raw, message] of cases) {
+    assert.throws(() => parse(raw), (err: Error) => err instanceof ConfigError && message.test(err.message), JSON.stringify(raw));
+  }
+});
+
 test("rejects overlapping targets", () => {
   assert.throws(
     () => parse({ sources: [{ from: "/a", to: "notes" }, { from: "/b", to: "notes/sub" }] }),

@@ -11,6 +11,11 @@ All notable changes to vefkit are listed here. The format follows
 - `vefkit-allow-next-line` marker to suppress secret scan findings on the
   following line only (without allowing its own line).
 
+### Fixed
+
+- Unknown keys in `archive` and `archive.sources[]` are now a config error with
+  a `did you mean` hint, instead of being silently ignored.
+
 ## [0.1.0] - not yet published
 
 First version. One command, `vefkit archive`.

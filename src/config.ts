@@ -47,6 +47,50 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+/** Levenshtein distance between two strings, for "did you mean" hints. */
+function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      current[j] = Math.min(
+        previous[j]! + 1,
+        current[j - 1]! + 1,
+        previous[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    previous = current;
+  }
+  return previous[b.length]!;
+}
+
+function closestKey(key: string, known: readonly string[]): string | undefined {
+  let best: string | undefined;
+  let bestDistance = 3; // only suggest a key within edit distance 2
+  for (const candidate of known) {
+    const distance = editDistance(key.toLowerCase(), candidate.toLowerCase());
+    if (distance < bestDistance) {
+      best = candidate;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/** Rejects keys that are not part of a schema, with a hint for near misses. */
+function rejectUnknownKeys(raw: Record<string, unknown>, known: readonly string[], where: string): void {
+  for (const key of Object.keys(raw)) {
+    if (known.includes(key)) continue;
+    const suggestion = closestKey(key, known);
+    throw new ConfigError(
+      `${where}.${key} is not a known option${suggestion ? ` (did you mean "${suggestion}"?)` : ""}`,
+    );
+  }
+}
+
+const ARCHIVE_KEYS: readonly string[] = ["repo", "sources", "exclude", "maxFileSize", "mirror"];
+const SOURCE_KEYS: readonly string[] = ["from", "to", "area"];
+
 function normalizeTarget(to: string, where: string): string {
   const cleaned = to.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
   const segments = cleaned.split("/");
@@ -72,6 +116,7 @@ function stringArray(v: unknown, where: string): string[] {
 
 export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string): ArchiveConfig {
   if (!isRecord(raw)) throw new ConfigError(`"archive" must be an object`);
+  rejectUnknownKeys(raw, ARCHIVE_KEYS, "archive");
 
   const resolve = (p: string) => path.resolve(baseDir, expandHome(p, home));
 
@@ -86,6 +131,7 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
   const sources = raw.sources.map((s, i): ArchiveSource => {
     const where = `archive.sources[${i}]`;
     if (!isRecord(s)) throw new ConfigError(`${where} must be an object with "from" and "to"`);
+    rejectUnknownKeys(s, SOURCE_KEYS, where);
     if (typeof s.from !== "string" || !s.from.trim()) throw new ConfigError(`${where}.from must be a path string`);
     if (typeof s.to !== "string") throw new ConfigError(`${where}.to must be a string`);
     if (s.area !== undefined && (typeof s.area !== "string" || !/^[\w.-]+$/.test(s.area))) {
