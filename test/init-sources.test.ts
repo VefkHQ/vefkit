@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -92,3 +92,24 @@ test("a missing folder, a file, a name clash and a dot folder are config errors 
     assert.equal(existsSync(configFile(repo)), false);
   }
 });
+
+test(
+  "a symlink to a folder is refused, because archive would treat it as a missing source",
+  { skip: process.platform === "win32" ? "creating symlinks needs extra rights on Windows" : false },
+  async () => {
+    const root = freshDir();
+    const repo = path.join(root, "archive");
+    mkdirSync(repo);
+    mkdirSync(path.join(root, "real-notes"));
+    symlinkSync(path.join(root, "real-notes"), path.join(root, "notes-link"), "dir");
+
+    await assert.rejects(
+      initCommand.run({ argv: [path.join(root, "notes-link")], cwd: repo, log: () => {} }),
+      (err: Error) => err instanceof ConfigError && /is a symlink; pass the real folder, not a symlink/.test(err.message),
+    );
+    assert.equal(existsSync(configFile(repo)), false);
+
+    // the real folder works
+    assert.equal(await initCommand.run({ argv: [path.join(root, "real-notes")], cwd: repo, log: () => {} }), 0);
+  },
+);

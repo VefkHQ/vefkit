@@ -1,4 +1,4 @@
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -35,6 +35,11 @@ export function sourcesFromArgs(args: readonly string[], cwd: string, home: stri
   for (const arg of args) {
     const abs = path.resolve(cwd, expandHome(arg, home));
     if (!existsSync(abs)) throw new ConfigError(`source folder does not exist: ${arg}`);
+    // `vefkit archive` never follows a symlinked source root, so refuse it here instead of
+    // writing a config whose first run would find no source folder
+    if (lstatSync(abs).isSymbolicLink()) {
+      throw new ConfigError(`${arg} is a symlink; pass the real folder, not a symlink`);
+    }
     if (!statSync(abs).isDirectory()) throw new ConfigError(`not a folder: ${arg}`);
 
     const to = path.basename(abs).toLowerCase().trim().replace(/\s+/g, "-");
