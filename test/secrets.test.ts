@@ -18,6 +18,7 @@ const samples: Record<string, string> = {
   "stripe-key": "sk_" + "live_" + rep(MIXED, 24),
   "npm-token": "npm" + "_" + rep(MIXED, 36),
   "twilio-key": "S" + "K" + rep("a1b2c3d4e5f6", 32),
+  "telegram-bot-token": "123456789" + ":" + rep(MIXED + "_-", 35),
   jwt: "eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30),
 };
 
@@ -60,6 +61,9 @@ test("ignores placeholders and prose", () => {
     `commit aSK${rep("a1b2c3d4e5f6", 37)}`,
     `The SKELETON crew shipped it`,
     `note S${"K"}${rep("ghij", 32)} is not a key`,
+    `standup at 12:34:56 sharp`,
+    `connect to localhost:8080 for the dev server`,
+    `order 123456789:${rep(MIXED, 20)} shipped`,
   ].join("\n");
   assert.deepEqual(scanText(clean), []);
 });
