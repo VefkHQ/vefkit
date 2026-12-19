@@ -6,6 +6,10 @@ All notable changes to vefkit are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Secret scan: detect Twilio API key SIDs (`twilio-key` rule).
+
 ## [0.1.0] - not yet published
 
 First version. One command, `vefkit archive`.
