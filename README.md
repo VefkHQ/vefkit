@@ -104,7 +104,7 @@ and the kind of secret, with the value redacted:
   Nothing was copied or committed. To fix it:
     - remove or rotate the secret in the source file, or
     - add the file to "archive.exclude" in your config, or
-    - if it is a false positive, put "vefkit-allow" on that line.
+    - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.
 ```
 
 Detected: private key blocks, AWS access keys, GitHub tokens, Anthropic and
@@ -140,7 +140,8 @@ work in the archive repo is left alone.
 ## Roadmap
 
 `archive` is the first command of a growing toolkit: next is `vefkit lint` for
-`CLAUDE.md`, skills and `.mcp.json`. See [ROADMAP.md](ROADMAP.md).
+`CLAUDE.md`, skills and `.mcp.json`. See [ROADMAP.md](ROADMAP.md) and the
+live [public roadmap board](https://github.com/orgs/VefkHQ/projects/2).
 
 ## Contributing
 

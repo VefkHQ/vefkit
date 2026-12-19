@@ -9,6 +9,8 @@ All notable changes to vefkit are listed here. The format follows
 ### Added
 
 - Secret scan: detect Twilio API key SIDs (`twilio-key` rule).
+- `vefkit-allow-next-line` marker to suppress secret scan findings on the
+  following line only (without allowing its own line).
 
 ## [0.1.0] - not yet published
 

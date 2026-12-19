@@ -92,6 +92,45 @@ test("vefkit-allow on the line accepts a false positive", () => {
   assert.deepEqual(scanText(`key: ${samples["google-api-key"]}  # vefkit-allow (public maps key)`), []);
 });
 
+test("vefkit-allow-next-line suppresses only the following line", () => {
+  const text = [
+    `# vefkit-allow-next-line: public demo key`,
+    `key: ${samples["google-api-key"]}`,
+    `other: ${samples["stripe-key"]}`,
+  ].join("\n");
+  assert.deepEqual(
+    scanText(text).map((f) => [f.rule, f.line]),
+    [["stripe-key", 3]],
+  );
+});
+
+test("vefkit-allow-next-line does not allow its own line", () => {
+  const text = [
+    `key: ${samples["google-api-key"]}  # vefkit-allow-next-line`,
+    `other: ${samples["stripe-key"]}`,
+  ].join("\n");
+  assert.deepEqual(
+    scanText(text).map((f) => [f.rule, f.line]),
+    [["google-api-key", 1]],
+  );
+});
+
+test("vefkit-allow-next-line on the last line is harmless", () => {
+  assert.deepEqual(scanText("clean line\n# vefkit-allow-next-line"), []);
+});
+
+test("vefkit-allow-next-line works with CRLF line endings", () => {
+  const text = [
+    `<!-- vefkit-allow-next-line: demo -->`,
+    `| Demo key | ${samples["google-api-key"]} |`,
+    `real: ${samples["aws-access-key"]}`,
+  ].join("\r\n");
+  assert.deepEqual(
+    scanText(text).map((f) => [f.rule, f.line]),
+    [["aws-access-key", 3]],
+  );
+});
+
 test("binary files are skipped", () => {
   const buf = Buffer.concat([Buffer.from([0x89, 0x50, 0x00, 0x01]), Buffer.from(samples["github-token"]!)]);
   assert.ok(isBinary(buf));

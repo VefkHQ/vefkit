@@ -69,7 +69,7 @@ function printSecrets(log: Logger, secrets: readonly FileFindings[]): void {
   log("  Nothing was copied or committed. To fix it:");
   log("    - remove or rotate the secret in the source file, or");
   log(`    - add the file to "archive.exclude" in your config, or`);
-  log(`    - if it is a false positive, put "vefkit-allow" on that line.`);
+  log(`    - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.`);
 }
 
 /** Builds the default `<area>: <what>` commit message from what was staged. */

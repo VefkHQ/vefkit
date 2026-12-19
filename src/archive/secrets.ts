@@ -24,6 +24,12 @@ export interface SecretFinding {
 
 /** Put this marker on a line to accept a known false positive. */
 export const ALLOW_MARKER = "vefkit-allow";
+/** Put this marker on the line above to accept a known false positive on the next line only. */
+export const ALLOW_NEXT_LINE_MARKER = "vefkit-allow-next-line";
+
+function hasSameLineAllow(line: string): boolean {
+  return line.replaceAll(ALLOW_NEXT_LINE_MARKER, "").includes(ALLOW_MARKER);
+}
 
 export const SECRET_RULES: readonly SecretRule[] = [
   {
@@ -101,9 +107,12 @@ export function isBinary(buf: Uint8Array): boolean {
 export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RULES): SecretFinding[] {
   const findings: SecretFinding[] = [];
   const lines = text.split(/\r?\n/);
+  let allowNextLine = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    if (line.includes(ALLOW_MARKER)) continue;
+    const skipThisLine = allowNextLine || hasSameLineAllow(line);
+    allowNextLine = line.includes(ALLOW_NEXT_LINE_MARKER);
+    if (skipThisLine) continue;
     const seen = new Set<string>();
     for (const rule of rules) {
       rule.regex.lastIndex = 0;
