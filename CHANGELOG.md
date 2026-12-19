@@ -33,6 +33,11 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Security
 
+- Release workflow for npm trusted publishing (GitHub OIDC): versions are
+  published from GitHub Actions with no stored npm token, and npm attaches a
+  provenance statement that links the package to the commit and workflow run
+  that built it. `docs/releasing.md` describes the process and how to check a
+  published version. Takes effect with the first release made through it (#84).
 - **Breaking for JavaScript configs:** `vefkit.config.mjs` and
   `vefkit.config.js` are no longer picked up from the current folder, because
   loading them runs their code. Pass the file with `--config <path>` to use

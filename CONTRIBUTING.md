@@ -41,6 +41,8 @@ node /path/to/vefkit/dist/cli.js archive --dry-run --verbose
 | `src/archive/sync.ts` | plan and apply the copy |
 | `src/archive/run.ts` | the archive flow: plan, scan, copy, commit |
 | `test/` | `node:test` suites, one per module |
+| `scripts/` | helpers for CI and releases; not part of the published package |
+| `docs/releasing.md` | how a version is published (maintainer) |
 
 ## Ground rules
 

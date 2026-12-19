@@ -52,3 +52,19 @@ If the report contains a real credential, redact it. We never need the value.
 | --- | --- |
 | Latest release | Yes |
 | Older releases | No. Please upgrade to the latest release. |
+
+## Verifying a release
+
+Starting with the first version published through the release workflow
+(see [docs/releasing.md](docs/releasing.md)), npm releases are built on GitHub
+Actions and carry a provenance statement: a signed record of the repository,
+commit and workflow run that produced the package. No npm token is involved.
+
+To check the packages installed in a project:
+
+```bash
+npm audit signatures
+```
+
+The package page on npmjs.com shows the same information under "Provenance".
+Version 0.1.0 was published by hand and has no provenance statement.
