@@ -1,3 +1,4 @@
+import { gunzipSync } from "node:zlib";
 import { TextDecoder } from "node:util";
 
 /**
@@ -148,6 +149,32 @@ export function decodeText(buf: Uint8Array): string | null {
   if (isBinary(buf)) return null;
   // TextDecoder strips a UTF-8 BOM
   return new TextDecoder("utf-8").decode(buf);
+}
+
+export interface FileScan {
+  findings: SecretFinding[];
+  /** why the file could not be read, or null when it was scanned */
+  unscanned: string | null;
+}
+
+/**
+ * Scans the bytes of one file to be archived. Gzip is opened in memory first, up
+ * to `maxBytes` of output, so a compressed note is scanned like a plain one. A
+ * file that cannot be read (binary, corrupt, or over the size limit once
+ * decompressed) is reported as unscanned instead of passing silently.
+ */
+export function scanFile(buf: Uint8Array, maxBytes: number): FileScan {
+  let content = buf;
+  if (buf[0] === 0x1f && buf[1] === 0x8b) {
+    try {
+      content = gunzipSync(buf, { maxOutputLength: maxBytes });
+    } catch {
+      return { findings: [], unscanned: "gzip file that is corrupt or larger than the size limit once decompressed" };
+    }
+  }
+  const text = decodeText(content);
+  if (text === null) return { findings: [], unscanned: "binary" };
+  return { findings: scanText(text), unscanned: null };
 }
 
 export function scanBuffer(buf: Uint8Array): SecretFinding[] {

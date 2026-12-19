@@ -11,6 +11,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
@@ -185,6 +186,40 @@ test("allowSecrets archives a matching file without scanning it, and says so", (
   assert.ok(lines.some((l) => l.includes("Secret scan skipped for 1 file (archive.allowSecrets)")));
   // patterns are relative to each source root, so the same name elsewhere is still scanned
   assert.deepEqual(result.secrets, []);
+});
+
+test("a gzip file is scanned inside, so a token in a compressed note blocks the run", () => {
+  write(path.join(notes, "notes.md.gz"), gzipSync(`token: ${FAKE_TOKEN}\n`));
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.secrets[0]?.rel, "notes/notes.md.gz");
+  assert.equal(existsSync(path.join(repo, "notes")), false);
+  assert.ok(!lines.join("\n").includes(FAKE_TOKEN), "the secret is never printed");
+});
+
+test("a gzip file too large once unpacked is archived but reported as not scanned", () => {
+  config.maxFileSize = 4096;
+  write(path.join(notes, "big.md.gz"), gzipSync(Buffer.alloc(64 * 1024, "a")));
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.deepEqual(result.unscanned.map((u) => u.rel), ["notes/big.md.gz"]);
+  assert.ok(lines.some((l) => l.includes("1 file archived without a secret scan")));
+});
+
+test("binary files are archived with a notice that they were not scanned; text-only runs show nothing", () => {
+  write(path.join(notes, "photo.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 1]));
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.deepEqual(result.unscanned.map((u) => [u.rel, u.reason]), [["notes/photo.png", "binary"]]);
+  assert.ok(lines.some((l) => l.includes("1 file archived without a secret scan")));
+  assert.ok(existsSync(path.join(repo, "notes/photo.png")));
+
+  lines = [];
+  rmSync(path.join(notes, "photo.png"));
+  const plain = runArchive(config, {}, log);
+  assert.equal(plain.status, "committed");
+  assert.deepEqual(plain.unscanned, []);
+  assert.ok(!lines.some((l) => l.includes("archived without a secret scan")));
 });
 
 test("a secret that reached a target folder by hand is caught and unstaged", () => {

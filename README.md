@@ -88,7 +88,7 @@ Built in, no configuration needed:
   `coverage/`, `__pycache__/`, `.venv/`, `venv/`
 - **Video, audio and heavy binaries:** `*.mp4`, `*.mov`, `*.avi`, `*.mkv`, `*.webm`,
   `*.wav`, `*.mp3`, `*.m4a`, `*.aac`, `*.flac`, `*.ogg`, `*.aif(f)`, `*.aep`,
-  `*.psd`, `*.zip`, `*.dmg`
+  `*.psd`, `*.zip`, `*.tar`, `*.tgz`, `*.bz2`, `*.xz`, `*.7z`, `*.rar`, `*.dmg`
 - **Raw transcripts:** `*.jsonl`, `*.jsonl.gz`
 - Anything larger than `maxFileSize`, symlinks, `.DS_Store`
 
@@ -140,6 +140,13 @@ tokens), list it in `archive.allowSecrets`, with the same pattern syntax as
 
 Matching files are copied **without being scanned**, so keep the list narrow.
 Every run prints which files skipped the scan.
+
+Gzip files (`.gz`) are unpacked in memory and scanned like text. The unpacked
+output is capped at `archive.maxFileSize` (10 MB by default), which is also the
+limit against gzip bombs. A gzip file that is corrupt or larger than that, and
+any binary file, is still archived, but the run lists it as archived without a
+secret scan. Binary files are not searched for secrets; if one may contain
+credentials, add it to `archive.exclude`.
 
 This is a safety net, not a guarantee. It catches known token formats; it cannot
 know that a random-looking string in prose is your password. For repos that

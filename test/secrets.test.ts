@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SECRET_RULES, isBinary, scanBuffer, scanText } from "../src/archive/secrets.js";
+import { gzipSync } from "node:zlib";
+import { SECRET_RULES, isBinary, scanBuffer, scanFile, scanText } from "../src/archive/secrets.js";
 
 // Fixtures are assembled at runtime so this file never contains a string that
 // looks like a real credential to GitHub's own push protection.
@@ -181,4 +182,13 @@ test("long but realistic key names are still detected", () => {
     scanText(text).map((f) => f.rule),
     ["generic-secret"],
   );
+});
+
+test("scanFile reads gzip, reports binary and oversized gzip as unscanned", () => {
+  const token = samples["github-token"]!;
+  assert.deepEqual(scanFile(gzipSync(`x\nkey: ${token}\n`), 1 << 20).findings.map((f) => [f.rule, f.line]), [["github-token", 2]]);
+  assert.deepEqual(scanFile(gzipSync("plain text"), 1 << 20), { findings: [], unscanned: null });
+  assert.equal(scanFile(gzipSync(Buffer.alloc(10000, "a")), 1000).unscanned?.startsWith("gzip file"), true);
+  assert.equal(scanFile(Buffer.from([0x1f, 0x8b, 0x08, 0, 0, 0]), 1 << 20).unscanned?.startsWith("gzip file"), true);
+  assert.deepEqual(scanFile(Buffer.from([0x89, 0x50, 0x00, 0x01]), 1 << 20), { findings: [], unscanned: "binary" });
 });

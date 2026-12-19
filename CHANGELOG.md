@@ -25,6 +25,12 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Security
 
+- Gzip files are scanned inside: `notes.md.gz` with a token in it blocks the
+  run like a plain file would. Unpacking stops at `archive.maxFileSize`; a
+  larger or corrupt gzip, and any binary file, is archived with a notice that
+  it was not scanned, listed in the run output (with `--verbose`, file by
+  file). Archive formats (`*.tar`, `*.tgz`, `*.bz2`, `*.xz`, `*.7z`, `*.rar`)
+  are now in the built-in excludes.
 - **Breaking for JavaScript configs:** `vefkit.config.mjs` and
   `vefkit.config.js` are no longer picked up from the current folder, because
   loading them runs their code. Pass the file with `--config <path>` to use

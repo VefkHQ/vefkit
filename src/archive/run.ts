@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { ConfigError, type ArchiveConfig } from "../config.js";
 import * as git from "./git.js";
-import { scanBuffer } from "./secrets.js";
+import { scanFile } from "./secrets.js";
 import {
   applyPlan,
   createAllowMatcher,
@@ -33,6 +33,8 @@ export interface ArchiveResult {
   secrets: FileFindings[];
   /** repo-relative paths that skipped the secret scan (`archive.allowSecrets`) */
   allowed: string[];
+  /** files archived without a readable scan (binary, or gzip that is corrupt or too large), with the reason */
+  unscanned: { rel: string; reason: string }[];
   commit?: { hash: string; message: string };
   pushed: boolean;
 }
@@ -154,18 +156,23 @@ export function runArchive(
     );
   }
 
-  const result: ArchiveResult = { status: "no-changes", plans, secrets: [], allowed: [], pushed: false };
+  const result: ArchiveResult = { status: "no-changes", plans, secrets: [], allowed: [], unscanned: [], pushed: false };
   if (options.dryRun) log("Dry run: nothing will be copied, committed or pushed.");
   printPlans(log, plans, options.verbose ?? false);
 
   // 1. Scan what is about to enter the archive, before a single byte is written.
   const isAllowed = createAllowMatcher(config);
-  const scan = scanPlan(plans, isAllowed);
+  const scan = scanPlan(plans, isAllowed, config.maxFileSize);
   result.secrets = scan.secrets;
   result.allowed = scan.allowed;
+  result.unscanned = scan.unscanned;
   if (result.allowed.length) {
     log(`! Secret scan skipped for ${plural(result.allowed.length, "file")} (archive.allowSecrets):`);
     printList(log, "!", result.allowed, options.verbose ?? false);
+  }
+  if (result.unscanned.length) {
+    log(`! ${plural(result.unscanned.length, "file")} archived without a secret scan (binary, or gzip that is corrupt or too large once unpacked):`);
+    printList(log, "!", result.unscanned.map((u) => u.rel), options.verbose ?? false);
   }
   if (result.secrets.length) {
     printSecrets(log, result.secrets);
@@ -191,8 +198,9 @@ export function runArchive(
   for (const change of staged) {
     if (change.status === "D" || planned.has(change.path) || isAllowed(change.path)) continue;
     const file = path.join(config.repo, change.path);
-    const findings = scanBuffer(readFileSync(file));
-    if (findings.length) result.secrets.push({ rel: change.path, file, findings });
+    const scan = scanFile(readFileSync(file), config.maxFileSize);
+    if (scan.unscanned) result.unscanned.push({ rel: change.path, reason: scan.unscanned });
+    if (scan.findings.length) result.secrets.push({ rel: change.path, file, findings: scan.findings });
   }
   if (result.secrets.length) {
     git.unstage(config.repo, targets);

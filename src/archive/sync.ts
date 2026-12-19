@@ -13,7 +13,7 @@ import {
 import path from "node:path";
 import type { ArchiveConfig, ArchiveSource } from "../config.js";
 import { createExcludeMatcher, formatSize, type ExcludeMatcher } from "./exclude.js";
-import { scanBuffer, type SecretFinding } from "./secrets.js";
+import { scanFile, type SecretFinding } from "./secrets.js";
 
 export interface PlannedFile {
   /** path relative to the archive repo, `/`-separated */
@@ -186,6 +186,8 @@ export interface ScanResult {
   secrets: FileFindings[];
   /** repo-relative paths that skipped the scan because of `allowSecrets` */
   allowed: string[];
+  /** repo-relative paths that could not be read by the scanner, with the reason */
+  unscanned: { rel: string; reason: string }[];
 }
 
 /** Matches repo-relative paths against `archive.allowSecrets`. */
@@ -202,16 +204,18 @@ export function createAllowMatcher(config: ArchiveConfig): (repoRel: string) => 
 export function scanPlan(
   plans: readonly SourcePlan[],
   isAllowed: (repoRel: string) => boolean = () => false,
+  maxBytes: number,
 ): ScanResult {
-  const result: ScanResult = { secrets: [], allowed: [] };
+  const result: ScanResult = { secrets: [], allowed: [], unscanned: [] };
   for (const plan of plans) {
     for (const file of [...plan.add, ...plan.modify]) {
       if (isAllowed(file.rel)) {
         result.allowed.push(file.rel);
         continue;
       }
-      const findings = scanBuffer(readFileSync(file.src));
-      if (findings.length) result.secrets.push({ rel: file.rel, file: file.src, findings });
+      const scan = scanFile(readFileSync(file.src), maxBytes);
+      if (scan.unscanned) result.unscanned.push({ rel: file.rel, reason: scan.unscanned });
+      if (scan.findings.length) result.secrets.push({ rel: file.rel, file: file.src, findings: scan.findings });
     }
   }
   return result;

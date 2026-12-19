@@ -59,6 +59,12 @@ export const DEFAULT_EXCLUDES: readonly string[] = [
   "*.aep",
   "*.psd",
   "*.zip",
+  "*.tar",
+  "*.tgz",
+  "*.bz2",
+  "*.xz",
+  "*.7z",
+  "*.rar",
   "*.dmg",
   // raw transcripts
   "*.jsonl",
