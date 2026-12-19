@@ -141,3 +141,23 @@ test("binary files are skipped", () => {
   assert.deepEqual(scanBuffer(buf), []);
   assert.equal(scanBuffer(Buffer.from(samples["github-token"]!)).length, 1);
 });
+
+test("UTF-8 BOM, UTF-16 with a BOM and lone CR give the same findings", () => {
+  const text = `first line\nkey: ${samples["github-token"]!}\nlast line`;
+  const expected = [["github-token", 2]];
+  const findingsOf = (buf: Buffer) => scanBuffer(buf).map((f) => [f.rule, f.line]);
+  const utf16 = (bom: number[], bigEndian: boolean) => {
+    const body = Buffer.from(text, "utf16le");
+    if (bigEndian) body.swap16();
+    return Buffer.concat([Buffer.from(bom), body]);
+  };
+
+  assert.deepEqual(findingsOf(Buffer.from(text)), expected);
+  assert.deepEqual(findingsOf(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text)])), expected);
+  assert.deepEqual(findingsOf(utf16([0xff, 0xfe], false)), expected);
+  assert.deepEqual(findingsOf(utf16([0xfe, 0xff], true)), expected);
+  assert.deepEqual(
+    scanText(text.replaceAll("\n", "\r")).map((f) => [f.rule, f.line]),
+    expected,
+  );
+});

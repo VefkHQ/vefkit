@@ -18,6 +18,12 @@ All notable changes to vefkit are listed here. The format follows
 - `vefkit archive` prints a one-line breakdown of skipped files by reason
   (most common first, at most four) unless `--verbose` is set.
 
+### Fixed
+
+- Secret scan: UTF-16 files with a BOM are decoded instead of being skipped as
+  binary, a UTF-8 BOM is stripped, and lone `\r` line endings give the same
+  findings and line numbers as `\n`.
+
 ## [0.1.0] - not yet published
 
 First version. One command, `vefkit archive`.

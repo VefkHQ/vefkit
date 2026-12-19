@@ -1,3 +1,5 @@
+import { TextDecoder } from "node:util";
+
 /**
  * Secret detection for `vefkit archive`.
  *
@@ -111,7 +113,7 @@ export function isBinary(buf: Uint8Array): boolean {
 
 export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RULES): SecretFinding[] {
   const findings: SecretFinding[] = [];
-  const lines = text.split(/\r?\n/);
+  const lines = text.split(/\r\n|\r|\n/);
   let allowNextLine = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
@@ -139,7 +141,16 @@ export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RUL
   return findings;
 }
 
+/** Decodes a text file (UTF-16 with a BOM, UTF-8 otherwise), or null for binary data. */
+function decodeText(buf: Uint8Array): string | null {
+  if (buf[0] === 0xff && buf[1] === 0xfe) return new TextDecoder("utf-16le").decode(buf);
+  if (buf[0] === 0xfe && buf[1] === 0xff) return new TextDecoder("utf-16be").decode(buf);
+  if (isBinary(buf)) return null;
+  // TextDecoder strips a UTF-8 BOM
+  return new TextDecoder("utf-8").decode(buf);
+}
+
 export function scanBuffer(buf: Uint8Array): SecretFinding[] {
-  if (isBinary(buf)) return [];
-  return scanText(Buffer.from(buf).toString("utf8"));
+  const text = decodeText(buf);
+  return text === null ? [] : scanText(text);
 }
