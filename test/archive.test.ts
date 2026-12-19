@@ -15,7 +15,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
 import { buildCommitMessage, formatSkippedSummary, runArchive } from "../src/archive/run.js";
-import { parseArchiveConfig, type ArchiveConfig } from "../src/config.js";
+import { archiveCommand } from "../src/commands/archive.js";
+import { isStarterSources, STARTER_CONFIG } from "../src/commands/init.js";
+import { ConfigError, parseArchiveConfig, type ArchiveConfig } from "../src/config.js";
 
 // git needs an identity to commit; keep the tests independent of the machine's config
 Object.assign(process.env, {
@@ -272,4 +274,55 @@ test("the skipped summary is printed by default; --verbose keeps the detailed li
   runArchive(config, { verbose: true }, log);
   assert.equal(lines.filter((l) => l.startsWith("    excluded: ")).length, 0);
   assert.ok(lines.some((l) => l.includes("(excluded by *.jsonl)")));
+});
+
+test("when no source folder exists the run stops with a config error that says what to edit", () => {
+  const gone = [path.join(root, "gone-one"), path.join(root, "gone-two")];
+  const empty = parseArchiveConfig(
+    { repo, sources: [{ from: gone[0], to: "one" }, { from: gone[1], to: "two" }] },
+    root,
+  );
+  const configFile = path.join(root, "vefkit.config.json");
+  const head = git("rev-parse", "HEAD");
+
+  assert.throws(
+    () => runArchive(empty, { configFile }, log),
+    (err: Error) => {
+      assert.ok(err instanceof ConfigError);
+      assert.ok(err.message.includes(configFile));
+      for (const folder of gone) assert.equal(err.message.split(folder).length, 2);
+      assert.match(err.message, /edit "archive\.sources"/);
+      assert.doesNotMatch(err.message, /starter config/);
+      return true;
+    },
+  );
+  // the folders are listed once, in the error, not a second time as skipped plan lines
+  assert.deepEqual(lines, []);
+  assert.equal(git("rev-parse", "HEAD"), head);
+  assert.equal(git("status", "--porcelain"), "");
+});
+
+test("the all-missing check runs before any git command", () => {
+  const notARepo = mkdtempSync(path.join(tmpdir(), "vefkit-norepo-"));
+  const empty = parseArchiveConfig({ repo: notARepo, sources: [{ from: path.join(root, "gone"), to: "one" }] }, root);
+  assert.throws(() => runArchive(empty, {}, log), ConfigError);
+});
+
+test("an unedited starter config is called out, and the command exits through ConfigError", async () => {
+  const home = path.join(root, "home");
+  const starter = parseArchiveConfig(STARTER_CONFIG.archive, repo, home);
+  assert.equal(isStarterSources(starter.sources, home), true);
+  assert.equal(isStarterSources(config.sources, home), false);
+  assert.throws(
+    () => runArchive(starter, { starterConfig: true }, log),
+    /this looks like the unedited starter config from "vefkit init"/,
+  );
+
+  // through the command, with a config whose folders do not exist: cli.ts maps ConfigError to exit code 2
+  const file = path.join(repo, "vefkit.config.json");
+  write(file, JSON.stringify({ archive: { repo: ".", sources: [{ from: path.join(root, "gone"), to: "one" }] } }));
+  await assert.rejects(
+    archiveCommand.run({ argv: ["--dry-run"], cwd: repo, log }),
+    (err: Error) => err instanceof ConfigError && err.message.includes(file),
+  );
 });
