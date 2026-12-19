@@ -64,6 +64,11 @@ export const SECRET_RULES: readonly SecretRule[] = [
   { id: "npm-token", description: "npm access token", regex: /\bnpm_[A-Za-z0-9]{36}\b/g },
   { id: "twilio-key", description: "Twilio API key SID", regex: /\bSK[0-9a-fA-F]{32}\b/g },
   {
+    id: "telegram-bot-token",
+    description: "Telegram bot token",
+    regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g,
+  },
+  {
     id: "jwt",
     description: "JSON Web Token",
     regex: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
