@@ -126,7 +126,8 @@ vefkit archive [options]
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
 
-vefkit init              create a starter vefkit.config.json
+vefkit init [options]
+  -f, --force           overwrite an existing vefkit.config.json
 ```
 
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
