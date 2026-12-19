@@ -12,6 +12,8 @@ export interface SecretRule {
   regex: RegExp;
   /** capture group that holds the secret itself (default: whole match) */
   group?: number;
+  /** extra filter for a captured value that looks like a secret but is not */
+  ignore?: (value: string) => boolean;
 }
 
 export interface SecretFinding {
@@ -81,6 +83,14 @@ export const SECRET_RULES: readonly SecretRule[] = [
       /\b[A-Za-z0-9_.-]*(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]*["']?\s*[:=]\s*["']([^"'\s]{16,})["']/gi,
     group: 1,
   },
+  {
+    id: "env-secret",
+    description: "Hard-coded secret in an env assignment",
+    regex:
+      /\b(?:export\s+)?(?:[A-Za-z0-9]+_)*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD)(?:_[A-Za-z0-9]+)*=([^\s"'`]{12,})/gi,
+    group: 1,
+    ignore: isEnvReference,
+  },
 ];
 
 const PLACEHOLDER =
@@ -90,6 +100,20 @@ function looksLikePlaceholder(value: string): boolean {
   if (PLACEHOLDER.test(value)) return true;
   // a single repeated character or a plain word is not a secret
   return new Set(value).size < 6;
+}
+
+/** True for env values that point at a secret instead of holding one. */
+function isEnvReference(value: string): boolean {
+  // $VAR, ${VAR} and $(command) are references
+  if (value.startsWith("$")) return true;
+  // TOKEN_LIMIT=200000 and other numbers
+  if (/^\d+$/.test(value)) return true;
+  // absolute, home and relative paths
+  if (/^(?:[.~\\/]|[A-Za-z]:[\\/])/.test(value)) return true;
+  // a URL without credentials is an endpoint, not a secret
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return !value.includes("@");
+  // relative file paths such as "secrets/openai.key"
+  return !value.includes("@") && /[\\/]/.test(value) && /\.[A-Za-z0-9]{1,6}$/.test(value);
 }
 
 function redact(secret: string): string {
@@ -119,6 +143,7 @@ export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RUL
       for (const m of line.matchAll(rule.regex)) {
         const secret = m[rule.group ?? 0] ?? m[0];
         if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
+        if (rule.ignore?.(secret)) continue;
         // report each secret once per line, by the most specific rule
         if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) continue;
         seen.add(secret);

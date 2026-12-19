@@ -14,6 +14,8 @@ All notable changes to vefkit are listed here. The format follows
 - `archive.allowSecrets`: patterns for files that are archived without a secret
   scan, for false positives in files you cannot edit. Each run lists the files
   that skipped the scan.
+- Secret scan: detect unquoted `KEY=value` env assignments (`env-secret` rule).
+  References, paths, URLs without credentials and plain numbers are ignored.
 
 ## [0.1.0] - not yet published
 
