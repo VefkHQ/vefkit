@@ -15,6 +15,15 @@ All notable changes to vefkit are listed here. The format follows
   config file and no git repo. Same report as the archive block, `--exclude`
   can be repeated, exit code `1` on findings. Symlinks are never followed;
   binary and unreadable files are reported as skipped.
+- `vefkit doctor` checks the setup before the first run: Node version, git,
+  the config file, the archive repo and every source folder, one line per
+  check with a hint for each problem. Exit code `1` when a check fails. It
+  changes nothing and accepts `--config` (#30).
+
+- A JSON Schema for `vefkit.config.json` (`schema/vefkit.config.schema.json`,
+  shipped in the package). `vefkit init` writes a `$schema` line that points to
+  it, so editors offer completion and inline errors. The line is optional and
+  vefkit never fetches the schema (#10).
 
 ### Changed
 
@@ -43,6 +52,10 @@ All notable changes to vefkit are listed here. The format follows
   loading them runs their code. Pass the file with `--config <path>` to use
   it. Only `vefkit.config.json` is discovered automatically; when a JavaScript
   config is found instead, the error says so and shows the flag.
+- The `generic-secret` and `url-credentials` rules no longer take quadratic
+  time on long lines of repeated text (a 60 KB line took several seconds).
+  A key name is matched with at most 64 characters before and after the
+  keyword, a URL scheme with at most 31. By @viftode4 in #135.
 
 ## [0.1.0] - 2026-12-19
 

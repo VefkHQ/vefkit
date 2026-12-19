@@ -5,7 +5,8 @@ name: Release
 # published version to this workflow run and commit. See docs/releasing.md.
 #
 # - A pushed version tag runs "verify", then "publish" after the owner approves
-#   the "npm" environment. Only the repository admin can create v* tags.
+#   the "npm" environment. Only the repository admin can create v* tags, and
+#   the tagged commit has to be on main.
 # - A manual run ("Run workflow") only runs "verify": build, tests and
 #   `npm publish --dry-run`. Nothing is published.
 
@@ -63,7 +64,16 @@ jobs:
         run: |
           node scripts/release-check.mjs tag "$GITHUB_REF_NAME"
           node scripts/release-check.mjs npm "$(npm --version)"
-      - run: npm ci
+      - name: Check that the tagged commit is on main
+        # A tag on a commit that never went through review on main must not be published.
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "commit $GITHUB_SHA of tag $GITHUB_REF_NAME is not on main; refusing to publish" >&2
+            exit 1
+          fi
+      # --ignore-scripts: install scripts of dependencies never run in the job that holds id-token
+      - run: npm ci --ignore-scripts
       - run: npm run build
       - run: npm test
       - name: Publish

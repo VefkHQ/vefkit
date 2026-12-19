@@ -5,8 +5,10 @@ Releases are published by `.github/workflows/release.yml` through npm
 the organisation, and npm attaches a provenance statement that links each
 version to the workflow run and commit that built it.
 
-Only the maintainer can release: `v*` tags are restricted by a tag ruleset, and
-the publish job waits for approval of the `npm` environment.
+Only the maintainer can release: `v*` tags are restricted by a tag ruleset, the
+tagged commit has to be on `main`, and the publish job waits for approval of
+the `npm` environment. That environment exists: it has the maintainer as
+required reviewer and accepts deployments only from `v*.*.*` tags.
 
 ## One-time setup (maintainer)
 
@@ -23,8 +25,8 @@ choose GitHub Actions and enter exactly (the fields are case-sensitive):
 A new trusted publisher expires unless it publishes within two days, so add it
 shortly before the first release that uses it.
 
-On GitHub, create the environment `npm` (Settings, Environments) with the
-maintainer as required reviewer.
+The GitHub side is done: the `npm` environment is already set up, so this
+npmjs.com step is the only setup left.
 
 After the first successful release, in the package's "Publishing access"
 settings choose "Require two-factor authentication and disallow tokens", and
@@ -39,7 +41,9 @@ revoke any old automation token.
    under the new version and date.
 3. Tag that commit and push the tag: `git tag v1.2.3 && git push origin v1.2.3`.
    The workflow fails early if the tag is not `v` plus the `package.json` version.
-4. Approve the `npm` environment when the run asks for it.
+4. Approve the `npm` environment when the run asks for it. Dependencies are
+   installed with `--ignore-scripts` in the publish job, so no install script
+   runs where the publishing identity is available.
 5. Check the result (below), then write the GitHub release notes.
 
 A pre-release version such as `1.2.3-rc.0` is published under the `next`
@@ -58,6 +62,8 @@ workflow run.
 
 ## If the publish job fails
 
+- **"is not on main":** the tag points at a commit that is not in `main`.
+  Delete the tag, tag the release commit on `main` and push again.
 - **Authentication error:** one of the four fields on npmjs.com does not match
   (workflow file name, environment name, letter case). A trusted publisher
   cannot be edited: delete it and add it again.

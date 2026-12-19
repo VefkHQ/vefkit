@@ -56,4 +56,14 @@ test("release workflow: no token, pinned actions, id-token only on the publish j
   const publishJob = workflow.slice(workflow.indexOf("\n  publish:"));
   assert.match(publishJob, /id-token: write/);
   assert.match(publishJob, /environment: npm/);
+  // dependency install scripts must not run where the OIDC token can be requested
+  assert.match(publishJob, /npm ci --ignore-scripts/);
+  assert.doesNotMatch(publishJob, /npm ci\s*$/m);
+  // the tagged commit has to be on main, checked before the publish step
+  const ancestor = publishJob.indexOf('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
+  assert.ok(ancestor > 0 && ancestor < publishJob.indexOf("run: npm publish"));
+  // no expression is interpolated into a shell command
+  for (const block of workflow.split(/\n\s+(?:- )?run:/).slice(1)) {
+    assert.doesNotMatch(block.split(/\n\s+- /)[0]!, /\$\{\{/);
+  }
 });
