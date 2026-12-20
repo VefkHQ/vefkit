@@ -346,6 +346,28 @@ test("a secret that reached a target folder by hand is caught and unstaged", () 
   assert.equal(git("diff", "--cached", "--name-only"), "");
 });
 
+test("a source file changed after the scan is caught from the bytes staged, and nothing is committed", () => {
+  const source = path.join(notes, "deploy.md");
+  write(source, "clean note\n");
+  // the change lands between the pre-copy scan and the copy, which is what the scan missed
+  const result = runArchive(config, { beforeCopy: () => write(source, `token: ${FAKE_TOKEN}\n`) }, log);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.secrets[0]?.rel, "notes/deploy.md");
+  assert.equal(git("log", "--oneline").split("\n").length, 1);
+  assert.equal(git("diff", "--cached", "--name-only"), "");
+  // the copy already written stays in the working tree, unstaged, and the message says so
+  assert.equal(existsSync(path.join(repo, "notes/deploy.md")), true);
+  const output = lines.join("\n");
+  assert.match(output, /Nothing was committed\. These files changed between the scan and the copy/);
+  assert.ok(!output.includes(FAKE_TOKEN), "the secret is never printed");
+});
+
+test("planned files are scanned from the index too: a clean run still commits them", () => {
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.equal(result.secrets.length, 0);
+});
+
 test("only the configured targets are committed", () => {
   write(path.join(repo, "unrelated.txt"), "work in progress\n");
   runArchive(config, {}, log);
