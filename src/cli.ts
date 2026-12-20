@@ -1,13 +1,18 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { GitError } from "./archive/git.js";
+import { closest } from "./closest.js";
 import { commands } from "./commands/index.js";
 import { ConfigError } from "./config.js";
 
 function version(): string {
-  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
-    version: string;
-  };
+  // dist/cli.js looks one level up; the test build (.test-build/src/cli.js) looks two.
+  const url = ["../package.json", "../../package.json"]
+    .map((path) => new URL(path, import.meta.url))
+    .find((candidate) => existsSync(candidate));
+  if (!url) throw new Error("vefkit: cannot find package.json");
+  const pkg = JSON.parse(readFileSync(url, "utf8")) as { version: string };
   return pkg.version;
 }
 
@@ -39,7 +44,12 @@ export async function main(argv: string[]): Promise<number> {
   }
   const command = commands.find((c) => c.name === name);
   if (!command) {
-    console.error(`vefkit: unknown command "${name}"\n\n${help()}`);
+    const suggestion = closest(
+      name,
+      commands.map((c) => c.name),
+    );
+    const hint = suggestion ? `\nDid you mean "${suggestion}"?` : "";
+    console.error(`vefkit: unknown command "${name}"${hint}\n\n${help()}`);
     return 2;
   }
   try {
@@ -54,4 +64,15 @@ export async function main(argv: string[]): Promise<number> {
   }
 }
 
-process.exitCode = await main(process.argv.slice(2));
+// Run only when invoked as the CLI. Importing main (e.g. from a test) must not run it.
+function isEntryPoint(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  const here = fileURLToPath(import.meta.url);
+  try {
+    return realpathSync(entry) === realpathSync(here);
+  } catch {
+    return entry === here;
+  }
+}
+if (isEntryPoint()) process.exitCode = await main(process.argv.slice(2));

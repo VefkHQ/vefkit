@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   lstatSync,
@@ -10,9 +11,9 @@ import {
   utimesSync,
 } from "node:fs";
 import path from "node:path";
-import type { ArchiveConfig, ArchiveSource } from "../config.js";
-import { createExcludeMatcher, formatSize, type ExcludeMatcher } from "./exclude.js";
-import { scanBuffer, type SecretFinding } from "./secrets.js";
+import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
+import { createExcludeMatcher, formatSize, isProtectedPath, type ExcludeMatcher } from "./exclude.js";
+import { scanFile, type SecretFinding } from "./secrets.js";
 
 export interface PlannedFile {
   /** path relative to the archive repo, `/`-separated */
@@ -56,15 +57,33 @@ function sameContent(a: string, b: string): boolean {
   return readFileSync(a).equals(readFileSync(b));
 }
 
-function walkSource(
+/** Walks a folder in name order, reporting kept files to `onFile` and everything left out to `skipped`. */
+export function walkSource(
   root: string,
   matcher: ExcludeMatcher,
   maxFileSize: number,
   onFile: (rel: string, abs: string, size: number, mtimeMs: number) => void,
   skipped: SkippedEntry[],
+  /** when given, a folder that cannot be listed is reported here and the walk goes on; otherwise it throws */
+  onUnreadableDir?: (rel: string, err: NodeJS.ErrnoException) => void,
+  /**
+   * Enforce the hard excludes that config cannot override (see HARD_EXCLUDES).
+   * On by default: any caller that walks a folder has to opt out deliberately,
+   * so a new command cannot accidentally archive or copy a protected file.
+   * Only `scan` opts out, letting `!` re-includes bring names like `.env` or
+   * `*.pem` back into a folder walk.
+   */
+  enforceProtected = true,
 ): void {
   const visit = (dir: string, relDir: string) => {
-    const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    } catch (err) {
+      if (!onUnreadableDir) throw err;
+      onUnreadableDir(relDir, err as NodeJS.ErrnoException);
+      return;
+    }
     for (const entry of entries) {
       const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
       const abs = path.join(dir, entry.name);
@@ -74,6 +93,16 @@ function walkSource(
       }
       const isDir = entry.isDirectory();
       if (!isDir && !entry.isFile()) continue;
+      // Hard excludes are on by default: they are checked first, override any
+      // user pattern and can never be negated. Only callers that opt out (the
+      // secret scan) skip them to look at `.env`, `*.pem`, `id_rsa*`, etc.
+      if (enforceProtected) {
+        const protectedBy = matcher.matchProtected(rel, isDir);
+        if (protectedBy) {
+          skipped.push({ rel: isDir ? `${rel}/` : rel, reason: `protected (${protectedBy})` });
+          continue;
+        }
+      }
       const pattern = matcher.match(rel, isDir);
       if (pattern) {
         skipped.push({ rel: isDir ? `${rel}/` : rel, reason: `excluded by ${pattern}` });
@@ -126,6 +155,12 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
       plan.missing = true;
       return plan;
     }
+    // Refuse a source whose path contains a git/SSH metadata folder at any
+    // depth, even if a config reached here without parseArchiveConfig's
+    // validation (the hard excludes only protect entries below the root).
+    if (isProtectedPath(source.from)) {
+      throw new ConfigError(`source must not contain a .git or .ssh folder: ${source.from}`);
+    }
 
     const destRoot = path.join(config.repo, source.to);
     if (isInside(destRoot, source.from) || isInside(source.from, destRoot)) {
@@ -159,6 +194,9 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
         }
       },
       plan.skipped,
+      undefined, // archive never tolerates an unreadable source folder: throw instead
+      // enforceProtected is left at its safe default: archive must never copy a
+      // protected file, whatever the config says.
     );
 
     if (config.mirror) {
@@ -171,16 +209,43 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
   });
 }
 
+export interface ScanResult {
+  secrets: FileFindings[];
+  /** repo-relative paths that skipped the scan because of `allowSecrets` */
+  allowed: string[];
+  /** repo-relative paths that could not be read by the scanner, with the reason */
+  unscanned: { rel: string; reason: string }[];
+}
+
+/** Matches repo-relative paths against `archive.allowSecrets`. */
+export function createAllowMatcher(config: ArchiveConfig): (repoRel: string) => boolean {
+  if (config.allowSecrets.length === 0) return () => false;
+  const matcher = createExcludeMatcher(config.allowSecrets, []);
+  return (repoRel) => {
+    const source = config.sources.find((s) => repoRel.startsWith(`${s.to}/`));
+    return source !== undefined && matcher.match(repoRel.slice(source.to.length + 1), false) !== null;
+  };
+}
+
 /** Scans every file that is about to be added or changed. */
-export function scanPlan(plans: readonly SourcePlan[]): FileFindings[] {
-  const results: FileFindings[] = [];
+export function scanPlan(
+  plans: readonly SourcePlan[],
+  isAllowed: (repoRel: string) => boolean = () => false,
+  maxBytes: number,
+): ScanResult {
+  const result: ScanResult = { secrets: [], allowed: [], unscanned: [] };
   for (const plan of plans) {
     for (const file of [...plan.add, ...plan.modify]) {
-      const findings = scanBuffer(readFileSync(file.src));
-      if (findings.length) results.push({ rel: file.rel, file: file.src, findings });
+      if (isAllowed(file.rel)) {
+        result.allowed.push(file.rel);
+        continue;
+      }
+      const scan = scanFile(readFileSync(file.src), maxBytes);
+      if (scan.unscanned) result.unscanned.push({ rel: file.rel, reason: scan.unscanned });
+      if (scan.findings.length) result.secrets.push({ rel: file.rel, file: file.src, findings: scan.findings });
     }
   }
-  return results;
+  return result;
 }
 
 function pruneEmptyDirs(dir: string, stopAt: string): void {
@@ -213,6 +278,12 @@ export function applyPlan(config: ArchiveConfig, plans: readonly SourcePlan[]): 
       mkdirSync(path.dirname(file.dest), { recursive: true });
       copyFileSync(file.src, file.dest);
       const srcStat = lstatSync(file.src);
+      if (process.platform !== "win32") {
+        // The archive stores notes and logs, not programs: never carry over
+        // executable bits. Private sources (no read bit for group or others)
+        // stay 0600; everything else becomes 0644.
+        chmodSync(file.dest, (srcStat.mode & 0o044) === 0 ? 0o600 : 0o644);
+      }
       utimesSync(file.dest, srcStat.atime, srcStat.mtime);
     }
   }

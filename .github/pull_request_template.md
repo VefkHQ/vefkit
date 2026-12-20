@@ -2,7 +2,9 @@
 
 ## What and why
 
-<!-- One or two sentences. Link the issue: Closes #123 -->
+<!-- One or two sentences. Keep the Closes line below in the description so the issue closes on merge. -->
+
+Closes #
 
 ## How I checked it
 
@@ -12,6 +14,7 @@
 
 - [ ] `npm test` passes
 - [ ] Tests cover the change
-- [ ] README and `CHANGELOG.md` ("Unreleased") updated, if users can see the change
+- [ ] README and `CHANGELOG.md` ("Unreleased") updated, if users can see the change; end the CHANGELOG line with `By @you in #PR.`
 - [ ] No new runtime dependency
 - [ ] No real secret in code, tests or output
+- [ ] I am assigned to the issue (or it has no issue and a maintainer said yes)

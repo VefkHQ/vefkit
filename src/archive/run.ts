@@ -1,9 +1,16 @@
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { ArchiveConfig } from "../config.js";
+import { ConfigError, type ArchiveConfig } from "../config.js";
 import * as git from "./git.js";
-import { scanBuffer } from "./secrets.js";
-import { applyPlan, planArchive, scanPlan, type FileFindings, type SourcePlan } from "./sync.js";
+import { scanFile } from "./secrets.js";
+import {
+  applyPlan,
+  createAllowMatcher,
+  planArchive,
+  scanPlan,
+  type FileFindings,
+  type SkippedEntry,
+  type SourcePlan,
+} from "./sync.js";
 
 export interface ArchiveOptions {
   dryRun?: boolean;
@@ -11,6 +18,12 @@ export interface ArchiveOptions {
   /** overrides the generated commit message */
   message?: string;
   verbose?: boolean;
+  /** path of the config file, named in messages that tell the user what to edit */
+  configFile?: string;
+  /** true when the sources are still the ones `vefkit init` wrote */
+  starterConfig?: boolean;
+  /** test seam: runs after the pre-copy scan and before any file is copied */
+  beforeCopy?: () => void;
 }
 
 export type ArchiveStatus = "committed" | "no-changes" | "dry-run" | "blocked";
@@ -19,6 +32,10 @@ export interface ArchiveResult {
   status: ArchiveStatus;
   plans: SourcePlan[];
   secrets: FileFindings[];
+  /** repo-relative paths that skipped the secret scan (`archive.allowSecrets`) */
+  allowed: string[];
+  /** files archived without a readable scan (binary, or gzip that is corrupt or too large), with the reason */
+  unscanned: { rel: string; reason: string }[];
   commit?: { hash: string; message: string };
   pushed: boolean;
 }
@@ -37,6 +54,25 @@ function printList(log: Logger, sign: string, items: readonly string[], verbose:
   if (items.length > shown.length) log(`    … ${items.length - shown.length} more (use --verbose)`);
 }
 
+const REASON_LIMIT = 4;
+
+/** One line that explains what was left out, the most common reason first. */
+export function formatSkippedSummary(skipped: readonly SkippedEntry[]): string {
+  const counts = new Map<string, number>();
+  for (const entry of skipped) {
+    // oversize reasons carry each file's own size; group them under the limit
+    const reason = entry.reason.startsWith("larger than ")
+      ? entry.reason.replace(/ \([^)]*\)$/, "")
+      : entry.reason.replace(/^excluded /, "");
+    counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  }
+  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const parts = sorted.slice(0, REASON_LIMIT).map(([reason, count]) => `${count} ${reason}`);
+  const rest = sorted.length - REASON_LIMIT;
+  if (rest > 0) parts.push(`… ${plural(rest, "more reason")}`);
+  return `    excluded: ${parts.join(", ")}`;
+}
+
 function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean): void {
   for (const plan of plans) {
     if (plan.missing) {
@@ -51,13 +87,14 @@ function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean)
     printList(log, "+", plan.add.map((f) => f.rel), verbose);
     printList(log, "~", plan.modify.map((f) => f.rel), verbose);
     printList(log, "-", plan.remove, verbose);
+    if (!verbose && plan.skipped.length > 0) log(formatSkippedSummary(plan.skipped));
     if (verbose) {
       for (const s of plan.skipped) log(`    ! ${plan.source.to}/${s.rel}  (${s.reason})`);
     }
   }
 }
 
-function printSecrets(log: Logger, secrets: readonly FileFindings[]): void {
+function printSecrets(log: Logger, secrets: readonly FileFindings[], afterCopy: boolean): void {
   const total = secrets.reduce((n, f) => n + f.findings.length, 0);
   log("");
   log(`✗ Secret scan blocked the commit: ${plural(total, "finding")} in ${plural(secrets.length, "file")}.`);
@@ -66,9 +103,15 @@ function printSecrets(log: Logger, secrets: readonly FileFindings[]): void {
     for (const f of file.findings) log(`    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`);
   }
   log("");
-  log("  Nothing was copied or committed. To fix it:");
+  if (afterCopy) {
+    log("  Nothing was committed. These files changed between the scan and the copy, and the");
+    log("  copies already written to the working tree stay there, unstaged. To fix it:");
+  } else {
+    log("  Nothing was copied or committed. To fix it:");
+  }
   log("    - remove or rotate the secret in the source file, or");
   log(`    - add the file to "archive.exclude" in your config, or`);
+  log(`    - to archive it anyway, add the file to "archive.allowSecrets", or`);
   log(`    - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.`);
 }
 
@@ -90,30 +133,55 @@ export function buildCommitMessage(
   return `archive: sync ${areas.join(", ")} ${stats}`;
 }
 
+function noSourcesMessage(config: ArchiveConfig, options: ArchiveOptions): string {
+  const where = options.configFile ?? "your config";
+  const lines = [
+    `none of the source folders in ${where} exist:`,
+    ...config.sources.map((source) => `    ${source.from}`),
+  ];
+  if (options.starterConfig) lines.push("  this looks like the unedited starter config from \"vefkit init\"");
+  lines.push(
+    "  edit \"archive.sources\" so that every \"from\" points at a folder that exists,",
+    "  then run: vefkit archive --dry-run",
+  );
+  return lines.join("\n");
+}
+
 export function runArchive(
   config: ArchiveConfig,
   options: ArchiveOptions = {},
   log: Logger = console.log,
 ): ArchiveResult {
+  const plans = planArchive(config);
+  // Nothing to archive is a configuration problem: say what to edit, before any git command runs.
+  if (plans.every((p) => p.missing)) throw new ConfigError(noSourcesMessage(config, options));
+
   if (!git.isGitRepo(config.repo)) {
     throw new git.GitError(
       `archive repo is not a git repository: ${config.repo}\n  create it with: git init "${config.repo}"`,
     );
   }
 
-  const plans = planArchive(config);
-  const result: ArchiveResult = { status: "no-changes", plans, secrets: [], pushed: false };
+  const result: ArchiveResult = { status: "no-changes", plans, secrets: [], allowed: [], unscanned: [], pushed: false };
   if (options.dryRun) log("Dry run: nothing will be copied, committed or pushed.");
   printPlans(log, plans, options.verbose ?? false);
 
-  if (plans.every((p) => p.missing)) {
-    throw new Error("none of the configured source folders exist; check archive.sources in your config");
-  }
-
   // 1. Scan what is about to enter the archive, before a single byte is written.
-  result.secrets = scanPlan(plans);
+  const isAllowed = createAllowMatcher(config);
+  const scan = scanPlan(plans, isAllowed, config.maxFileSize);
+  result.secrets = scan.secrets;
+  result.allowed = scan.allowed;
+  result.unscanned = scan.unscanned;
+  if (result.allowed.length) {
+    log(`! Secret scan skipped for ${plural(result.allowed.length, "file")} (archive.allowSecrets):`);
+    printList(log, "!", result.allowed, options.verbose ?? false);
+  }
+  if (result.unscanned.length) {
+    log(`! ${plural(result.unscanned.length, "file")} archived without a secret scan (binary, or gzip that is corrupt or too large once unpacked):`);
+    printList(log, "!", result.unscanned.map((u) => u.rel), options.verbose ?? false);
+  }
   if (result.secrets.length) {
-    printSecrets(log, result.secrets);
+    printSecrets(log, result.secrets, false);
     result.status = "blocked";
     return result;
   }
@@ -126,22 +194,24 @@ export function runArchive(
   }
 
   // 2. Copy, then stage only the configured target folders.
+  options.beforeCopy?.();
   applyPlan(config, plans);
   const targets = plans.filter((p) => !p.missing).map((p) => p.source.to);
   const staged = git.stage(config.repo, targets);
 
-  // 3. Anything staged that did not come through the plan (leftovers from an
-  //    interrupted run, manual edits inside a target) gets scanned as well.
-  const planned = new Set(plans.flatMap((p) => [...p.add, ...p.modify]).map((f) => f.rel));
+  // 3. Scan the bytes that will be committed: the index, not the working tree, and
+  //    planned files too. A source file can change between step 1 and the copy.
   for (const change of staged) {
-    if (change.status === "D" || planned.has(change.path)) continue;
+    if (change.status === "D" || isAllowed(change.path)) continue;
     const file = path.join(config.repo, change.path);
-    const findings = scanBuffer(readFileSync(file));
-    if (findings.length) result.secrets.push({ rel: change.path, file, findings });
+    const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize);
+    result.unscanned = result.unscanned.filter((u) => u.rel !== change.path);
+    if (scan.unscanned) result.unscanned.push({ rel: change.path, reason: scan.unscanned });
+    if (scan.findings.length) result.secrets.push({ rel: change.path, file, findings: scan.findings });
   }
   if (result.secrets.length) {
     git.unstage(config.repo, targets);
-    printSecrets(log, result.secrets);
+    printSecrets(log, result.secrets, true);
     result.status = "blocked";
     return result;
   }

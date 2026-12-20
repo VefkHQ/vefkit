@@ -1,0 +1,83 @@
+name: Release
+
+# Publishes to npm through trusted publishing (GitHub OIDC): no npm token is
+# stored anywhere, and npm attaches a provenance statement that links the
+# published version to this workflow run and commit. See docs/releasing.md.
+#
+# - A pushed version tag runs "verify", then "publish" after the owner approves
+#   the "npm" environment. Only the repository admin can create v* tags, and
+#   the tagged commit has to be on main.
+# - A manual run ("Run workflow") only runs "verify": build, tests and
+#   `npm publish --dry-run`. Nothing is published.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Build, test and dry run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check the tag against package.json
+        if: github.event_name == 'push'
+        run: node scripts/release-check.mjs tag "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - name: Dry run
+        run: npm publish --dry-run --access public --tag "$(node scripts/release-check.mjs dist-tag)"
+
+  publish:
+    name: Publish to npm
+    needs: verify
+    if: github.event_name == 'push' && github.repository == 'VefkHQ/vefkit'
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # lets npm verify this workflow run; gives no write access to the repository
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Check the tag, and that npm supports trusted publishing
+        run: |
+          node scripts/release-check.mjs tag "$GITHUB_REF_NAME"
+          node scripts/release-check.mjs npm "$(npm --version)"
+      - name: Check that the tagged commit is on main
+        # A tag on a commit that never went through review on main must not be published.
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "commit $GITHUB_SHA of tag $GITHUB_REF_NAME is not on main; refusing to publish" >&2
+            exit 1
+          fi
+      # --ignore-scripts: install scripts of dependencies never run in the job that holds id-token
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm test
+      - name: Publish
+        # No token on purpose: npm exchanges this run's OIDC identity for a
+        # short-lived credential. Provenance is attached automatically for a
+        # public package built from a public repository.
+        run: npm publish --access public --tag "$(node scripts/release-check.mjs dist-tag)"
