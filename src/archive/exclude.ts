@@ -9,7 +9,10 @@
  *   - a leading `!` re-includes; the last matching pattern wins
  */
 
-export const DEFAULT_EXCLUDES: readonly string[] = [
+/**
+ * Noise and heavy files: skipped by `vefkit archive` and `vefkit scan`.
+ */
+export const NOISE_EXCLUDES: readonly string[] = [
   // version control, dependencies, build output
   ".git/",
   "node_modules/",
@@ -29,16 +32,6 @@ export const DEFAULT_EXCLUDES: readonly string[] = [
   "*.nosync",
   ".DS_Store",
   "Thumbs.db",
-  // secrets and credentials
-  ".env",
-  ".env.*",
-  "!.env.example",
-  "*.pem",
-  "*.key",
-  "*.p12",
-  "*.pfx",
-  "id_rsa*",
-  "id_ed25519*",
   // video, audio and heavy project files
   "*.mp4",
   "*.mov",
@@ -63,10 +56,29 @@ export const DEFAULT_EXCLUDES: readonly string[] = [
   "*.7z",
   "*.rar",
   "*.dmg",
-  // raw transcripts
+];
+
+/**
+ * Secrets and raw transcripts: never archived (`vefkit archive`), but scanned
+ * by `vefkit scan`, which only skips the noise group by default.
+ */
+export const SECRET_EXCLUDES: readonly string[] = [
+  ".env",
+  ".env.*",
+  "!.env.example",
+  "*.pem",
+  "*.key",
+  "*.p12",
+  "*.pfx",
+  "id_rsa*",
+  "id_ed25519*",
   "*.jsonl",
   "*.jsonl.gz",
 ];
+
+/** Everything `vefkit archive` skips while walking a folder. */
+export const DEFAULT_EXCLUDES: readonly string[] = [...NOISE_EXCLUDES, ...SECRET_EXCLUDES];
+
 
 /**
  * Patterns that can never reach the archive, whatever `archive.exclude` says.

@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { createExcludeMatcher, formatSize, parseSize } from "../archive/exclude.js";
+import { createExcludeMatcher, DEFAULT_EXCLUDES, formatSize, NOISE_EXCLUDES, parseSize } from "../archive/exclude.js";
 import { formatSkippedSummary } from "../archive/run.js";
 import { scanFile as scanBytes, type SecretFinding } from "../archive/secrets.js";
 import { walkSource, type SkippedEntry } from "../archive/sync.js";
@@ -26,12 +26,18 @@ function plural(n: number, word: string): string {
 
 /**
  * Runs the secret rules on folders and files. Needs no config and no git repo.
- * Folders are walked with the built-in excludes plus `exclude`; a regular file
- * that is named directly is scanned whatever its name. Symlinks are never
- * followed, and what could not be read is reported as skipped.
+ * Folders are walked with the noise excludes plus `exclude`; with `asArchive`
+ * the secret group is skipped too, as `vefkit archive` would skip it. A regular
+ * file that is named directly is always scanned. Symlinks are never followed,
+ * and what could not be read is reported as skipped.
  */
-export function scanPaths(paths: readonly string[], cwd: string, exclude: readonly string[] = []): ScanResult {
-  const matcher = createExcludeMatcher(exclude);
+export function scanPaths(
+  paths: readonly string[],
+  cwd: string,
+  exclude: readonly string[] = [],
+  asArchive = false,
+): ScanResult {
+  const matcher = createExcludeMatcher(exclude, asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES);
   const result: ScanResult = { scanned: 0, skipped: [], secrets: [], unscanned: [] };
   const seen = new Set<string>();
   const display = (abs: string) => {
@@ -71,9 +77,8 @@ export function scanPaths(paths: readonly string[], cwd: string, exclude: readon
       const skipped: SkippedEntry[] = [];
       // The only caller that opts out of walkSource's protection: a scanner
       // must look at `.env`, `*.pem`, `id_rsa*` and similar names, otherwise a
-      // folder holding a leaked key could report a clean scan. They stay out
-      // of a normal walk via the built-in excludes unless a `!` re-includes
-      // them; a file named directly is always scanned.
+      // folder holding a leaked key could report a clean scan. By default they
+      // are walked; `--as-archive` puts the secret group back on the skip list.
       walkSource(
         abs,
         matcher,
@@ -107,14 +112,17 @@ Scans folders and files for secrets with the same rules "vefkit archive" uses
 and reports file, line and rule with the value redacted. Nothing is written.
 Without a path the current folder is scanned.
 
-Folders are walked with the built-in excludes (.git, node_modules, .env files,
-key files, raw .jsonl transcripts, media, files over 10 MB). To scan one of
-those, give the file itself as a path. Symlinks are never followed. Binary
+Folders are walked with the noise excludes (.git, node_modules, build output,
+media, archives) and files over 10 MB are skipped. .env files, key files,
+.npmrc, .netrc and raw .jsonl transcripts are scanned. Use --as-archive to skip
+them the way "vefkit archive" does, e.g. to preview what archive would block.
+A file named directly is always scanned. Symlinks are never followed. Binary
 files and files that cannot be read are counted as skipped, not as scanned.
 A vefkit.config.json in the folder is not read.
 
 Options:
   -e, --exclude <pattern>  skip matching files or folders; can be repeated
+  --as-archive             also skip secret files and transcripts, as archive does
   -v, --verbose            list every skipped file
   -h, --help               show this help
 
@@ -126,6 +134,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       allowPositionals: true,
       options: {
         exclude: { type: "string", short: "e", multiple: true },
+        "as-archive": { type: "boolean" },
         verbose: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" },
       },
@@ -135,7 +144,12 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       return 0;
     }
 
-    const result = scanPaths(positionals.length ? positionals : ["."], cwd, values.exclude ?? []);
+    const result = scanPaths(
+      positionals.length ? positionals : ["."],
+      cwd,
+      values.exclude ?? [],
+      values["as-archive"] ?? false,
+    );
     const counts = `${plural(result.scanned, "file")} scanned, ${result.skipped.length} skipped`;
 
     if (result.secrets.length) {

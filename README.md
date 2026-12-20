@@ -129,9 +129,9 @@ There is no switch to override this; open an issue if you have a real use case.
 Protected files are listed as `protected` in the verbose output so you can tell
 them apart from ordinary excludes.
 
-These protections apply to `vefkit archive` only. `vefkit scan` still looks at
-these names (for example, `--exclude '!*.pem'` scans `*.pem` files in a folder)
-so a folder holding a private key cannot report clean.
+These protections apply to `vefkit archive` only. `vefkit scan` reads these names
+too, so a folder holding a `.env` or a private key cannot report clean. Its folder
+walk skips only the noise group (dependencies, build output, media, archives).
 
 The protected patterns are:
 
@@ -225,11 +225,11 @@ vefkit scan . --exclude "vendor/"  # can be repeated
     excluded: 1 by .env
 ```
 
-Nothing is written. Folders are walked with the built-in excludes listed under
-"What is never copied", so `.env` files, key files and raw `.jsonl` transcripts
-are skipped, and the summary says how many and why. Those names are protected
-in `archive`; `scan` only reads, so to check one of them give the file itself:
-`vefkit scan .env`. Symlinks are never followed. Binary files and files that
+Nothing is written. Folders are walked with the noise excludes (`.git/`,
+`node_modules/`, build output, media, archives), so `.env` files, key files and
+raw `.jsonl` transcripts are scanned too. Add `--as-archive` to skip them the way
+`archive` does, for a preview of what archive would block. The summary says how
+many files were skipped and why. Symlinks are never followed. Binary files and files that
 cannot be read are counted as skipped, not as scanned. Gzip files are unpacked
 once and scanned like text; a gzip that is corrupt or over the size cap is not
 checked, and `scan` lists it by name under "Not checked for secrets". A run
