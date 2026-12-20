@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isBinary, scanBuffer, scanText } from "../src/archive/secrets.js";
+import { gzipSync } from "node:zlib";
+import { SECRET_RULES, isBinary, scanBuffer, scanFile, scanText } from "../src/archive/secrets.js";
 
 // Fixtures are assembled at runtime so this file never contains a string that
 // looks like a real credential to GitHub's own push protection.
@@ -18,6 +19,9 @@ const samples: Record<string, string> = {
   "stripe-key": "sk_" + "live_" + rep(MIXED, 24),
   "npm-token": "npm" + "_" + rep(MIXED, 36),
   "twilio-key": "S" + "K" + rep("a1b2c3d4e5f6", 32),
+  "telegram-bot-token": "123456789" + ":" + rep(MIXED + "_-", 35),
+  "discord-webhook":
+    "https://" + "discord.com" + "/api/webhooks/" + "123456789012345678/" + rep(MIXED + "_-", 68),
   jwt: "eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30),
 };
 
@@ -103,6 +107,12 @@ test("ignores placeholders and prose", () => {
     `commit aSK${rep("a1b2c3d4e5f6", 37)}`,
     `The SKELETON crew shipped it`,
     `note S${"K"}${rep("ghij", 32)} is not a key`,
+    `standup at 12:34:56 sharp`,
+    `connect to localhost:8080 for the dev server`,
+    `order 123456789:${rep(MIXED, 20)} shipped`,
+    `https://discord.com/api/webhooks/`,
+    `https://discord.com/api/webhooks/123456789012345678/`,
+    `https://discord.com/api/webhooks/<id>/<token>`,
   ].join("\n");
   assert.deepEqual(scanText(clean), []);
 });
@@ -179,4 +189,54 @@ test("binary files are skipped", () => {
   assert.ok(isBinary(buf));
   assert.deepEqual(scanBuffer(buf), []);
   assert.equal(scanBuffer(Buffer.from(samples["github-token"]!)).length, 1);
+});
+
+test("UTF-8 BOM, UTF-16 with a BOM and lone CR give the same findings", () => {
+  const text = `first line\nkey: ${samples["github-token"]!}\nlast line`;
+  const expected = [["github-token", 2]];
+  const findingsOf = (buf: Buffer) => scanBuffer(buf).map((f) => [f.rule, f.line]);
+  const utf16 = (bom: number[], bigEndian: boolean) => {
+    const body = Buffer.from(text, "utf16le");
+    if (bigEndian) body.swap16();
+    return Buffer.concat([Buffer.from(bom), body]);
+  };
+
+  assert.deepEqual(findingsOf(Buffer.from(text)), expected);
+  assert.deepEqual(findingsOf(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text)])), expected);
+  assert.deepEqual(findingsOf(utf16([0xff, 0xfe], false)), expected);
+  assert.deepEqual(findingsOf(utf16([0xfe, 0xff], true)), expected);
+  assert.deepEqual(
+    scanText(text.replaceAll("\n", "\r")).map((f) => [f.rule, f.line]),
+    expected,
+  );
+});
+
+test("no rule backtracks badly on long adversarial input", () => {
+  const inputs = [rep("ab-", 60000), rep("secret-", 30000), rep("a", 180000), rep("x://", 30000)];
+  for (const text of inputs) {
+    for (const rule of SECRET_RULES) {
+      const start = performance.now();
+      scanText(text, [rule]);
+      const elapsed = performance.now() - start;
+      assert.ok(elapsed < 1000, `${rule.id} took ${elapsed.toFixed(0)} ms`);
+    }
+  }
+});
+
+test("long but realistic key names are still detected", () => {
+  const prefix = rep("service_production_database_", 40).slice(0, 60);
+  const text = `${prefix}_password = "${rep(MIXED, 20)}"`;
+  assert.deepEqual(
+    scanText(text).map((f) => f.rule),
+    ["generic-secret"],
+  );
+});
+
+test("scanFile reads gzip, reports binary and oversized gzip as unscanned", () => {
+  const token = samples["github-token"]!;
+  assert.deepEqual(scanFile(gzipSync(`x\nkey: ${token}\n`), 1 << 20).findings.map((f) => [f.rule, f.line]), [["github-token", 2]]);
+  assert.deepEqual(scanFile(gzipSync("plain text"), 1 << 20), { findings: [], unscanned: null });
+  assert.equal(scanFile(gzipSync(Buffer.alloc(10000, "a")), 1000).unscanned?.startsWith("gzip file"), true);
+  assert.equal(scanFile(Buffer.from([0x1f, 0x8b, 0x08, 0, 0, 0]), 1 << 20).unscanned?.startsWith("gzip file"), true);
+  assert.deepEqual(scanFile(Buffer.from([0x89, 0x50, 0x00, 0x01]), 1 << 20), { findings: [], unscanned: "binary" });
 });

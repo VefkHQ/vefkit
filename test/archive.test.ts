@@ -1,11 +1,26 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
-import { buildCommitMessage, runArchive } from "../src/archive/run.js";
-import { parseArchiveConfig, type ArchiveConfig } from "../src/config.js";
+import { createExcludeMatcher } from "../src/archive/exclude.js";
+import { buildCommitMessage, formatSkippedSummary, runArchive } from "../src/archive/run.js";
+import { planArchive, walkSource, type SkippedEntry } from "../src/archive/sync.js";
+import { archiveCommand } from "../src/commands/archive.js";
+import { isStarterSources, STARTER_CONFIG } from "../src/commands/init.js";
+import { ConfigError, parseArchiveConfig, type ArchiveConfig } from "../src/config.js";
 
 // git needs an identity to commit; keep the tests independent of the machine's config
 Object.assign(process.env, {
@@ -85,6 +100,144 @@ test("copies, respects excludes and commits with an <area>: <what> message", () 
   assert.ok(existsSync(path.join(sessions, ".env")));
 });
 
+test("a .git file inside a source folder is never archived", () => {
+  const gitfile = path.join(sessions, ".git");
+  write(gitfile, "gitdir: /tmp/vefkit-worktree/gitdir\n");
+
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.equal(existsSync(path.join(repo, "claude-sessions/.git")), false);
+  assert.ok(!git("ls-files").split("\n").includes("claude-sessions/.git"), ".git file is not tracked");
+  assert.ok(existsSync(gitfile), "the source is read-only");
+
+  lines = [];
+  runArchive(config, { verbose: true }, log);
+  assert.ok(lines.some((l) => l.includes("claude-sessions/.git") && l.includes("protected (.git)")));
+});
+
+test("the skipped list marks hard-excluded files as protected", () => {
+  write(path.join(notes, "certs/deploy.pem"), "not a real key\n");
+  assert.equal(runArchive(config, {}, log).status, "committed");
+  assert.equal(existsSync(path.join(repo, "notes/certs/deploy.pem")), false);
+
+  lines = [];
+  runArchive(config, { verbose: true }, log);
+  assert.ok(lines.some((l) => l.includes("notes/certs/deploy.pem") && l.includes("protected (*.pem)")));
+});
+
+test("archive never plans a protected file, even if a ! re-include reaches the matcher", () => {
+  // parseArchiveConfig rejects `!` re-includes of protected names, but the
+  // walk itself must also refuse to copy them if a pattern slips through.
+  write(path.join(notes, "certs/deploy.pem"), "not a real key\n");
+  write(path.join(notes, "keys/id_rsa"), "not a real key\n");
+  const forced = { ...config, exclude: ["!*.pem", "!id_rsa*", "!.env"] };
+  const files = planArchive(forced).flatMap((p) => [...p.add, ...p.modify]);
+  const rels = files.map((f) => f.rel);
+
+  assert.ok(!rels.some((r) => r.endsWith(".pem")), "no .pem is planned");
+  assert.ok(!rels.some((r) => r.endsWith("id_rsa")), "no id_rsa is planned");
+  assert.ok(!rels.some((r) => r.endsWith("/.env")), "no .env is planned");
+  assert.ok(rels.includes("notes/ideas.md"), "ordinary files are still planned");
+});
+
+test(".npmrc, .netrc and keystores are protected even with a ! re-include", () => {
+  write(path.join(notes, ".npmrc"), "//registry: token\n");
+  write(path.join(notes, "app/.netrc"), "machine example\n");
+  write(path.join(notes, "certs/app.keystore"), "store\n");
+  const forced = { ...config, exclude: ["!.npmrc", "!.netrc", "!*.keystore"] };
+  const rels = planArchive(forced)
+    .flatMap((p) => [...p.add, ...p.modify])
+    .map((f) => f.rel);
+
+  assert.ok(!rels.some((r) => r.endsWith(".npmrc")), "no .npmrc is planned");
+  assert.ok(!rels.some((r) => r.endsWith(".netrc")), "no .netrc is planned");
+  assert.ok(!rels.some((r) => r.endsWith(".keystore")), "no keystore is planned");
+  assert.ok(rels.includes("notes/ideas.md"), "ordinary files are still planned");
+});
+
+test(".ssh below a source root is protected, even with a ! re-include", () => {
+  write(path.join(notes, ".ssh/config"), "Host example\n");
+  write(path.join(notes, "nested/.ssh/id_rsa"), "not a real key\n");
+  const forced = { ...config, exclude: ["!.ssh", "!nested/.ssh"] };
+  const rels = planArchive(forced)
+    .flatMap((p) => [...p.add, ...p.modify])
+    .map((f) => f.rel);
+
+  assert.ok(!rels.some((r) => r.includes(".ssh")), "no .ssh entry is planned");
+  assert.ok(rels.includes("notes/ideas.md"), "ordinary files are still planned");
+
+  lines = [];
+  runArchive(config, { verbose: true }, log);
+  assert.ok(lines.some((l) => l.includes("notes/.ssh/") && l.includes("protected (.ssh)")));
+});
+
+test("archive refuses a source whose path contains a .git or .ssh folder", () => {
+  const froms = [
+    path.join(root, "checkout", ".git"),
+    path.join(root, "checkout", ".ssh"),
+    path.join(root, "checkout", ".git."),
+    path.join(root, "checkout", ".git", "hooks"),
+    path.join(root, "home", ".ssh", "keys"),
+  ];
+  for (const from of froms) {
+    write(path.join(from, "config"), "sensitive\n");
+    const bad = { ...config, sources: [{ from, to: "metadata", area: "meta" }] };
+    assert.throws(
+      () => planArchive(bad),
+      (err: Error) => err instanceof ConfigError && /must not contain a \.git or \.ssh folder/.test(err.message),
+      from,
+    );
+  }
+});
+
+test("walkSource protects files by default, without the flag", () => {
+  const folder = path.join(root, "walk-default");
+  write(path.join(folder, "notes.md"), "notes\n");
+  write(path.join(folder, ".env"), "SECRET=1\n");
+  write(path.join(folder, "certs/deploy.pem"), "not a real key\n");
+  write(path.join(folder, "keys/id_rsa"), "not a real key\n");
+
+  // No defaults and no user patterns: the only thing that can keep a protected
+  // name out is walkSource's own protection, with no flag passed by the caller.
+  const matcher = createExcludeMatcher([], []);
+  const kept: string[] = [];
+  const skipped: SkippedEntry[] = [];
+  walkSource(folder, matcher, 1024 * 1024, (rel) => kept.push(rel), skipped);
+
+  assert.deepEqual(kept, ["notes.md"]);
+  assert.deepEqual(
+    skipped.map((entry) => entry.rel).sort(),
+    [".env", "certs/deploy.pem", "keys/id_rsa"],
+  );
+  assert.ok(skipped.every((entry) => entry.reason.startsWith("protected (")), "skipped as protected");
+});
+
+test(
+  "normalises archived file modes and never commits executable bits",
+  { skip: process.platform === "win32" ? "file modes do not apply on Windows" : false },
+  () => {
+    const executable = path.join(sessions, "2026-12-01-logo.md");
+    const worldWritable = path.join(sessions, "nested/deep/plan.md");
+    const privateNote = path.join(notes, "ideas.md");
+    chmodSync(executable, 0o755);
+    chmodSync(worldWritable, 0o777);
+    chmodSync(privateNote, 0o600);
+
+    assert.equal(runArchive(config, {}, log).status, "committed");
+
+    const mode = (file: string) => statSync(file).mode & 0o777;
+    assert.equal(mode(path.join(repo, "claude-sessions/2026-12-01-logo.md")), 0o644);
+    assert.equal(mode(path.join(repo, "claude-sessions/nested/deep/plan.md")), 0o644);
+    assert.equal(mode(path.join(repo, "notes/ideas.md")), 0o600);
+
+    const staged = git("ls-files", "--stage").split("\n");
+    assert.ok(staged.every((entry) => entry.startsWith("100644 ")), staged.join("\n"));
+    assert.equal(mode(executable), 0o755, "sources are read-only");
+    assert.equal(mode(worldWritable), 0o777, "sources are read-only");
+    assert.equal(mode(privateNote), 0o600, "sources are read-only");
+  },
+);
+
 test("a second run has nothing to commit; edits and deletions are mirrored", () => {
   runArchive(config, {}, log);
   assert.equal(runArchive(config, {}, log).status, "no-changes");
@@ -149,6 +302,40 @@ test("allowSecrets archives a matching file without scanning it, and says so", (
   assert.deepEqual(result.secrets, []);
 });
 
+test("a gzip file is scanned inside, so a token in a compressed note blocks the run", () => {
+  write(path.join(notes, "notes.md.gz"), gzipSync(`token: ${FAKE_TOKEN}\n`));
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.secrets[0]?.rel, "notes/notes.md.gz");
+  assert.equal(existsSync(path.join(repo, "notes")), false);
+  assert.ok(!lines.join("\n").includes(FAKE_TOKEN), "the secret is never printed");
+});
+
+test("a gzip file too large once unpacked is archived but reported as not scanned", () => {
+  config.maxFileSize = 4096;
+  write(path.join(notes, "big.md.gz"), gzipSync(Buffer.alloc(64 * 1024, "a")));
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.deepEqual(result.unscanned.map((u) => u.rel), ["notes/big.md.gz"]);
+  assert.ok(lines.some((l) => l.includes("1 file archived without a secret scan")));
+});
+
+test("binary files are archived with a notice that they were not scanned; text-only runs show nothing", () => {
+  write(path.join(notes, "photo.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 1]));
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.deepEqual(result.unscanned.map((u) => [u.rel, u.reason]), [["notes/photo.png", "binary"]]);
+  assert.ok(lines.some((l) => l.includes("1 file archived without a secret scan")));
+  assert.ok(existsSync(path.join(repo, "notes/photo.png")));
+
+  lines = [];
+  rmSync(path.join(notes, "photo.png"));
+  const plain = runArchive(config, {}, log);
+  assert.equal(plain.status, "committed");
+  assert.deepEqual(plain.unscanned, []);
+  assert.ok(!lines.some((l) => l.includes("archived without a secret scan")));
+});
+
 test("a secret that reached a target folder by hand is caught and unstaged", () => {
   runArchive(config, {}, log);
   // same size and content in source, so the plan sees nothing; only git does
@@ -157,6 +344,28 @@ test("a secret that reached a target folder by hand is caught and unstaged", () 
   const result = runArchive(config, {}, log);
   assert.equal(result.status, "blocked");
   assert.equal(git("diff", "--cached", "--name-only"), "");
+});
+
+test("a source file changed after the scan is caught from the bytes staged, and nothing is committed", () => {
+  const source = path.join(notes, "deploy.md");
+  write(source, "clean note\n");
+  // the change lands between the pre-copy scan and the copy, which is what the scan missed
+  const result = runArchive(config, { beforeCopy: () => write(source, `token: ${FAKE_TOKEN}\n`) }, log);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.secrets[0]?.rel, "notes/deploy.md");
+  assert.equal(git("log", "--oneline").split("\n").length, 1);
+  assert.equal(git("diff", "--cached", "--name-only"), "");
+  // the copy already written stays in the working tree, unstaged, and the message says so
+  assert.equal(existsSync(path.join(repo, "notes/deploy.md")), true);
+  const output = lines.join("\n");
+  assert.match(output, /Nothing was committed\. These files changed between the scan and the copy/);
+  assert.ok(!output.includes(FAKE_TOKEN), "the secret is never printed");
+});
+
+test("planned files are scanned from the index too: a clean run still commits them", () => {
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.equal(result.secrets.length, 0);
 });
 
 test("only the configured targets are committed", () => {
@@ -195,5 +404,107 @@ test("buildCommitMessage", () => {
       { status: "D", path: "claude-sessions/b.md" },
     ]),
     "archive: sync notes, claude (+0 ~1 -1)",
+  );
+});
+
+test("formatSkippedSummary groups reasons, most common first, and collapses the rest", () => {
+  const entry = (reason: string) => ({ rel: "file", reason });
+  assert.equal(
+    formatSkippedSummary([
+      entry("excluded by *.mp4"),
+      entry("excluded by *.jsonl"),
+      entry("excluded by *.jsonl"),
+      entry("larger than 10.0 MB (12.0 MB)"),
+      entry("larger than 10.0 MB (20.0 MB)"),
+      entry("symlink"),
+    ]),
+    "    excluded: 2 by *.jsonl, 2 larger than 10.0 MB, 1 by *.mp4, 1 symlink",
+  );
+  assert.equal(
+    formatSkippedSummary([
+      entry("excluded by b"),
+      entry("excluded by b"),
+      entry("excluded by a"),
+      entry("excluded by a"),
+      entry("excluded by c"),
+      entry("symlink"),
+      entry("larger than 1 KB (2.0 KB)"),
+    ]),
+    "    excluded: 2 by a, 2 by b, 1 by c, 1 larger than 1 KB, … 1 more reason",
+  );
+});
+
+test("formatSkippedSummary shows protected as its own reason", () => {
+  assert.equal(
+    formatSkippedSummary([
+      { rel: "a.pem", reason: "protected (*.pem)" },
+      { rel: "b.pem", reason: "protected (*.pem)" },
+      { rel: ".env", reason: "protected (.env)" },
+    ]),
+    "    excluded: 2 protected (*.pem), 1 protected (.env)",
+  );
+});
+
+test("the skipped summary is printed by default; --verbose keeps the detailed list", () => {
+  runArchive(config, {}, log);
+  const summaries = lines.filter((l) => l.startsWith("    excluded: "));
+  assert.equal(summaries.length, 1);
+  assert.match(summaries[0]!, /1 by \*\.jsonl/);
+  assert.match(summaries[0]!, /… 1 more reason$/);
+
+  lines = [];
+  runArchive(config, { verbose: true }, log);
+  assert.equal(lines.filter((l) => l.startsWith("    excluded: ")).length, 0);
+  assert.ok(lines.some((l) => l.includes("(excluded by *.jsonl)")));
+});
+
+test("when no source folder exists the run stops with a config error that says what to edit", () => {
+  const gone = [path.join(root, "gone-one"), path.join(root, "gone-two")];
+  const empty = parseArchiveConfig(
+    { repo, sources: [{ from: gone[0], to: "one" }, { from: gone[1], to: "two" }] },
+    root,
+  );
+  const configFile = path.join(root, "vefkit.config.json");
+  const head = git("rev-parse", "HEAD");
+
+  assert.throws(
+    () => runArchive(empty, { configFile }, log),
+    (err: Error) => {
+      assert.ok(err instanceof ConfigError);
+      assert.ok(err.message.includes(configFile));
+      for (const folder of gone) assert.equal(err.message.split(folder).length, 2);
+      assert.match(err.message, /edit "archive\.sources"/);
+      assert.doesNotMatch(err.message, /starter config/);
+      return true;
+    },
+  );
+  // the folders are listed once, in the error, not a second time as skipped plan lines
+  assert.deepEqual(lines, []);
+  assert.equal(git("rev-parse", "HEAD"), head);
+  assert.equal(git("status", "--porcelain"), "");
+});
+
+test("the all-missing check runs before any git command", () => {
+  const notARepo = mkdtempSync(path.join(tmpdir(), "vefkit-norepo-"));
+  const empty = parseArchiveConfig({ repo: notARepo, sources: [{ from: path.join(root, "gone"), to: "one" }] }, root);
+  assert.throws(() => runArchive(empty, {}, log), ConfigError);
+});
+
+test("an unedited starter config is called out, and the command exits through ConfigError", async () => {
+  const home = path.join(root, "home");
+  const starter = parseArchiveConfig(STARTER_CONFIG.archive, repo, home);
+  assert.equal(isStarterSources(starter.sources, home), true);
+  assert.equal(isStarterSources(config.sources, home), false);
+  assert.throws(
+    () => runArchive(starter, { starterConfig: true }, log),
+    /this looks like the unedited starter config from "vefkit init"/,
+  );
+
+  // through the command, with a config whose folders do not exist: cli.ts maps ConfigError to exit code 2
+  const file = path.join(repo, "vefkit.config.json");
+  write(file, JSON.stringify({ archive: { repo: ".", sources: [{ from: path.join(root, "gone"), to: "one" }] } }));
+  await assert.rejects(
+    archiveCommand.run({ argv: ["--dry-run"], cwd: repo, log }),
+    (err: Error) => err instanceof ConfigError && err.message.includes(file),
   );
 });

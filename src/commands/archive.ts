@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { runArchive } from "../archive/run.js";
 import { ConfigError, loadConfig } from "../config.js";
+import { isStarterSources } from "./init.js";
 import type { Command } from "./types.js";
 
 export const archiveCommand: Command = {
@@ -52,6 +53,8 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
         push: values.push,
         message: values.message,
         verbose: values.verbose,
+        configFile: config.file,
+        starterConfig: isStarterSources(config.archive.sources),
       },
       log,
     );

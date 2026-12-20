@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -74,6 +74,71 @@ test("rejects invalid configs with a message that names the field", () => {
   }
 });
 
+test("rejects any exclude pattern that re-includes a protected file", () => {
+  const attempts = [
+    "!.git",
+    "!.ssh",
+    "!deep/.git",
+    "!deep/.ssh",
+    "!.ssh.", // Windows trailing-dot variant
+    "!.env",
+    "!.env.*",
+    "!*.pem",
+    "!*.key",
+    "!*.p12",
+    "!*.pfx",
+    "!*.keystore",
+    "!id_rsa*",
+    "!id_ed25519*",
+    "!.npmrc",
+    "!.netrc",
+    "!nested/.npmrc", // path-qualified re-include
+    "!certs/*.pem", // path-qualified re-include
+    "!.git/", // folder-targeted re-include
+    "!.git.", // Windows trailing-dot variant
+    "!*", // re-include everything
+  ];
+  for (const pattern of attempts) {
+    assert.throws(
+      () => parse({ sources: [{ from: "/a", to: "a" }], exclude: [pattern] }),
+      (err: Error) =>
+        err instanceof ConfigError &&
+        err.message.startsWith(`archive.exclude: "${pattern}" cannot re-include a protected file`) &&
+        err.message.includes("protected files can't be re-included; see README: protected files"),
+      pattern,
+    );
+  }
+});
+
+test("refuses a source whose path contains a .git or .ssh folder", () => {
+  const expected = `archive.sources[0].from must not contain a .git or .ssh folder`;
+  for (const name of [".git", ".ssh", ".GIT", ".SSH", ".git.", ".git ", ".ssh.", ".ssh "]) {
+    assert.throws(
+      () => parse({ sources: [{ from: path.join("/work/proj", name), to: "a" }] }),
+      (err: Error) => err instanceof ConfigError && err.message.startsWith(expected),
+      name,
+    );
+  }
+  // any component counts, not just the root's own name (the review's examples)
+  for (const from of ["/home/tester/.ssh/keys", "/work/proj/.git/hooks", "~/proj/.git/hooks"]) {
+    assert.throws(
+      () => parse({ sources: [{ from, to: "a" }] }),
+      (err: Error) => err instanceof ConfigError && err.message.startsWith(expected),
+      from,
+    );
+  }
+  // similarly named, ordinary folders are still allowed as sources
+  for (const name of [".github", ".ssh-keys", "project/.git-notes", "git"]) {
+    const from = path.join("/work/proj", name);
+    assert.equal(parse({ sources: [{ from, to: "a" }] }).sources[0]?.from, from);
+  }
+});
+
+test("allows ! patterns that do not touch a protected name", () => {
+  const cfg = parse({ sources: [{ from: "/a", to: "a" }], exclude: ["!*.jsonl", "!.env.example"] });
+  assert.deepEqual(cfg.exclude, ["!*.jsonl", "!.env.example"]);
+});
+
 test("rejects overlapping targets", () => {
   assert.throws(
     () => parse({ sources: [{ from: "/a", to: "notes" }, { from: "/b", to: "notes/sub" }] }),
@@ -105,4 +170,44 @@ test("loads vefkit.config.json and .mjs from disk", async () => {
 
   writeFileSync(path.join(dir, "broken.json"), "{ nope");
   await assert.rejects(loadConfig(dir, "broken.json"), /not valid JSON/);
+});
+
+test("a JavaScript config that was only discovered is never run; --config runs it", async () => {
+  for (const name of ["vefkit.config.mjs", "vefkit.config.js"]) {
+    const dir = mkdtempSync(path.join(tmpdir(), "vefkit-jsconfig-"));
+    const marker = path.join(dir, "marker.txt");
+    // CommonJS-free on purpose: the .js case needs a package.json with "type": "module"
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify({ type: "module" }));
+    writeFileSync(
+      path.join(dir, name),
+      `import { writeFileSync } from "node:fs";\n` +
+        `writeFileSync(${JSON.stringify(marker)}, "ran");\n` +
+        `export default { archive: { sources: [{ from: "a", to: "b" }] } };\n`,
+    );
+
+    await assert.rejects(loadConfig(dir), (err: Error) => {
+      assert.ok(err instanceof ConfigError);
+      assert.match(err.message, /no vefkit\.config\.json/);
+      assert.ok(err.message.includes(`found ${name}; it is not loaded automatically`));
+      assert.ok(err.message.includes(`--config ${name}`));
+      return true;
+    });
+    assert.equal(existsSync(marker), false);
+
+    const cfg = await loadConfig(dir, name);
+    assert.equal(cfg.archive?.sources[0]?.to, "b");
+    assert.equal(existsSync(marker), true);
+  }
+});
+
+test("vefkit.config.json is used and a JavaScript config next to it is ignored", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-jsconfig-"));
+  const marker = path.join(dir, "marker.txt");
+  writeFileSync(path.join(dir, "vefkit.config.json"), JSON.stringify({ archive: { sources: [{ from: "in", to: "out" }] } }));
+  writeFileSync(
+    path.join(dir, "vefkit.config.mjs"),
+    `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\nexport default {};\n`,
+  );
+  assert.equal((await loadConfig(dir)).archive?.sources[0]?.to, "out");
+  assert.equal(existsSync(marker), false);
 });

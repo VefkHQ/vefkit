@@ -1,3 +1,6 @@
+import { gunzipSync } from "node:zlib";
+import { TextDecoder } from "node:util";
+
 /**
  * Secret detection for `vefkit archive`.
  *
@@ -58,12 +61,23 @@ export const SECRET_RULES: readonly SecretRule[] = [
     regex: /https:\/\/hooks\.slack\.com\/services\/T[A-Za-z0-9]+\/B[A-Za-z0-9]+\/[A-Za-z0-9]+/g,
   },
   {
+    id: "discord-webhook",
+    description: "Discord webhook URL",
+    regex: /https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/\d{17,20}\/([A-Za-z0-9_-]{60,70})(?![A-Za-z0-9_-])/g,
+    group: 1,
+  },
+  {
     id: "stripe-key",
     description: "Stripe live key",
     regex: /\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b/g,
   },
   { id: "npm-token", description: "npm access token", regex: /\bnpm_[A-Za-z0-9]{36}\b/g },
   { id: "twilio-key", description: "Twilio API key SID", regex: /\bSK[0-9a-fA-F]{32}\b/g },
+  {
+    id: "telegram-bot-token",
+    description: "Telegram bot token",
+    regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g,
+  },
   {
     id: "jwt",
     description: "JSON Web Token",
@@ -72,14 +86,14 @@ export const SECRET_RULES: readonly SecretRule[] = [
   {
     id: "url-credentials",
     description: "Password inside a URL",
-    regex: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@'"]+:([^\s:/@'"]{6,})@[^\s/'"]+/gi,
+    regex: /\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s:/@'"]+:([^\s:/@'"]{6,})@[^\s/'"]+/gi,
     group: 1,
   },
   {
     id: "generic-secret",
     description: "Hard-coded secret assignment",
     regex:
-      /\b[A-Za-z0-9_.-]*(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]*["']?\s*[:=]\s*["']([^"'\s]{16,})["']/gi,
+      /\b[A-Za-z0-9_.-]{0,64}(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]{0,64}["']?\s*[:=]\s*["']([^"'\s]{16,})["']/gi,
     group: 1,
   },
   {
@@ -123,7 +137,7 @@ export function isBinary(buf: Uint8Array): boolean {
 
 export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RULES): SecretFinding[] {
   const findings: SecretFinding[] = [];
-  const lines = text.split(/\r?\n/);
+  const lines = text.split(/\r\n|\r|\n/);
   let allowNextLine = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
@@ -152,7 +166,42 @@ export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RUL
   return findings;
 }
 
+/** Decodes a text file (UTF-16 with a BOM, UTF-8 otherwise), or null for binary data. */
+export function decodeText(buf: Uint8Array): string | null {
+  if (buf[0] === 0xff && buf[1] === 0xfe) return new TextDecoder("utf-16le").decode(buf);
+  if (buf[0] === 0xfe && buf[1] === 0xff) return new TextDecoder("utf-16be").decode(buf);
+  if (isBinary(buf)) return null;
+  // TextDecoder strips a UTF-8 BOM
+  return new TextDecoder("utf-8").decode(buf);
+}
+
+export interface FileScan {
+  findings: SecretFinding[];
+  /** why the file could not be read, or null when it was scanned */
+  unscanned: string | null;
+}
+
+/**
+ * Scans the bytes of one file to be archived. Gzip is opened in memory first, up
+ * to `maxBytes` of output, so a compressed note is scanned like a plain one. A
+ * file that cannot be read (binary, corrupt, or over the size limit once
+ * decompressed) is reported as unscanned instead of passing silently.
+ */
+export function scanFile(buf: Uint8Array, maxBytes: number): FileScan {
+  let content = buf;
+  if (buf[0] === 0x1f && buf[1] === 0x8b) {
+    try {
+      content = gunzipSync(buf, { maxOutputLength: maxBytes });
+    } catch {
+      return { findings: [], unscanned: "gzip file that is corrupt or larger than the size limit once decompressed" };
+    }
+  }
+  const text = decodeText(content);
+  if (text === null) return { findings: [], unscanned: "binary" };
+  return { findings: scanText(text), unscanned: null };
+}
+
 export function scanBuffer(buf: Uint8Array): SecretFinding[] {
-  if (isBinary(buf)) return [];
-  return scanText(Buffer.from(buf).toString("utf8"));
+  const text = decodeText(buf);
+  return text === null ? [] : scanText(text);
 }

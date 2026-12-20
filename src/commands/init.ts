@@ -1,8 +1,13 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { CONFIG_FILENAMES, ConfigError } from "../config.js";
+import { CONFIG_FILENAMES, ConfigError, expandHome, type ArchiveSource } from "../config.js";
 import type { Command } from "./types.js";
+
+/** Written as `$schema` into a new config, so editors offer completion and inline errors. */
+export const CONFIG_SCHEMA_URL =
+  "https://raw.githubusercontent.com/VefkHQ/vefkit/main/schema/vefkit.config.schema.json";
 
 export const STARTER_CONFIG = {
   archive: {
@@ -18,21 +23,78 @@ export const STARTER_CONFIG = {
   },
 };
 
+export interface StarterSource {
+  from: string;
+  to: string;
+}
+
+/**
+ * Turns folders given on the command line into `archive.sources` entries.
+ * `from` is written as `~/...` when the folder is inside the home directory
+ * (the shell has usually expanded `~` already), otherwise as typed.
+ * `to` is the folder's base name, lower case, spaces replaced by `-`.
+ */
+export function sourcesFromArgs(args: readonly string[], cwd: string, home: string = homedir()): StarterSource[] {
+  const sources: StarterSource[] = [];
+  for (const arg of args) {
+    const abs = path.resolve(cwd, expandHome(arg, home));
+    if (!existsSync(abs)) throw new ConfigError(`source folder does not exist: ${arg}`);
+    // `vefkit archive` never follows a symlinked source root, so refuse it here instead of
+    // writing a config whose first run would find no source folder
+    if (lstatSync(abs).isSymbolicLink()) {
+      throw new ConfigError(`${arg} is a symlink; pass the real folder, not a symlink`);
+    }
+    if (!statSync(abs).isDirectory()) throw new ConfigError(`not a folder: ${arg}`);
+
+    const to = path.basename(abs).toLowerCase().trim().replace(/\s+/g, "-");
+    if (!to || to.startsWith(".")) {
+      throw new ConfigError(
+        `cannot derive an archive folder name from ${arg}\n  run "vefkit init" without arguments and set "to" by hand`,
+      );
+    }
+    const clash = sources.find((s) => s.to === to);
+    if (clash) {
+      throw new ConfigError(
+        `${clash.from} and ${arg} would both be archived into "${to}/"\n` +
+          `  run "vefkit init" without arguments and give each source its own "to"`,
+      );
+    }
+
+    const rel = path.relative(home, abs);
+    const inHome = rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+    sources.push({ from: inHome ? `~/${rel.split(path.sep).join("/")}` : arg, to });
+  }
+  return sources;
+}
+
+/** True when `sources` are exactly the placeholder folders of STARTER_CONFIG. */
+export function isStarterSources(sources: readonly ArchiveSource[], home?: string): boolean {
+  const starter = STARTER_CONFIG.archive.sources;
+  return (
+    sources.length === starter.length &&
+    starter.every((s, i) => sources[i]?.to === s.to && sources[i]?.from === expandHome(s.from, home))
+  );
+}
+
 export const initCommand: Command = {
   name: "init",
   summary: "Create a starter vefkit.config.json in the current folder",
-  usage: `Usage: vefkit init [options]
+  usage: `Usage: vefkit init [folder...] [options]
 
 Writes a starter vefkit.config.json into the current folder. Run it inside
-the git repo that should receive your archive, then edit "archive.sources".
+the git repo that should receive your archive.
+
+With folders, each one becomes a source and the config is ready to use:
+  vefkit init ~/Documents/claude-exports ~/notes/acme
+Without, the file has two placeholder sources; edit "archive.sources".
 
 Options:
   -h, --help   show this help`,
 
   async run({ argv, cwd, log }) {
-    const { values } = parseArgs({
+    const { values, positionals } = parseArgs({
       args: argv,
-      allowPositionals: false,
+      allowPositionals: true,
       options: { help: { type: "boolean", short: "h" } },
     });
     if (values.help) {
@@ -42,10 +104,21 @@ Options:
     const existing = CONFIG_FILENAMES.find((name) => existsSync(path.join(cwd, name)));
     if (existing) throw new ConfigError(`${existing} already exists in ${cwd}`);
 
+    const sources = sourcesFromArgs(positionals, cwd);
+    const config = {
+      $schema: CONFIG_SCHEMA_URL,
+      archive: sources.length ? { ...STARTER_CONFIG.archive, sources } : STARTER_CONFIG.archive,
+    };
+
     const file = path.join(cwd, CONFIG_FILENAMES[0]);
-    writeFileSync(file, `${JSON.stringify(STARTER_CONFIG, null, 2)}\n`, { flag: "wx" });
+    writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx" });
     log(`✓ created ${file}`);
-    log(`  edit "archive.sources", then run: vefkit archive --dry-run`);
+    if (sources.length) {
+      for (const source of sources) log(`    ${source.from} → ${source.to}/`);
+      log(`  next: vefkit archive --dry-run`);
+    } else {
+      log(`  edit "archive.sources", then run: vefkit archive --dry-run`);
+    }
     return 0;
   },
 };
