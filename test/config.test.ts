@@ -70,12 +70,18 @@ test("rejects invalid configs with a message that names the field", () => {
   }
 });
 
+test("accepts archive.allowSecrets and keeps its patterns", () => {
+  const sources = [{ from: "/a", to: "a" }];
+  const allowSecrets = ["docs/fixtures/*.md"];
+  assert.deepEqual(parse({ sources, allowSecrets }).allowSecrets, allowSecrets);
+  assert.throws(() => parse({ sources, allowSecret: [] }), /did you mean "allowSecrets"/);
+});
+
 test("rejects unknown keys, suggesting the closest known one", () => {
   const cases: [unknown, RegExp][] = [
     [{ sources: [{ from: "/a", to: "a" }], exlude: ["*.log"] }, /archive\.exlude is not a known option \(did you mean "exclude"\?\)/],
     [{ sources: [{ from: "/a", to: "a", ara: "notes" }] }, /archive\.sources\[0\]\.ara is not a known option \(did you mean "area"\?\)/],
     [{ sources: [{ from: "/a", to: "a" }], maxFilesize: "5MB" }, /did you mean "maxFileSize"/],
-    // no suggestion when nothing is close
     [{ sources: [{ from: "/a", to: "a" }], whatever: true }, /archive\.whatever is not a known option$/],
   ];
   for (const [raw, message] of cases) {

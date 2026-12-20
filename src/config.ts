@@ -29,6 +29,8 @@ export interface ArchiveConfig {
   maxFileSize: number;
   /** remove files from the archive that no longer exist in the source */
   mirror: boolean;
+  /** patterns (relative to a source root) for files that skip the secret scan */
+  allowSecrets: string[];
 }
 
 export interface VefkitConfig {
@@ -47,7 +49,6 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** Levenshtein distance between two strings, for "did you mean" hints. */
 function editDistance(a: string, b: string): number {
   let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
@@ -66,9 +67,12 @@ function editDistance(a: string, b: string): number {
 
 function closestKey(key: string, known: readonly string[]): string | undefined {
   let best: string | undefined;
-  let bestDistance = 3; // only suggest a key within edit distance 2
+  const normalized = key.toLowerCase();
+  const maxDistance = 2;
+  let bestDistance = maxDistance + 1;
   for (const candidate of known) {
-    const distance = editDistance(key.toLowerCase(), candidate.toLowerCase());
+    if (Math.abs(normalized.length - candidate.length) >= bestDistance) continue;
+    const distance = editDistance(normalized, candidate.toLowerCase());
     if (distance < bestDistance) {
       best = candidate;
       bestDistance = distance;
@@ -77,7 +81,6 @@ function closestKey(key: string, known: readonly string[]): string | undefined {
   return best;
 }
 
-/** Rejects keys that are not part of a schema, with a hint for near misses. */
 function rejectUnknownKeys(raw: Record<string, unknown>, known: readonly string[], where: string): void {
   for (const key of Object.keys(raw)) {
     if (known.includes(key)) continue;
@@ -88,8 +91,20 @@ function rejectUnknownKeys(raw: Record<string, unknown>, known: readonly string[
   }
 }
 
-const ARCHIVE_KEYS: readonly string[] = ["repo", "sources", "exclude", "maxFileSize", "mirror"];
-const SOURCE_KEYS: readonly string[] = ["from", "to", "area"];
+const ARCHIVE_KEYS = Object.keys({
+  repo: true,
+  sources: true,
+  exclude: true,
+  maxFileSize: true,
+  mirror: true,
+  allowSecrets: true,
+} satisfies Record<keyof ArchiveConfig, true>);
+
+const SOURCE_KEYS = Object.keys({
+  from: true,
+  to: true,
+  area: true,
+} satisfies Record<keyof ArchiveSource, true>);
 
 function normalizeTarget(to: string, where: string): string {
   const cleaned = to.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
@@ -175,6 +190,7 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
     exclude: stringArray(raw.exclude, "archive.exclude"),
     maxFileSize,
     mirror: raw.mirror ?? true,
+    allowSecrets: stringArray(raw.allowSecrets, "archive.allowSecrets"),
   };
 }
 
