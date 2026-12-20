@@ -1,7 +1,15 @@
-import { lstatSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { createExcludeMatcher, DEFAULT_EXCLUDES, formatSize, NOISE_EXCLUDES, parseSize } from "../archive/exclude.js";
+import {
+  createExcludeMatcher,
+  DEFAULT_EXCLUDES,
+  formatSize,
+  HARD_EXCLUDES,
+  NOISE_EXCLUDES,
+  parseSize,
+  type ExcludeMatcher,
+} from "../archive/exclude.js";
 import { formatSkippedSummary } from "../archive/run.js";
 import { scanFile as scanBytes, type SecretFinding } from "../archive/secrets.js";
 import { walkSource, type SkippedEntry } from "../archive/sync.js";
@@ -9,6 +17,89 @@ import { ConfigError, expandHome } from "../config.js";
 import type { Command } from "./types.js";
 
 const MAX_FILE_SIZE = parseSize("10MB");
+/** An ignore file is configuration, not content: bound how much of it is read. */
+export const MAX_GITIGNORE_SIZE = parseSize("1MB");
+
+/**
+ * Names whose content is a credential a secret scan must not miss even when a
+ * .gitignore prunes the folder holding them. Derived from the same protected
+ * list archive uses (#113/#114/#141) so the two stay in sync. `.git` is left
+ * out on purpose: git metadata is noise, never a credential, and must stay
+ * excluded. This only widens what `scan --gitignore` looks at — archive's hard
+ * excludes and its `enforceProtected` default are untouched.
+ */
+const CREDENTIAL_NAME_PATTERNS: readonly string[] = HARD_EXCLUDES.filter(
+  (p) => !p.startsWith("!") && p.trim() !== ".git",
+);
+
+function isGitMetadataName(name: string): boolean {
+  // Windows ignores trailing dots and spaces, so `.git.` is `.git` too.
+  return name.replace(/[. ]+$/g, "").toLowerCase() === ".git";
+}
+
+function isSshName(name: string): boolean {
+  return name.replace(/[. ]+$/g, "").toLowerCase() === ".ssh";
+}
+
+export interface ParsedGitignore {
+  /** lines the exclude matcher understands, in file order (last match wins) */
+  patterns: string[];
+  /** lines the matcher cannot express, reported with --verbose */
+  unsupported: string[];
+}
+
+/**
+ * Reads the gitignore subset the exclude matcher understands: `*`, `**`,
+ * `?`, a trailing `/` (directory only), a leading `/` (root anchored) and a
+ * leading `!` (re-include). Comments and blank lines are dropped. Lines with
+ * character classes (`[abc]`, `[a-z]`) or backslash escapes are *not* matched
+ * literally by the matcher, so they are left out and reported instead of
+ * silently behaving differently from git.
+ */
+export function parseGitignore(content: string): ParsedGitignore {
+  const patterns: string[] = [];
+  const unsupported: string[] = [];
+  for (const line of content.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    if (/[\[\]\\]/.test(trimmed)) {
+      unsupported.push(trimmed);
+      continue;
+    }
+    patterns.push(trimmed);
+  }
+  return { patterns, unsupported };
+}
+
+interface GitignoreRead extends ParsedGitignore {
+  /** set when the file exists but was not applied (too large or unreadable) */
+  notice?: string;
+}
+
+function readError(err: unknown): string {
+  return `could not read (${(err as NodeJS.ErrnoException).code ?? "error"})`;
+}
+
+function readRootGitignore(folder: string): GitignoreRead {
+  const file = path.join(folder, ".gitignore");
+  const stat = statSync(file, { throwIfNoEntry: false });
+  if (!stat) return { patterns: [], unsupported: [] }; // no ignore file is normal
+  if (!stat.isFile()) return { patterns: [], unsupported: [], notice: "not a regular file" };
+  if (stat.size > MAX_GITIGNORE_SIZE) {
+    return {
+      patterns: [],
+      unsupported: [],
+      notice: `larger than ${formatSize(MAX_GITIGNORE_SIZE)} (${stat.size} B)`,
+    };
+  }
+  try {
+    return parseGitignore(readFileSync(file, "utf8"));
+  } catch (err) {
+    // Unlike a missing file, an unreadable one is not "nothing to apply": the
+    // caller reports it so the run cannot look clean for the wrong reason.
+    return { patterns: [], unsupported: [], notice: readError(err) };
+  }
+}
 
 export interface ScanResult {
   /** text files whose content was read and checked; binary and unreadable files are in `skipped` */
@@ -27,24 +118,30 @@ function plural(n: number, word: string): string {
 /**
  * Runs the secret rules on folders and files. Needs no config and no git repo.
  * Folders are walked with the noise excludes plus `exclude`; with `asArchive`
- * the secret group is skipped too, as `vefkit archive` would skip it. A regular
- * file that is named directly is always scanned. Symlinks are never followed,
- * and what could not be read is reported as skipped.
+ * the secret group is skipped too, as `vefkit archive` would skip it. When
+ * `gitignore` is set, each folder's root `.gitignore` adds its patterns as
+ * extra excludes. A regular file named directly is always scanned. Symlinks are
+ * never followed, and what could not be read is reported as skipped.
  */
 export function scanPaths(
   paths: readonly string[],
   cwd: string,
   exclude: readonly string[] = [],
   asArchive = false,
+  gitignore = false,
+  /** called for every `.gitignore` line the matcher cannot express */
+  onUnsupportedGitignore?: (where: string, pattern: string) => void,
+  /** called when a `.gitignore` exists but cannot be applied (too large or unreadable) */
+  onGitignoreNotice?: (where: string, reason: string) => void,
 ): ScanResult {
-  const matcher = createExcludeMatcher(exclude, asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES);
+  const baseMatcher = createExcludeMatcher(exclude, asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES);
+  const credentialMatcher = createExcludeMatcher(CREDENTIAL_NAME_PATTERNS, []);
   const result: ScanResult = { scanned: 0, skipped: [], secrets: [], unscanned: [] };
   const seen = new Set<string>();
   const display = (abs: string) => {
     const rel = path.relative(cwd, abs);
     return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : abs;
   };
-  const unreadable = (err: unknown) => `could not read (${(err as NodeJS.ErrnoException).code ?? "error"})`;
   const scanFile = (abs: string) => {
     if (seen.has(abs)) return;
     seen.add(abs);
@@ -52,7 +149,7 @@ export function scanPaths(
     try {
       buf = readFileSync(abs);
     } catch (err) {
-      result.skipped.push({ rel: display(abs), reason: unreadable(err) });
+      result.skipped.push({ rel: display(abs), reason: readError(err) });
       return;
     }
     // the same check `vefkit archive` runs: gzip is unpacked in memory first
@@ -66,6 +163,52 @@ export function scanPaths(
     if (found.findings.length) result.secrets.push({ file: display(abs), findings: found.findings });
   };
 
+  /**
+   * A folder ignored by .gitignore is normally pruned. Walk it only for the
+   * protected credential names so a `secrets/` line cannot hide `secrets/.env`
+   * or `sub/id_rsa`. Everything else in it stays ignored; `.git` metadata is
+   * never walked and symlinks are never followed. An explicit `-e` from the
+   * user still wins here: only .gitignore is being overridden, never the
+   * caller's own excludes.
+   */
+  const walkIgnoredForCredentials = (
+    dir: string,
+    insideSsh: boolean,
+    relDir: string,
+    userMatcher: ExcludeMatcher,
+  ) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return; // an unreadable ignored folder is already reported by the main walk
+    }
+    for (const entry of entries) {
+      const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
+      const abs = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (userMatcher.match(rel, entry.isDirectory())) continue; // an explicit -e still wins
+      if (entry.isDirectory()) {
+        if (isGitMetadataName(entry.name)) continue;
+        walkIgnoredForCredentials(abs, insideSsh || isSshName(entry.name), rel, userMatcher);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      // Inside .ssh every file is a credential (config, known_hosts, keys, ...).
+      if (!insideSsh && !credentialMatcher.match(entry.name, false)) continue;
+      const stat = lstatSync(abs, { throwIfNoEntry: false });
+      if (!stat || !stat.isFile()) continue;
+      if (stat.size > MAX_FILE_SIZE) {
+        result.skipped.push({
+          rel: display(abs),
+          reason: `larger than ${formatSize(MAX_FILE_SIZE)} (${formatSize(stat.size)})`,
+        });
+        continue;
+      }
+      scanFile(abs);
+    }
+  };
+
   for (const given of paths) {
     const abs = path.resolve(cwd, expandHome(given));
     // lstat on purpose: like `vefkit archive`, scan never follows a symlink
@@ -74,6 +217,47 @@ export function scanPaths(
     if (stat.isSymbolicLink()) {
       result.skipped.push({ rel: display(abs), reason: "symlink" });
     } else if (stat.isDirectory()) {
+      let matcher = baseMatcher;
+      let reasonForExclude = (pattern: string) => `excluded by ${pattern}`;
+      let onExcludedDir: ((rel: string, dirAbs: string, pattern: string) => void) | undefined;
+      if (gitignore) {
+        // Only the root .gitignore of each folder is read. No git command and
+        // no git repo are involved, and nested/global ignore files are out of
+        // scope. Patterns are appended so their relative order (and `!`) is
+        // preserved and the last match wins.
+        const parsed = readRootGitignore(abs);
+        const where = display(path.join(abs, ".gitignore"));
+        if (parsed.notice) onGitignoreNotice?.(where, parsed.notice);
+        for (const pattern of parsed.unsupported) onUnsupportedGitignore?.(where, pattern);
+        const ignored = new Set(parsed.patterns);
+        // --gitignore only adds the .gitignore patterns on top of scan's normal
+        // matcher. User `-e` patterns come last so explicit excludes win, and no
+        // negated protected-name list is appended: that used to re-include
+        // `.git` and override a user's own `-e .env`.
+        const augmented = createExcludeMatcher(
+          [...parsed.patterns, ...exclude],
+          asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES,
+        );
+        // A protected credential name is scanned at every level, even when a
+        // .gitignore line names it directly (a bare `.env` or a `*.pem` glob).
+        // Decide those files with the normal scan matcher only — noise plus the
+        // caller's own `-e` — so an ignore line cannot hide them while an
+        // explicit exclude still wins. This is the same `baseMatcher` the
+        // ignored-folder walk below uses, so both levels behave identically.
+        matcher = {
+          match(rel, isDir) {
+            if (!isDir && credentialMatcher.match(rel, false)) return baseMatcher.match(rel, isDir);
+            return augmented.match(rel, isDir);
+          },
+          matchProtected: (rel, isDir) => augmented.matchProtected(rel, isDir),
+        };
+        reasonForExclude = (pattern) => (ignored.has(pattern) ? "ignored by .gitignore" : `excluded by ${pattern}`);
+        onExcludedDir = (rel, dirAbs, pattern) => {
+          if (!ignored.has(pattern)) return; // only folders skipped because of .gitignore
+          if (isGitMetadataName(path.basename(dirAbs))) return; // never walk git internals
+          walkIgnoredForCredentials(dirAbs, isSshName(path.basename(dirAbs)), rel, baseMatcher);
+        };
+      }
       const skipped: SkippedEntry[] = [];
       // The only caller that opts out of walkSource's protection: a scanner
       // must look at `.env`, `*.pem`, `id_rsa*` and similar names, otherwise a
@@ -83,10 +267,19 @@ export function scanPaths(
         abs,
         matcher,
         MAX_FILE_SIZE,
-        (_rel, file) => scanFile(file),
+        (_rel, file) => {
+          // Git metadata is never content. Even a `!.git/` line in a
+          // .gitignore must not pull `.git/config` back into the scan — git
+          // itself never un-ignores .git, so neither do we (#155).
+          const rel = path.relative(abs, file).split(path.sep).join("/");
+          if (rel.split("/").some((part) => isGitMetadataName(part))) return;
+          scanFile(file);
+        },
         skipped,
-        (rel, err) => skipped.push({ rel: rel ? `${rel}/` : ".", reason: unreadable(err) }),
+        (rel, err) => skipped.push({ rel: rel ? `${rel}/` : ".", reason: readError(err) }),
         false,
+        reasonForExclude,
+        onExcludedDir,
       );
       for (const entry of skipped) result.skipped.push({ ...entry, rel: display(path.join(abs, entry.rel)) });
     } else if (!stat.isFile()) {
@@ -120,9 +313,24 @@ A file named directly is always scanned. Symlinks are never followed. Binary
 files and files that cannot be read are counted as skipped, not as scanned.
 A vefkit.config.json in the folder is not read.
 
+--gitignore adds each scanned folder's root .gitignore patterns to that
+folder's excludes; files they ignore are skipped with the reason
+"ignored by .gitignore". It is off by default: an ignored file can still hold
+a live secret. Only the root .gitignore is read (not nested or global ones),
+no git command runs and no git repo is needed. A file named directly as a path
+is always scanned. An explicit -e pattern wins over a .gitignore line; among
+.gitignore lines themselves the last match wins (leading "!" re-includes).
+Protected credential files such as .env or id_rsa are always scanned, both
+when .gitignore names them directly and when a folder containing them is
+ignored (e.g. secrets/); git metadata is never walked. Unsupported patterns
+(character classes, backslash escapes) are ignored and listed with --verbose.
+A .gitignore over 1 MB, or one that cannot be read, is not applied and is
+reported in the output.
+
 Options:
   -e, --exclude <pattern>  skip matching files or folders; can be repeated
-  --as-archive             also skip secret files and transcripts, as archive does
+      --as-archive         also skip secret files and transcripts, as archive does
+      --gitignore          apply each folder's root .gitignore as extra excludes
   -v, --verbose            list every skipped file
   -h, --help               show this help
 
@@ -135,6 +343,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       options: {
         exclude: { type: "string", short: "e", multiple: true },
         "as-archive": { type: "boolean" },
+        gitignore: { type: "boolean" },
         verbose: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" },
       },
@@ -144,11 +353,20 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       return 0;
     }
 
+    const unsupported: { where: string; pattern: string }[] = [];
+    const notices: { where: string; reason: string }[] = [];
     const result = scanPaths(
       positionals.length ? positionals : ["."],
       cwd,
       values.exclude ?? [],
       values["as-archive"] ?? false,
+      values.gitignore === true,
+      (where, pattern) => {
+        unsupported.push({ where, pattern });
+      },
+      (where, reason) => {
+        notices.push({ where, reason });
+      },
     );
     const counts = `${plural(result.scanned, "file")} scanned, ${result.skipped.length} skipped`;
 
@@ -165,6 +383,11 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     } else {
       log(`✓ Secret scan: clean. ${counts}.`);
     }
+    // A .gitignore we could not apply is a blind spot, so say so without
+    // --verbose and without changing the summary line above.
+    for (const { where, reason } of notices) {
+      log(`! ${where} was not applied (${reason}); its patterns were ignored.`);
+    }
     if (result.unscanned.length) {
       log(`  Not checked for secrets (listed by name):`);
       for (const file of result.unscanned) log(`    ${file.file}  (${file.reason})`);
@@ -172,6 +395,10 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     if (result.skipped.length) {
       log(formatSkippedSummary(result.skipped));
       if (values.verbose) for (const entry of result.skipped) log(`    - ${entry.rel}  (${entry.reason})`);
+    }
+    if (values.verbose && unsupported.length) {
+      log("  .gitignore patterns not applied (unsupported by vefkit):");
+      for (const { where, pattern } of unsupported) log(`    - ${where}: ${pattern}`);
     }
     if (result.secrets.length) {
       log("");

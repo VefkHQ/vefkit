@@ -74,6 +74,20 @@ export function walkSource(
    * `*.pem` back into a folder walk.
    */
   enforceProtected = true,
+  /**
+   * Optional override for the skip reason of an ordinary exclude match. The
+   * default is `excluded by <pattern>`; callers that layer another source of
+   * patterns on top (such as scan's `--gitignore`) can label those matches
+   * differently, e.g. `ignored by .gitignore`.
+   */
+  reasonForExclude?: (pattern: string) => string,
+  /**
+   * Called for a directory left out by an ordinary exclude match, so a caller
+   * can inspect it without changing the walk. `scan --gitignore` uses this to
+   * look for protected credential files inside an ignored folder. The normal
+   * behaviour (prune it) is unchanged when this is not supplied.
+   */
+  onExcludedDir?: (rel: string, abs: string, pattern: string) => void,
 ): void {
   const visit = (dir: string, relDir: string) => {
     let entries;
@@ -105,7 +119,9 @@ export function walkSource(
       }
       const pattern = matcher.match(rel, isDir);
       if (pattern) {
-        skipped.push({ rel: isDir ? `${rel}/` : rel, reason: `excluded by ${pattern}` });
+        const reason = reasonForExclude ? reasonForExclude(pattern) : `excluded by ${pattern}`;
+        skipped.push({ rel: isDir ? `${rel}/` : rel, reason });
+        if (isDir) onExcludedDir?.(rel, abs, pattern);
         continue;
       }
       if (isDir) {

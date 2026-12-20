@@ -219,6 +219,7 @@ The same rules run on their own, with no config file and no git repo:
 npx @vefkhq/vefkit scan .          # the current folder
 vefkit scan notes/ deploy.md       # folders and single files
 vefkit scan . --exclude "vendor/"  # can be repeated
+vefkit scan . --gitignore          # also skip what .gitignore ignores
 ```
 
 ```text
@@ -239,6 +240,22 @@ checked, and `scan` lists it by name under "Not checked for secrets". A run
 that did not check some file never prints "clean". The exit code is `1` when
 something is found, so it works in scripts.
 
+`--gitignore` is off by default: a file git would ignore can still hold a live
+secret, so the default looks at it. With the flag, each scanned folder's root
+`.gitignore` adds its patterns to that folder's excludes and those files are
+counted as `ignored by .gitignore` in the skipped summary. Only the root file
+is read (not nested or global ignore files), no git command runs and no git
+repo is needed. A file passed directly as a path is always scanned even if a
+pattern matches it, and an explicit `-e` still wins over a `.gitignore` line.
+The patterns use the same matcher as `exclude`: `*`, `**`, `?`, a trailing `/`,
+a leading `/` and a leading `!` with last match winning. Character classes and
+backslash escapes are not supported: those lines are ignored and listed with
+`--verbose`. Protected credential files (`.env`, keys, ...) are always scanned
+with the flag too — whether a `.gitignore` line names them directly or ignores
+the folder holding them — though git metadata (`.git/`) is never walked and an
+explicit `-e` still wins. Only the first 1 MB of `.gitignore` is read; a larger
+or unreadable one is not applied and is reported in the output.
+
 To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 
 ## Commands and options
@@ -256,6 +273,8 @@ vefkit init [folder...]  create vefkit.config.json; each folder becomes a source
 
 vefkit scan [path...] [options]
   -e, --exclude <pattern>  skip matching files or folders; can be repeated
+      --gitignore          apply each folder's root .gitignore as excludes
+      --as-archive         also skip secret files and transcripts, as archive does
   -v, --verbose            list every skipped file
 
 vefkit doctor [options]  check Node, git, the config, the archive repo and
