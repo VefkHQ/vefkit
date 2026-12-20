@@ -98,8 +98,7 @@ To locate existing sessions before choosing a source, run
 
 Just want to check a folder for secrets? `npx @vefkhq/vefkit scan .` needs no setup.
 
-Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first
-(see [Two machines](#two-machines)). Without installing: `npx @vefkhq/vefkit archive --dry-run`.
+Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first (see [Two machines](#two-machines)). If there is no remote, or the branch has no upstream, vefkit stops before pushing and prints the `git remote add` or `git push -u` line to run; the commit stays local. Without installing: `npx @vefkhq/vefkit archive --dry-run`.
 
 ## Browse the whole archive
 

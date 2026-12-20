@@ -1029,3 +1029,17 @@ test("a conflicted --pull exits 3 through the CLI, naming the repo", () => {
   assert.equal(existsSync(path.join(b, ".git", "rebase-merge")), false);
   assert.equal(existsSync(path.join(b, ".git", "rebase-apply")), false);
 });
+
+test("--push with no remote stops before pushing and says what to type; the commit stays", () => {
+  assert.throws(() => runArchive(config, { push: true }, log), /no remote is configured\. Add one with: git remote add origin <url>\. Any commit from this run is saved locally/);
+  assert.notEqual(git("log", "-1", "--format=%s"), "init", "the archive commit was made before the push check");
+});
+
+test("--push on a branch with no upstream names the real branch in the hint", () => {
+  const bare = path.join(root, "remote.git");
+  execFileSync("git", ["init", "-q", "--bare", bare]);
+  git("remote", "add", "origin", bare);
+  assert.throws(() => runArchive(config, { push: true }, log), /the current branch has no upstream\. Run once: git push -u origin main\./);
+  assert.notEqual(git("log", "-1", "--format=%s"), "init", "the archive commit stays local");
+  assert.throws(() => git("rev-parse", "--verify", "-q", "@{u}"), "vefkit did not set an upstream");
+});

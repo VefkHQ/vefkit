@@ -182,10 +182,26 @@ export function commit(repo: string, message: string, paths: readonly string[], 
   return git(repo, ["log", "-1", "--format=%h"]).trim();
 }
 
+const SAVED = "Any commit from this run is saved locally; only the push did not happen.";
+
+/** Says what to type when a push cannot start. Never runs git remote add or push -u itself. */
+function pushPreflight(repo: string): void {
+  if (git(repo, ["remote"]).trim() === "") {
+    throw new GitError(`no remote is configured. Add one with: git remote add origin <url>. ${SAVED}`);
+  }
+  try {
+    git(repo, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+  } catch {
+    const branch = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+    throw new GitError(`the current branch has no upstream. Run once: git push -u origin ${branch}. ${SAVED}`);
+  }
+}
+
 export function push(repo: string): void {
+  pushPreflight(repo);
   try {
     execFileSync("git", ["push"], { cwd: repo, stdio: "inherit" });
   } catch {
-    throw new GitError(`git push failed (see the output above)`);
+    throw new GitError(`git push failed (see the output above). ${SAVED}`);
   }
 }
