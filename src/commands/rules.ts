@@ -29,9 +29,9 @@ Options:
 
     const format = values.format ?? "text";
     if (format !== "text" && format !== "json") {
-      const err = new Error(`--format must be "text" or "json" (got "${format}")`) as Error & { code?: string };
-      err.code = "ERR_PARSE_ARGS_INVALID_OPTION_VALUE";
-      throw err;
+      throw Object.assign(new Error(`--format must be "text" or "json" (got "${format}")`), {
+        code: "ERR_PARSE_ARGS_INVALID_OPTION_VALUE",
+      });
     }
 
     if (format === "json") {
