@@ -87,6 +87,11 @@ export function abortRebase(repo: string): void {
   }
 }
 
+/** The git directory of a repo: `.git`, a worktree's own gitdir, or a submodule's. Absolute. */
+export function gitDir(repo: string): string {
+  return path.resolve(repo, git(repo, ["rev-parse", "--git-dir"]).trim());
+}
+
 export function isGitRepo(dir: string): boolean {
   if (!existsSync(dir)) return false;
   try {
