@@ -15,7 +15,8 @@ All notable changes to vefkit are listed here. The format follows
   scan, for false positives in files you cannot edit. Each run lists the files
   that skipped the scan.
 - Secret scan: detect unquoted `KEY=value` env assignments (`env-secret` rule).
-  References, paths, URLs without credentials and plain numbers are ignored.
+  References, paths, URLs without credentials, numbers, lowercase identifiers
+  and function calls ending in `()` are ignored.
 
 ## [0.1.0] - not yet published
 

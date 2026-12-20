@@ -38,7 +38,7 @@ test("detects a password inside a URL", () => {
 test("detects unquoted secrets in env-style assignments", () => {
   const text = [
     `export STRIPE_WEBHOOK_SECRET=whsec_${rep(MIXED, 20)}`,
-    `DB_PASSWORD=Tr0ub4dor&3xyz`,
+    `DB_PASSWORD=${rep(MIXED, 12)}&xyz`,
   ].join("\n");
   assert.deepEqual(
     scanText(text).map((f) => [f.rule, f.line]),
@@ -63,6 +63,11 @@ test("ignores env-style assignments that are not secrets", () => {
     `TOKENIZER_MODEL=cl100k_base`,
     `export GITHUB_TOKEN=process.env.GITHUB_TOKEN`,
     `const token = getToken();`,
+    `sort_key=created_at_desc`,
+    `cache_key=user_profile_v2`,
+    `password=getPassword()`,
+    `cache_key=user.profile.name`,
+    `TOKENIZER_MODEL=baseModelV123`,
   ].join("\n");
   assert.deepEqual(scanText(clean), []);
 });

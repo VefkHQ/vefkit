@@ -111,8 +111,10 @@ and the kind of secret, with the value redacted:
 Detected: private key blocks, AWS access keys, GitHub tokens, Anthropic and
 OpenAI keys, Google API keys, Slack tokens and webhooks, Stripe live keys, npm
 tokens, Twilio API key SIDs, JWTs, passwords inside URLs, hard-coded
-`api_key = "…"` style assignments, and unquoted `KEY=value` env lines. Obvious
-placeholders (`your_api_key`, `<token>`, `xxxx…`) are ignored.
+`api_key = "…"` style assignments, and unquoted `KEY=value` env lines. The env
+rule skips identifiers such as `created_at_desc` and `user_profile_v2` and
+function calls ending in `()`. Obvious placeholders (`your_api_key`, `<token>`,
+`xxxx…`) are ignored.
 
 When you cannot edit the file (generated exports, vendor docs full of example
 tokens), list it in `archive.allowSecrets`, with the same pattern syntax as

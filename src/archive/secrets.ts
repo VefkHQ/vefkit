@@ -12,7 +12,6 @@ export interface SecretRule {
   regex: RegExp;
   /** capture group that holds the secret itself (default: whole match) */
   group?: number;
-  /** extra filter for a captured value that looks like a secret but is not */
   ignore?: (value: string) => boolean;
 }
 
@@ -87,7 +86,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     id: "env-secret",
     description: "Hard-coded secret in an env assignment",
     regex:
-      /\b(?:export\s+)?(?:[A-Za-z0-9]+_)*(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD)(?:_[A-Za-z0-9]+)*=([^\s"'`]{12,})/gi,
+      /\b(?=(?:\w+_)?(?:key|secret|token|password|passwd)(?:_|=))\w+=([^\s"'`]{12,})/gi,
     group: 1,
     ignore: isEnvReference,
   },
@@ -102,17 +101,11 @@ function looksLikePlaceholder(value: string): boolean {
   return new Set(value).size < 6;
 }
 
-/** True for env values that point at a secret instead of holding one. */
 function isEnvReference(value: string): boolean {
-  // $VAR, ${VAR} and $(command) are references
-  if (value.startsWith("$")) return true;
-  // TOKEN_LIMIT=200000 and other numbers
-  if (/^\d+$/.test(value)) return true;
-  // absolute, home and relative paths
+  if (value.startsWith("$") || value.endsWith("()")) return true;
+  if (/^\d+$/.test(value) || /^[a-z_.]+(?:_v\d+)?$/.test(value)) return true;
   if (/^(?:[.~\\/]|[A-Za-z]:[\\/])/.test(value)) return true;
-  // a URL without credentials is an endpoint, not a secret
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return !value.includes("@");
-  // relative file paths such as "secrets/openai.key"
   return !value.includes("@") && /[\\/]/.test(value) && /\.[A-Za-z0-9]{1,6}$/.test(value);
 }
 
