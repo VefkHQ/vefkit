@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { initCommand, STARTER_CONFIG } from "../src/commands/init.js";
+import { CONFIG_SCHEMA_URL, initCommand, STARTER_CONFIG } from "../src/commands/init.js";
 import { ConfigError } from "../src/config.js";
 
 async function runInit(cwd: string, argv: string[] = []): Promise<{ code: number; lines: string[] }> {
@@ -72,4 +72,24 @@ test("--help lists --force and writes nothing", async (t) => {
   assert.equal(code, 0);
   assert.ok(lines.some((l) => l.includes("--force")));
   assert.equal(existsSync(configFile(dir)), false);
+});
+
+test("--force keeps the schema and uses supplied folders", async (t) => {
+  const dir = freshDir(t);
+  mkdirSync(path.join(dir, "notes"));
+  writeFileSync(configFile(dir), "{}");
+  await runInit(dir, ["-f", "notes"]);
+  const config = JSON.parse(readFileSync(configFile(dir), "utf8"));
+  assert.equal(config.$schema, CONFIG_SCHEMA_URL);
+  assert.equal(config.archive.sources.length, 1);
+  assert.equal(config.archive.sources[0].to, "notes");
+});
+
+test("--force leaves a linked config alone", async (t) => {
+  const dir = freshDir(t);
+  const original = path.join(dir, "original.json");
+  writeFileSync(original, "{}");
+  linkSync(original, configFile(dir));
+  await assert.rejects(runInit(dir, ["-f"]), ConfigError);
+  assert.equal(readFileSync(original, "utf8"), "{}");
 });

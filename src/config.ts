@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseSize } from "./archive/exclude.js";
+import { findProtectedReinclude, isProtectedPath, parseSize } from "./archive/exclude.js";
 
 export const CONFIG_FILENAMES = ["vefkit.config.json", "vefkit.config.mjs", "vefkit.config.js"] as const;
 
@@ -29,6 +29,8 @@ export interface ArchiveConfig {
   maxFileSize: number;
   /** remove files from the archive that no longer exist in the source */
   mirror: boolean;
+  /** patterns (relative to a source root) for files that skip the secret scan */
+  allowSecrets: string[];
 }
 
 export interface VefkitConfig {
@@ -92,7 +94,14 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
       throw new ConfigError(`${where}.area must be a short word like "claude" or "notes"`);
     }
     const to = normalizeTarget(s.to, where);
-    return { from: resolve(s.from), to, area: s.area ?? to.split("/")[0]! };
+    const from = resolve(s.from);
+    // Walking a git or SSH metadata folder as the root would copy config,
+    // hooks and keys even though entries *below* a root are excluded. Check
+    // every component, so `~/.ssh/keys` and `repo/.git/hooks` are refused too.
+    if (isProtectedPath(from)) {
+      throw new ConfigError(`${where}.from must not contain a .git or .ssh folder (got "${s.from}")`);
+    }
+    return { from, to, area: s.area ?? to.split("/")[0]! };
   });
 
   for (let i = 0; i < sources.length; i++) {
@@ -123,12 +132,21 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
     throw new ConfigError(`archive.mirror must be true or false`);
   }
 
+  const exclude = stringArray(raw.exclude, "archive.exclude");
+  const reinclude = findProtectedReinclude(exclude);
+  if (reinclude !== null) {
+    throw new ConfigError(
+      `archive.exclude: "${reinclude}" cannot re-include a protected file (protected files can't be re-included; see README: protected files)`,
+    );
+  }
+
   return {
     repo,
     sources,
-    exclude: stringArray(raw.exclude, "archive.exclude"),
+    exclude,
     maxFileSize,
     mirror: raw.mirror ?? true,
+    allowSecrets: stringArray(raw.allowSecrets, "archive.allowSecrets"),
   };
 }
 
@@ -141,16 +159,30 @@ export function parseConfig(raw: unknown, file: string, home?: string): VefkitCo
   return config;
 }
 
-/** Finds the config file: an explicit path, or one of CONFIG_FILENAMES in `cwd`. */
+/** Config files that are code. They are loaded only when named with --config. */
+export const JS_CONFIG_FILENAMES: readonly string[] = CONFIG_FILENAMES.filter((name) => !name.endsWith(".json"));
+
+/**
+ * Finds the config file: an explicit path, or `vefkit.config.json` in `cwd`.
+ * A JavaScript config that merely sits in the folder is never picked up, since
+ * loading it runs its code; the user has to name it.
+ */
 export function findConfigFile(cwd: string, explicit?: string): string {
   if (explicit) {
     const file = path.resolve(cwd, expandHome(explicit));
     if (!existsSync(file)) throw new ConfigError(`config file not found: ${file}`);
     return file;
   }
-  for (const name of CONFIG_FILENAMES) {
-    const file = path.join(cwd, name);
-    if (existsSync(file)) return file;
+  const file = path.join(cwd, CONFIG_FILENAMES[0]);
+  if (existsSync(file)) return file;
+
+  const js = JS_CONFIG_FILENAMES.find((name) => existsSync(path.join(cwd, name)));
+  if (js) {
+    throw new ConfigError(
+      `no vefkit.config.json in ${cwd}\n` +
+        `  found ${js}; it is not loaded automatically, because loading it runs its code\n` +
+        `  to use it, pass: --config ${js}`,
+    );
   }
   throw new ConfigError(
     `no vefkit.config.json in ${cwd}\n  run "vefkit init" to create one, or pass --config <path>`,

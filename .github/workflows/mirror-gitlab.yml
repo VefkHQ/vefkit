@@ -1,0 +1,43 @@
+# Mirrors main and the release tags to the read-only copy at gitlab.com/vefkhq/vefkit.
+# Issues and pull requests stay on GitHub. Needs the GITLAB_MIRROR_TOKEN secret: a GitLab
+# project access token for vefkhq/vefkit with the write_repository scope. Without it the
+# job skips and the run stays green.
+name: mirror to GitLab
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-gitlab
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.repository == 'VefkHQ/vefkit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Push main and tags to GitLab
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_MIRROR_TOKEN }}
+        run: |
+          if [ -z "$GITLAB_TOKEN" ]; then
+            echo "::notice::GITLAB_MIRROR_TOKEN is not set; skipping the GitLab mirror."
+            exit 0
+          fi
+          git fetch --tags origin main
+          remote="https://oauth2:${GITLAB_TOKEN}@gitlab.com/vefkhq/vefkit.git"
+          # No force push: main on GitLab only ever moves forward, like main here.
+          git push "$remote" refs/remotes/origin/main:refs/heads/main
+          git push "$remote" --tags
