@@ -126,9 +126,12 @@ vefkit archive [options]
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
 
-vefkit init [options]
+vefkit init [options]   create a starter vefkit.config.json
   -f, --force           overwrite an existing vefkit.config.json
 ```
+
+If the only config is `vefkit.config.mjs` or `vefkit.config.js`, `init` refuses
+to create a second config even with `--force`.
 
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
 error, `3` git or file system error. `--dry-run` also exits `1` on a secret, so

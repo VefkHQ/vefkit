@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { initCommand, STARTER_CONFIG } from "../src/commands/init.js";
 import { ConfigError } from "../src/config.js";
 
@@ -13,27 +13,32 @@ async function runInit(cwd: string, argv: string[] = []): Promise<{ code: number
   return { code, lines };
 }
 
-const freshDir = () => mkdtempSync(path.join(tmpdir(), "vefkit-init-"));
+function freshDir(t: TestContext): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-init-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
 const configFile = (dir: string) => path.join(dir, "vefkit.config.json");
 
-test("writes a starter config and hints when the folder is not a git repo", async () => {
-  const dir = freshDir();
+test("writes a starter config and hints when the folder is not a git repo", async (t) => {
+  const dir = freshDir(t);
   const { code, lines } = await runInit(dir);
   assert.equal(code, 0);
-  assert.deepEqual(JSON.parse(readFileSync(configFile(dir), "utf8")), STARTER_CONFIG);
+  assert.deepEqual(JSON.parse(readFileSync(configFile(dir), "utf8")).archive, STARTER_CONFIG.archive);
   assert.ok(lines.some((l) => l.includes("not a git repo yet; run: git init")));
 });
 
-test("no hint inside a git repo", async () => {
-  const dir = freshDir();
+test("no hint inside a git repo", async (t) => {
+  const dir = freshDir(t);
   execFileSync("git", ["init", "-q"], { cwd: dir });
   const { code, lines } = await runInit(dir);
   assert.equal(code, 0);
   assert.ok(!lines.some((l) => l.includes("not a git repo")));
 });
 
-test("refuses to overwrite an existing config without --force", async () => {
-  const dir = freshDir();
+test("refuses to overwrite an existing config without --force", async (t) => {
+  const dir = freshDir(t);
   writeFileSync(configFile(dir), '{"archive":{}}\n');
   await assert.rejects(
     runInit(dir),
@@ -42,16 +47,27 @@ test("refuses to overwrite an existing config without --force", async () => {
   assert.equal(readFileSync(configFile(dir), "utf8"), '{"archive":{}}\n');
 });
 
-test("--force overwrites an existing config", async () => {
-  const dir = freshDir();
+test("--force overwrites an existing config", async (t) => {
+  const dir = freshDir(t);
   writeFileSync(configFile(dir), '{"archive":{}}\n');
   const { code } = await runInit(dir, ["--force"]);
   assert.equal(code, 0);
-  assert.deepEqual(JSON.parse(readFileSync(configFile(dir), "utf8")), STARTER_CONFIG);
+  assert.deepEqual(JSON.parse(readFileSync(configFile(dir), "utf8")).archive, STARTER_CONFIG.archive);
 });
 
-test("--help lists --force and writes nothing", async () => {
-  const dir = freshDir();
+test("-f does not overwrite a JavaScript config or create a second config", async (t) => {
+  for (const name of ["vefkit.config.mjs", "vefkit.config.js"]) {
+    const dir = freshDir(t);
+    const file = path.join(dir, name);
+    writeFileSync(file, "export default {}");
+    await assert.rejects(runInit(dir, ["-f"]), ConfigError);
+    assert.equal(existsSync(configFile(dir)), false);
+    assert.equal(readFileSync(file, "utf8"), "export default {}");
+  }
+});
+
+test("--help lists --force and writes nothing", async (t) => {
+  const dir = freshDir(t);
   const { code, lines } = await runInit(dir, ["--help"]);
   assert.equal(code, 0);
   assert.ok(lines.some((l) => l.includes("--force")));

@@ -10,8 +10,8 @@ All notable changes to vefkit are listed here. The format follows
 
 - `vefkit-allow-next-line` marker to suppress secret scan findings on the
   following line only (without allowing its own line).
-- `vefkit init --force` overwrites an existing config, and `init` now hints
-  when the folder is not a git repo yet.
+- `vefkit init --force` overwrites an existing JSON config and leaves
+  JavaScript configs alone. `init` now hints when the folder is not a git repo yet.
 
 ## [0.1.0] - not yet published
 

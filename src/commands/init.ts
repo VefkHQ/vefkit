@@ -44,15 +44,16 @@ Options:
       return 0;
     }
     const existing = CONFIG_FILENAMES.find((name) => existsSync(path.join(cwd, name)));
-    if (existing && !values.force) {
-      throw new ConfigError(`${existing} already exists in ${cwd} (use --force to overwrite)`);
+    if (existing && (existing !== CONFIG_FILENAMES[0] || !values.force)) {
+      const hint = existing === CONFIG_FILENAMES[0] ? " (use --force to overwrite)" : "";
+      throw new ConfigError(`${existing} already exists in ${cwd}${hint}`);
     }
 
     const file = path.join(cwd, CONFIG_FILENAMES[0]);
     writeFileSync(file, `${JSON.stringify(STARTER_CONFIG, null, 2)}\n`, { flag: values.force ? "w" : "wx" });
-    log(`✓ created ${file}`);
-    log(`  edit "archive.sources", then run: vefkit archive --dry-run`);
+    log(`✓ ${existing ? "overwrote" : "created"} ${file}`);
     if (!isGitRepo(cwd)) log(`  this folder is not a git repo yet; run: git init`);
+    log(`  edit "archive.sources", then run: vefkit archive --dry-run`);
     return 0;
   },
 };
