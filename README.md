@@ -14,6 +14,10 @@ Archive your AI sessions into git, and block any secret before a single file is 
 npm install -g @vefkhq/vefkit
 ```
 
+This README follows `main`. Features listed under *Unreleased* in the
+[CHANGELOG](CHANGELOG.md), such as Markdown sessions, `vefkit doctor` and
+`scan --gitignore`, ship in the next npm release.
+
 [30-second quickstart ↓](#30-second-quickstart)
 
 **`vefkit archive`** copies your AI session exports, agent outputs and project
@@ -28,7 +32,10 @@ up. The catch is that session logs are exactly where API keys get pasted.
 
 - Zero runtime dependencies, Node 20+
 - Sources are read-only: vefkit never modifies or deletes anything in them
-- A secret blocks the whole run before a single file is copied
+- A secret blocks the whole run before a single file is copied, and each
+  finding links to the provider page where you rotate the key
+- Claude Code transcripts can be archived as readable Markdown pages with a
+  project index ([how](#archive-claude-code-sessions-as-markdown))
 
 ## Why archive?
 
@@ -285,6 +292,7 @@ and the kind of secret, with the value redacted:
 ✗ Secret scan blocked the commit: 1 finding in 1 file.
   /Users/you/Documents/notes/deploy.md
     line 14: GitHub token [github-token]  ghp_******** (40 chars)
+    rotate GitHub token: https://github.com/settings/tokens
 
   Nothing was copied or committed. To fix it:
     - remove or rotate the secret in the source file, or
@@ -412,6 +420,9 @@ vefkit doctor --sessions [--home <folder>]
 
 It exits `1` when a check fails; a line that starts with `!` is advice only.
 
+A mistyped command gets a hint: `vefkit archvie` prints `Did you mean "archive"?`
+before the help.
+
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
 error, `3` git or file system error. `--dry-run` also exits `1` on a secret, so
 it works as a check in scripts.
@@ -450,13 +461,15 @@ Thank you to everyone who has built vefkit.
   <img src="https://contrib.rocks/image?repo=VefkHQ/vefkit" alt="Avatars of the people who have contributed to vefkit">
 </a>
 
-- [@mydd7](https://github.com/mydd7): UTF-16 and BOM decoding before the secret scan (#76) and the skipped-files summary (#66)
+- [@OussamaBouali88](https://github.com/OussamaBouali88): hard excludes and protected files no config can override (#113, #147, #149), `scan --gitignore` (#155), command typo suggestions (#154), seeded property tests for the scanner (#156) and normalised file modes (#90)
+- [@viftode4](https://github.com/viftode4): scanning the bytes that are actually committed (#162), scanning inside gzip files (#137), reading `.env`, key files and transcripts in `vefkit scan` (#161) and bounded scan rules (#135)
+- [@okanerturan](https://github.com/okanerturan): Claude Code sessions as Markdown with a project index (#169) and the transcript retention guide (#168)
+- [@AmmarJamil23](https://github.com/AmmarJamil23): rotation links for findings (#167), the Discord webhook rule (#157) and the PR template and README cleanup (#158, #159)
+- [@mydd7](https://github.com/mydd7): UTF-16 and BOM decoding before the secret scan (#76), the skipped-files summary (#66) and unknown config key errors (#62)
+- [@Moaz-Khur](https://github.com/Moaz-Khur): the First contribution (#93) and Contributors (#95) sections, the private reporting form and scope in SECURITY.md (#94), and GitHub Actions pinned to commit SHAs (#96)
 - [@sapeya-dev](https://github.com/sapeya-dev): Telegram bot token (#75) and Twilio API key SID (#63) secret rules
 - [@Divyanshgupta2580](https://github.com/Divyanshgupta2580): the `vefkit-allow-next-line` marker (#46)
 - [@2k5shubham](https://github.com/2k5shubham): the public roadmap board link (#45)
-- [@Moaz-Khur](https://github.com/Moaz-Khur): the First contribution (#93) and Contributors (#95) sections, the private reporting form and scope in SECURITY.md (#94), and GitHub Actions pinned to commit SHAs (#96)
-- [@OussamaBouali88](https://github.com/OussamaBouali88): normalised file modes for archived files (#90) and hard excludes that no config can override (#113)
-- [@viftode4](https://github.com/viftode4): bounded the `generic-secret` and `url-credentials` rules so long lines cannot slow the scan down (#135)
 
 If vefkit helped you, a star on GitHub helps other people find it.
 
