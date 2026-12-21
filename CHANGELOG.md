@@ -10,7 +10,7 @@ All notable changes to vefkit are listed here. The format follows
 
 - `vefkit doctor --sessions` locates Antigravity, OpenCode, Muse Code, Claude
   Code, Codex, Cursor and Gemini CLI session files without reading their contents.
-  Use `--home <folder>` to check a mounted backup. By @okanerturan.
+  Use `--home <folder>` to check a mounted backup. By @okanerturan in #170.
 - Document Claude Code's transcript retention period and how to keep selected
   JSONL sessions after cleanup (#37). By @okanerturan in #168.
 - Secret scan now includes official vendor rotation/revocation links (`rotate`)
