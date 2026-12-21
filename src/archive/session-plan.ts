@@ -2,9 +2,10 @@ import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { ArchiveConfig } from "../config.js";
 import {
-  INDEX_HEADER, MAX_SESSION_BYTES, PAGE_HEADER, renderIndex, renderSession,
-  sessionEntry, sessionLines, SessionSkip, type SessionEntry,
+  MAX_SESSION_BYTES, renderIndex, renderSession, sessionEntry, sessionLines, type SessionEntry,
 } from "./claude.js";
+import { sessionHeaders, SessionSkip } from "./session-page.js";
+import { readExport, renderAntigravity, renderMuse, renderOpenCode } from "./transcripts.js";
 import type { SourcePlan } from "./sync.js";
 
 export interface SessionInput {
@@ -22,13 +23,23 @@ export function planSessions(
   existing: string[],
 ): void {
   const { source } = plan;
+  const headers = sessionHeaders(source.sessionFormat);
+  const render = ({ abs, size }: SessionInput) => {
+    const max = config.maxFileSize;
+    switch (source.sessionFormat) {
+      case "opencode": return renderOpenCode(readExport(abs, size), max);
+      case "muse": return renderMuse(readExport(abs, size), max);
+      case "antigravity": return renderAntigravity(sessionLines(abs), max);
+      default: return renderSession(sessionLines(abs), max, source.toolResultLines);
+    }
+  };
   const projects = new Map<string, SessionEntry[]>();
   const pending = new Set(existing);
   const retain = new Set<string>();
   const addEntry = (rel: string, content: Buffer) => {
     const dir = path.posix.dirname(rel);
     const entries = projects.get(dir) ?? [];
-    entries.push(sessionEntry(path.posix.basename(rel), content));
+    entries.push(sessionEntry(path.posix.basename(rel), content, headers.page));
     projects.set(dir, entries);
   };
 
@@ -52,12 +63,15 @@ export function planSessions(
     changes.push({ rel: source.to + "/" + rel, dest, size: content.length, content });
   };
 
-  for (const { rel, abs, size } of inputs) {
-    const output = rel.replace(/\.jsonl$/, ".session.md");
+  for (const input of inputs) {
+    const { rel, size } = input;
+    const output = source.sessionFormat === "antigravity"
+      ? rel.split("/")[0] + ".session.md"
+      : rel.replace(/\.jsonl?$/, ".session.md");
     try {
       if (size > MAX_SESSION_BYTES) throw new SessionSkip("session exceeds 1 GiB");
-      const content = renderSession(sessionLines(abs), config.maxFileSize, source.toolResultLines);
-      schedule(output, content, PAGE_HEADER);
+      const content = render(input);
+      schedule(output, content, headers.page);
       addEntry(output, content);
     } catch (err) {
       if (!(err instanceof SessionSkip)) throw err;
@@ -73,21 +87,21 @@ export function planSessions(
     const file = path.join(root, rel);
     if (!lstatSync(file).isFile()) continue;
     const old = readFileSync(file);
-    if (!old.subarray(0, PAGE_HEADER.length).equals(Buffer.from(PAGE_HEADER))) continue;
+    if (!old.subarray(0, headers.page.length).equals(Buffer.from(headers.page))) continue;
     if (!config.mirror || retain.has(rel)) addEntry(rel, old);
     else plan.remove.push(source.to + "/" + rel);
   }
   for (const [dir, entries] of projects) {
     const rel = path.posix.join(dir, "INDEX.md");
-    const content = renderIndex(entries);
+    const content = renderIndex(entries, headers.index);
     if (content.length > config.maxFileSize) throw new Error(rel + " exceeds maxFileSize");
-    schedule(rel, content, INDEX_HEADER);
+    schedule(rel, content, headers.index);
   }
   if (config.mirror) {
     for (const rel of pending) {
       if (path.posix.basename(rel) !== "INDEX.md") continue;
       const file = path.join(root, rel);
-      if (lstatSync(file).isFile() && readFileSync(file, "utf8").startsWith(INDEX_HEADER)) {
+      if (lstatSync(file).isFile() && readFileSync(file, "utf8").startsWith(headers.index)) {
         plan.remove.push(source.to + "/" + rel);
       }
     }

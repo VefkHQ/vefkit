@@ -10,6 +10,8 @@ export class ConfigError extends Error {
   override name = "ConfigError";
 }
 
+export type SessionFormat = "claude-code" | "antigravity" | "opencode" | "muse";
+
 export interface ArchiveSource {
   /** absolute path of the folder to copy from */
   from: string;
@@ -17,8 +19,9 @@ export interface ArchiveSource {
   to: string;
   /** commit-message area, defaults to the first segment of `to` */
   area: string;
-  /** Convert Claude Code transcripts instead of copying this source. */
+  /** Convert transcripts instead of copying this source. */
   sessions?: "markdown";
+  sessionFormat?: SessionFormat;
   toolResultLines?: number;
 }
 
@@ -108,6 +111,7 @@ const SOURCE_KEYS = Object.keys({
   to: true,
   area: true,
   sessions: true,
+  sessionFormat: true,
   toolResultLines: true,
 } satisfies Record<keyof ArchiveSource, true>);
 
@@ -171,11 +175,19 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
     }
     if (s.sessions === "markdown") {
       source.sessions = s.sessions;
+      const format = s.sessionFormat === undefined ? "claude-code" : s.sessionFormat;
+      if (format !== "claude-code" && format !== "antigravity" && format !== "opencode" && format !== "muse") {
+        throw new ConfigError(`${where}.sessionFormat must be "claude-code", "antigravity", "opencode" or "muse"`);
+      }
+      source.sessionFormat = format;
       const lines = s.toolResultLines === undefined ? 20 : s.toolResultLines;
       if (typeof lines !== "number" || !Number.isSafeInteger(lines) || lines < 0) {
         throw new ConfigError(`${where}.toolResultLines must be a non-negative integer`);
       }
-      source.toolResultLines = lines;
+      if (format === "claude-code") source.toolResultLines = lines;
+      else if (s.toolResultLines !== undefined) throw new ConfigError(`${where}.toolResultLines requires Claude Code`);
+    } else if (s.sessionFormat !== undefined) {
+      throw new ConfigError(`${where}.sessionFormat requires sessions: "markdown"`);
     } else if (s.toolResultLines !== undefined) {
       throw new ConfigError(`${where}.toolResultLines requires sessions: "markdown"`);
     }

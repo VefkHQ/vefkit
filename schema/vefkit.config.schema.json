@@ -27,7 +27,9 @@
           "items": {
             "type": "object",
             "required": ["from", "to"],
-            "dependencies": { "toolResultLines": ["sessions"] },
+            "dependencies": { "toolResultLines": ["sessions"], "sessionFormat": ["sessions"] },
+            "if": { "required": ["toolResultLines"] },
+            "then": { "properties": { "sessionFormat": { "enum": ["claude-code"] } } },
             "additionalProperties": false,
             "properties": {
               "from": {
@@ -41,12 +43,18 @@
                 "minLength": 1
               },
               "sessions": {
-                "description": "Convert Claude Code JSONL sessions to Markdown and a project index instead of copying this folder.",
+                "description": "Convert sessions to Markdown and a folder index instead of copying this folder.",
                 "type": "string",
                 "enum": ["markdown"]
               },
+              "sessionFormat": {
+                "description": "Input for Markdown conversion. Use an Antigravity brain folder or a folder of OpenCode or Muse Code JSON exports.",
+                "type": "string",
+                "enum": ["claude-code", "antigravity", "opencode", "muse"],
+                "default": "claude-code"
+              },
               "toolResultLines": {
-                "description": "Lines of each tool result to include in a Markdown session. Zero omits the result text.",
+                "description": "Lines of each tool result to include in a Claude Code session. Zero omits the result text.",
                 "type": "integer",
                 "minimum": 0,
                 "default": 20

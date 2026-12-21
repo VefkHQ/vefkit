@@ -1,12 +1,8 @@
+import { isRecord, SessionPage, sessionHeaders, sessionRecords, SessionSkip } from "./session-page.js";
 import { closeSync, openSync, readSync } from "node:fs";
 
 export const MAX_SESSION_BYTES = 1024 * 1024 * 1024;
 const MAX_RECORD_BYTES = 16 * 1024 * 1024;
-export const PAGE_HEADER = "<!-- vefkit:claude-session -->\n# Claude Code session\n\n";
-export const INDEX_HEADER = "<!-- vefkit:claude-index -->\n# Claude Code sessions\n\n";
-
-/** An incomplete or unsupported input must never replace a good page. */
-export class SessionSkip extends Error {}
 
 /** Split bytes before decoding so a chunk boundary can fall inside a UTF-8 character. */
 export function* sessionLines(file: string): Generator<string> {
@@ -53,10 +49,6 @@ export function* sessionLines(file: string): Generator<string> {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function resultText(value: unknown): string {
   if (typeof value === "string") return value;
   if (!Array.isArray(value)) return "";
@@ -67,58 +59,31 @@ function resultText(value: unknown): string {
 
 /** Pure conversion. Only explicitly supported content blocks enter the document. */
 export function renderSession(lines: Iterable<string>, maxBytes: number, toolResultLines = 20): Buffer {
-  let date = "";
-  const sections: string[] = [];
-  let bytes = 0;
-  const append = (heading: string, text: string, note = "") => {
-    if (!text.trim() && !note) return;
-    // Indented code keeps pasted Markdown, including arbitrary fences, inert.
-    const body = text ? "    " + text.replace(/\r\n?|\n/g, "\n    ") + "\n\n" : "";
-    const section = "## " + heading + "\n\n" + body + (note ? note + "\n\n" : "");
-    bytes += Buffer.byteLength(section);
-    if (bytes > maxBytes) throw new SessionSkip("session Markdown exceeds maxFileSize");
-    sections.push(section);
-  };
-
-  for (const line of lines) {
-    if (!line.trim()) continue;
-    let row: unknown;
-    try {
-      row = JSON.parse(line);
-    } catch {
-      throw new SessionSkip("invalid or incomplete session JSONL");
-    }
+  const page = new SessionPage("claude-code", maxBytes);
+  for (const row of sessionRecords(lines)) {
     if (!isRecord(row) || row.isMeta || row.isCompactSummary || row.isSidechain) continue;
     if ((row.type !== "user" && row.type !== "assistant") || !isRecord(row.message)) continue;
-    // Do not let the machine's local timezone change the output.
-    if (!date && typeof row.timestamp === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(row.timestamp)) {
-      const start = Date.parse(row.timestamp);
-      if (Number.isFinite(start)) date = new Date(start).toISOString();
-    }
+    if (typeof row.timestamp === "string") page.start(row.timestamp);
     const role = row.type === "user" ? "User" : "Assistant";
     const content = row.message.content;
-    if (typeof content === "string") append(role, content);
+    if (typeof content === "string") page.append(role, content);
     if (!Array.isArray(content)) continue;
     // A user record may contain both a tool result and the next instruction.
     // Separate assistant blocks may share an id. Preserve their order.
     for (const block of content as unknown[]) {
       if (!isRecord(block)) continue;
-      if (block.type === "text" && typeof block.text === "string") append(role, block.text);
-      if (block.type === "tool_use" && typeof block.name === "string") append("Tool", block.name);
+      if (block.type === "text" && typeof block.text === "string") page.append(role, block.text);
+      if (block.type === "tool_use" && typeof block.name === "string") page.append("Tool", block.name);
       if (block.type === "tool_result") {
         const text = resultText(block.content).replace(/\r\n?/g, "\n").replace(/\n$/, "");
         const rows = text ? text.split("\n") : [];
         const omitted = rows.length - toolResultLines;
         const note = omitted > 0 ? `*Omitted ${omitted} ${omitted === 1 ? "line" : "lines"}.*` : "";
-        append("Tool result", rows.slice(0, toolResultLines).join("\n"), note);
+        page.append("Tool result", rows.slice(0, toolResultLines).join("\n"), note);
       }
     }
   }
-  if (!sections.length) throw new SessionSkip("no supported session content");
-  const page = PAGE_HEADER + (date || "Undated") + "\n\n" + sections.join("").trimEnd() + "\n";
-  const output = Buffer.from(page.replaceAll("\0", ""));
-  if (output.length > maxBytes) throw new SessionSkip("session Markdown exceeds maxFileSize");
-  return output;
+  return page.finish();
 }
 
 export interface SessionEntry {
@@ -129,15 +94,15 @@ export interface SessionEntry {
 }
 
 /** The same metadata comes from a new page or a retained copy after source cleanup. */
-export function sessionEntry(name: string, content: Buffer): SessionEntry {
+export function sessionEntry(name: string, content: Buffer, header = sessionHeaders().page): SessionEntry {
   const text = content.toString("utf8");
-  const start = text.slice(PAGE_HEADER.length, PAGE_HEADER.length + 24);
+  const start = text.slice(header.length, header.length + 24);
   const date = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(start) ? start : "Undated";
   const prompt = /^## User\n\n(?:    [ \t]*\n)*    (.+)$/m.exec(text)?.[1]?.trim() || "Untitled session";
   return { name, date, title: [...prompt.slice(0, 240)].slice(0, 120).join(""), size: content.length };
 }
 
-export function renderIndex(entries: SessionEntry[]): Buffer {
+export function renderIndex(entries: SessionEntry[], header = sessionHeaders().index): Buffer {
   const rows = [...entries].sort((a, b) => {
     if (a.date === b.date) return a.name < b.name ? -1 : a.name === b.name ? 0 : 1;
     if (a.date === "Undated") return 1;
@@ -149,5 +114,5 @@ export function renderIndex(entries: SessionEntry[]): Buffer {
     const href = encodeURIComponent(name).replaceAll("(", "%28").replaceAll(")", "%29");
     return "| " + date + " | [" + label + "](./" + href + ") | " + size + " |";
   });
-  return Buffer.from(INDEX_HEADER + "| Start (UTC) | First prompt | Bytes |\n| --- | --- | ---: |\n" + rows.join("\n") + "\n");
+  return Buffer.from(header + "| Start (UTC) | First prompt | Bytes |\n| --- | --- | ---: |\n" + rows.join("\n") + "\n");
 }

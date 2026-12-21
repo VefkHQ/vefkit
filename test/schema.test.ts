@@ -11,6 +11,8 @@ interface Schema {
   $id?: string;
   type?: string | string[];
   properties?: Record<string, Schema>;
+  if?: Schema;
+  then?: Schema;
   required?: string[];
   additionalProperties?: boolean;
   items?: Schema;
@@ -37,6 +39,7 @@ function typeOf(value: Json): string {
 /** A validator for the few JSON Schema keywords this schema uses. Returns the problems found. */
 function validate(value: Json, s: Schema, where = "config"): string[] {
   const problems: string[] = [];
+  if (s.if && s.then && validate(value, s.if, where).length === 0) problems.push(...validate(value, s.then, where));
   const types = s.type === undefined ? [] : Array.isArray(s.type) ? s.type : [s.type];
   if (types.length && !types.includes(typeOf(value)) && !(types.includes("integer") && Number.isInteger(value))) {
     return [`${where}: expected ${types.join(" or ")}, got ${typeOf(value)}`];
@@ -103,6 +106,13 @@ test("schema: has every key of ArchiveConfig, and no key the parser does not kno
   const withOptions = parseArchiveConfig({ sources: [session] }, root).sources[0]!;
   assert.deepEqual(validate({ archive: { sources: [{ ...session, toolResultLines: 0 }] } }, schema), []);
   assert.deepEqual(source, Object.keys(withOptions).sort());
+  const format = archiveSchema.properties!.sources!.items!.properties!.sessionFormat!;
+  assert.equal(withOptions.sessionFormat, format.default);
+  for (const sessionFormat of format.enum!) {
+    const config = { sources: [{ ...session, sessionFormat }] };
+    assert.deepEqual(validate({ archive: config }, schema), []);
+    assert.equal(parseArchiveConfig(config, root).sources[0]!.sessionFormat, sessionFormat);
+  }
   assert.equal(withOptions.toolResultLines, archiveSchema.properties!.sources!.items!.properties!.toolResultLines!.default);
 });
 
@@ -133,6 +143,9 @@ test("schema: rejects what the parser rejects", () => {
     { archive: { sources: [{ from: "a" }] } },
     { archive: { sources: [{ from: "a", to: "a", area: "two words" }] } },
     { archive: { sources: [{ from: "a", to: "a", sessions: "raw" }] } },
+    { archive: { sources: [{ from: "a", to: "a", sessionFormat: "opencode" }] } },
+    { archive: { sources: [{ from: "a", to: "a", sessions: "markdown", sessionFormat: "anything" }] } },
+    { archive: { sources: [{ from: "a", to: "a", sessions: "markdown", sessionFormat: "muse", toolResultLines: 2 }] } },
     { archive: { sources: [{ from: "a", to: "a", toolResultLines: 2 }] } },
     { archive: { sources: [{ from: "a", to: "a", sessions: "markdown", toolResultLines: -1 }] } },
     { archive: { sources: [{ from: "a", to: "a" }], mirror: "yes" } },

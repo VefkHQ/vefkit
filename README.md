@@ -34,6 +34,8 @@ up. The catch is that session logs are exactly where API keys get pasted.
 - Sources are read-only: vefkit never modifies or deletes anything in them
 - A secret blocks the whole run before a single file is copied, and each
   finding links to the provider page where you rotate the key
+- [Antigravity, OpenCode and Muse Code](#archive-antigravity-opencode-and-muse-code-sessions)
+  can each have their own Markdown archive
 - Claude Code transcripts can be archived as readable Markdown pages with a
   project index ([how](#archive-claude-code-sessions-as-markdown))
 
@@ -119,8 +121,9 @@ archive repo itself). Use `--config <path>` to point elsewhere.
 | `sources[].from` | required | Folder to copy from. Missing folders are skipped with a note. |
 | `sources[].to` | required | Folder inside the archive repo. Must stay inside the repo. |
 | `sources[].area` | first segment of `to` | The `<area>` in the commit message. |
-| `sources[].sessions` | off | Set to `"markdown"` to convert Claude Code transcripts. |
-| `sources[].toolResultLines` | `20` | Lines to keep per tool result in Markdown mode. Use `0` to omit result text. |
+| `sources[].sessions` | off | Set to `"markdown"` to convert sessions into pages and a folder index. |
+| `sources[].sessionFormat` | `"claude-code"` | In Markdown mode, select `"claude-code"`, `"antigravity"`, `"opencode"` or `"muse"`. |
+| `sources[].toolResultLines` | `20` | Claude Code only. Lines to keep per tool result. Use `0` to omit result text. |
 | `exclude` | `[]` | Extra patterns, added to the built-in list below. |
 | `allowSecrets` | `[]` | Patterns for files that are archived without a secret scan. See below. |
 | `maxFileSize` | `10MB` | Larger files are skipped. |
@@ -175,8 +178,7 @@ the current machine's overrides. Linked directories in the backup are skipped.
 
 **Keep agent profiles and live databases out of your archive.** They can contain
 credentials and private context. This command only locates files. It leaves
-`archive.sources` unchanged. Use a dedicated folder of reviewed exports or the
-Claude Code conversion below.
+`archive.sources` unchanged. Configure each session source separately as shown below.
 
 ### Archive Claude Code sessions as Markdown
 
@@ -219,6 +221,65 @@ record. `maxFileSize` limits each generated file. If a transcript is incomplete,
 unreadable as JSONL or over a limit, vefkit reports the skip and keeps the
 previous page and index entry, even in mirror mode. An oversized index stops
 the run before any files are copied.
+
+### Archive Antigravity, OpenCode and Muse Code sessions
+
+Choose the sources you need and give each one a separate target. Keep JSON
+exports in private folders outside Git. They can contain tool inputs, reasoning
+and private context even after redaction. Always set `"sessions": "markdown"`
+for these folders. Ordinary copy mode can commit the raw JSON.
+
+```json
+{
+  "archive": {
+    "mirror": false,
+    "sources": [
+      {
+        "from": "~/.gemini/antigravity-cli/brain",
+        "to": "agy",
+        "sessions": "markdown",
+        "sessionFormat": "antigravity"
+      },
+      {
+        "from": "~/session-exports/opencode",
+        "to": "opencode",
+        "sessions": "markdown",
+        "sessionFormat": "opencode"
+      },
+      {
+        "from": "~/session-exports/muse",
+        "to": "muse",
+        "sessions": "markdown",
+        "sessionFormat": "muse"
+      }
+    ]
+  }
+}
+```
+
+- **Antigravity** reads only `<id>/.system_generated/logs/transcript.jsonl`
+  under the selected `brain` folder. For the app or IDE, use its own `brain`
+  folder from [Find saved sessions](#find-saved-sessions). Each conversation
+  becomes `<id>.session.md`. The Claude Code JSONL size limits also apply here.
+- **[OpenCode 2.x](https://opencode.ai/docs/cli/commands/)** writes JSON to
+  standard output with `opencode session export <id>`. Save that output as
+  `<id>.json`. Exports with `[redacted:text:…]` placeholders from `--sanitize`
+  are skipped because the conversation text is missing.
+- **[Meta Muse Code CLI](https://dev.meta.ai/docs/cookbook/audit-agent-sessions)**
+  supports `muse export --session <id> --redacted --out <file.json>`. Use a
+  version 1 JSON export with one root session. This reader skips child sessions
+  and does not read the Muse desktop app's data.
+
+Save one JSON file per session directly in the export folder or one project
+folder below it. Each `project/id.json` becomes `project/id.session.md`.
+The input limit is 32 MiB per JSON export. vefkit never runs the agents or
+opens their live databases.
+
+Run `vefkit archive --dry-run --verbose` to review the plan and skipped files.
+These three readers keep only user and assistant text. A page can contain just
+the prompt if no supported reply was recorded. Missing prompts and invalid
+exports leave the previous page and index entry intact. The secret scan and
+`maxFileSize` apply to both pages and indexes. Keep the archive private.
 
 ### What is never copied
 

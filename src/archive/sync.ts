@@ -202,9 +202,28 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
       const inputs: SessionInput[] = [];
       // Opt in before applying user exclusions. Only the rendered size is
       // subject to maxFileSize. The session reader bounds raw input separately.
-      const sessions = createExcludeMatcher(["!*.jsonl", ...config.exclude]);
+      const format = source.sessionFormat ?? "claude-code";
+      const exports = format === "muse" || format === "opencode";
+      const rules = createExcludeMatcher(exports ? config.exclude : ["!*.jsonl", ...config.exclude]);
+      // Prune everything except the fixed Antigravity log path. A brain
+      // folder also contains artifacts, media and nested agent transcripts.
+      const sessions: ExcludeMatcher = {
+        ...rules,
+        match(rel, directory) {
+          if (directory && format === "antigravity" &&
+              !/^[^/]+(?:\/\.system_generated(?:\/logs)?)?$/.test(rel)) return "outside the transcript path";
+          if (directory && exports && rel.includes("/")) return "outside the export folder";
+          return rules.match(rel, directory);
+        },
+      };
       walkSource(source.from, sessions, Infinity, (rel, abs, size) => {
-        if (rel.split("/").includes("subagents") || /^agent-[^/]+\.jsonl$/.test(path.posix.basename(rel))) {
+        if (format === "antigravity") {
+          if (/^[^/]+\/\.system_generated\/logs\/transcript\.jsonl$/.test(rel)) inputs.push({ rel, abs, size });
+          else plan.skipped.push({ rel, reason: "not an Antigravity transcript" });
+        } else if (exports) {
+          if (rel.endsWith(".json")) inputs.push({ rel, abs, size });
+          else plan.skipped.push({ rel, reason: "not a session export" });
+        } else if (rel.split("/").includes("subagents") || /^agent-[^/]+\.jsonl$/.test(path.posix.basename(rel))) {
           plan.skipped.push({ rel, reason: rel.endsWith("/journal.jsonl") ? "workflow journal" : "subagent file" });
         } else if (/^(?:[^/]+\/)?[^/]+\.jsonl$/.test(rel)) {
           inputs.push({ rel, abs, size });

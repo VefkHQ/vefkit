@@ -7,7 +7,8 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { renderIndex, renderSession, sessionEntry, sessionLines, SessionSkip } from "../src/archive/claude.js";
+import { renderIndex, renderSession, sessionEntry, sessionLines } from "../src/archive/claude.js";
+import { SessionSkip } from "../src/archive/session-page.js";
 import { runArchive } from "../src/archive/run.js";
 import { parseArchiveConfig } from "../src/config.js";
 

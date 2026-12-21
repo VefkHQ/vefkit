@@ -16,6 +16,9 @@ All notable changes to vefkit are listed here. The format follows
   that it would pull. Mirror mode's caveat (a pulled file that is not in this
   machine's sources is deleted) is documented under "Two machines" in the
   README (#134).
+- `vefkit archive` converts Antigravity transcripts and selected OpenCode 2.x
+  and Meta Muse Code CLI exports to Markdown. Set `sessionFormat` on each
+  Markdown source. Existing Claude Code configs keep working. By @okanerturan.
 - `vefkit doctor --sessions` locates Antigravity, OpenCode, Muse Code, Claude
   Code, Codex, Cursor and Gemini CLI session files without reading their contents.
   Use `--home <folder>` to check a mounted backup. By @okanerturan in #170.
