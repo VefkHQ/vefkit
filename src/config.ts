@@ -17,6 +17,9 @@ export interface ArchiveSource {
   to: string;
   /** commit-message area, defaults to the first segment of `to` */
   area: string;
+  /** Convert Claude Code transcripts instead of copying this source. */
+  sessions?: "markdown";
+  toolResultLines?: number;
 }
 
 export interface ArchiveConfig {
@@ -104,6 +107,8 @@ const SOURCE_KEYS = Object.keys({
   from: true,
   to: true,
   area: true,
+  sessions: true,
+  toolResultLines: true,
 } satisfies Record<keyof ArchiveSource, true>);
 
 function normalizeTarget(to: string, where: string): string {
@@ -160,7 +165,21 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
     if (isProtectedPath(from)) {
       throw new ConfigError(`${where}.from must not contain a .git or .ssh folder (got "${s.from}")`);
     }
-    return { from, to, area: s.area ?? to.split("/")[0]! };
+    const source: ArchiveSource = { from, to, area: s.area ?? to.split("/")[0]! };
+    if (s.sessions !== undefined && s.sessions !== "markdown") {
+      throw new ConfigError(`${where}.sessions must be "markdown"`);
+    }
+    if (s.sessions === "markdown") {
+      source.sessions = s.sessions;
+      const lines = s.toolResultLines === undefined ? 20 : s.toolResultLines;
+      if (typeof lines !== "number" || !Number.isSafeInteger(lines) || lines < 0) {
+        throw new ConfigError(`${where}.toolResultLines must be a non-negative integer`);
+      }
+      source.toolResultLines = lines;
+    } else if (s.toolResultLines !== undefined) {
+      throw new ConfigError(`${where}.toolResultLines requires sessions: "markdown"`);
+    }
+    return source;
   });
 
   for (let i = 0; i < sources.length; i++) {

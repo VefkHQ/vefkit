@@ -1,0 +1,2 @@
+{"type":"user","timestamp":"2026-01-02T00:00:11Z","sessionId":"00000000-0000-4000-8000-000000000001","message":{"role":"user","content":"Review one flower bed."},"isSidechain":true,"agentId":"beta"}
+{"type":"assistant","timestamp":"2026-01-02T00:00:12Z","sessionId":"00000000-0000-4000-8000-000000000001","message":{"role":"assistant","content":[{"type":"text","text":"Checked the flower bed."}],"id":"m5"},"isSidechain":true,"agentId":"beta"}

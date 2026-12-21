@@ -94,7 +94,8 @@ function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean)
   }
 }
 
-function printSecrets(log: Logger, secrets: readonly FileFindings[], afterCopy: boolean): void {
+function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): void {
+  const { secrets } = result;
   const total = secrets.reduce((n, f) => n + f.findings.length, 0);
   log("");
   log(`✗ Secret scan blocked the commit: ${plural(total, "finding")} in ${plural(secrets.length, "file")}.`);
@@ -120,7 +121,9 @@ function printSecrets(log: Logger, secrets: readonly FileFindings[], afterCopy: 
   }
   log("    - remove or rotate the secret in the source file, or");
   log(`    - add the file to "archive.exclude" in your config, or`);
-  log(`    - to archive it anyway, add the file to "archive.allowSecrets", or`);
+  if (!result.plans.some((p) => p.source.sessions)) {
+    log(`    - to archive it anyway, add the file to "archive.allowSecrets", or`);
+  }
   log(`    - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.`);
 }
 
@@ -190,7 +193,7 @@ export function runArchive(
     printList(log, "!", result.unscanned.map((u) => u.rel), options.verbose ?? false);
   }
   if (result.secrets.length) {
-    printSecrets(log, result.secrets, false);
+    printSecrets(log, result, false);
     result.status = "blocked";
     return result;
   }
@@ -220,7 +223,7 @@ export function runArchive(
   }
   if (result.secrets.length) {
     git.unstage(config.repo, targets);
-    printSecrets(log, result.secrets, true);
+    printSecrets(log, result, true);
     result.status = "blocked";
     return result;
   }

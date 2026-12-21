@@ -16,6 +16,9 @@ interface Schema {
   items?: Schema;
   minItems?: number;
   minLength?: number;
+  minimum?: number;
+  enum?: Json[];
+  dependencies?: Record<string, string[]>;
   pattern?: string;
   default?: Json;
   description?: string;
@@ -35,9 +38,11 @@ function typeOf(value: Json): string {
 function validate(value: Json, s: Schema, where = "config"): string[] {
   const problems: string[] = [];
   const types = s.type === undefined ? [] : Array.isArray(s.type) ? s.type : [s.type];
-  if (types.length && !types.includes(typeOf(value))) {
+  if (types.length && !types.includes(typeOf(value)) && !(types.includes("integer") && Number.isInteger(value))) {
     return [`${where}: expected ${types.join(" or ")}, got ${typeOf(value)}`];
   }
+  if (s.enum && !s.enum.includes(value)) problems.push(`${where}: invalid choice`);
+  if (typeof value === "number" && s.minimum !== undefined && value < s.minimum) problems.push(`${where}: too small`);
   if (typeof value === "string") {
     if (s.minLength !== undefined && value.length < s.minLength) problems.push(`${where}: too short`);
     if (s.pattern !== undefined && !new RegExp(s.pattern).test(value)) problems.push(`${where}: does not match ${s.pattern}`);
@@ -50,6 +55,9 @@ function validate(value: Json, s: Schema, where = "config"): string[] {
     const record = value as Record<string, Json>;
     for (const key of s.required ?? []) if (!(key in record)) problems.push(`${where}: missing "${key}"`);
     for (const [key, child] of Object.entries(record)) {
+      for (const required of s.dependencies?.[key] ?? []) {
+        if (!(required in record)) problems.push(`${where}.${key}: missing "${required}"`);
+      }
       const sub = s.properties?.[key];
       if (sub) problems.push(...validate(child, sub, `${where}.${key}`));
       else if (s.additionalProperties === false) problems.push(`${where}: unknown key "${key}"`);
@@ -91,7 +99,11 @@ test("schema: has every key of ArchiveConfig, and no key the parser does not kno
   assert.deepEqual(inSchema, Object.keys(parsed).sort());
 
   const source = Object.keys(archiveSchema.properties!.sources!.items!.properties!).sort();
-  assert.deepEqual(source, Object.keys(parsed.sources[0]!).sort());
+  const session = { from: "example", to: "sessions", sessions: "markdown" };
+  const withOptions = parseArchiveConfig({ sources: [session] }, root).sources[0]!;
+  assert.deepEqual(validate({ archive: { sources: [{ ...session, toolResultLines: 0 }] } }, schema), []);
+  assert.deepEqual(source, Object.keys(withOptions).sort());
+  assert.equal(withOptions.toolResultLines, archiveSchema.properties!.sources!.items!.properties!.toolResultLines!.default);
 });
 
 test("schema: defaults match what the parser does when a key is left out", () => {
@@ -120,6 +132,9 @@ test("schema: rejects what the parser rejects", () => {
     { archive: { sources: [] } },
     { archive: { sources: [{ from: "a" }] } },
     { archive: { sources: [{ from: "a", to: "a", area: "two words" }] } },
+    { archive: { sources: [{ from: "a", to: "a", sessions: "raw" }] } },
+    { archive: { sources: [{ from: "a", to: "a", toolResultLines: 2 }] } },
+    { archive: { sources: [{ from: "a", to: "a", sessions: "markdown", toolResultLines: -1 }] } },
     { archive: { sources: [{ from: "a", to: "a" }], mirror: "yes" } },
     { archive: { sources: [{ from: "a", to: "a" }], exclude: "*.log" } },
     { archive: { repo: 1, sources: [{ from: "a", to: "a" }] } },

@@ -1,0 +1,7 @@
+{"type":"session-owner","sessionId":"00000000-0000-4000-8000-000000000001"}
+{"type":"user","timestamp":"2026-01-02T00:00:01Z","sessionId":"00000000-0000-4000-8000-000000000001","message":{"role":"user","content":"Load the example context."},"isMeta":true}
+{"type":"user","timestamp":"2026-01-02T00:00:02Z","sessionId":"00000000-0000-4000-8000-000000000001","message":{"role":"user","content":[{"type":"text","text":"Which colors are in the garden?"}]}}
+{"type":"assistant","timestamp":"2026-01-02T00:00:03Z","sessionId":"00000000-0000-4000-8000-000000000001","message":{"role":"assistant","content":[{"type":"text","text":"I will check the list."}],"id":"m1"}}
+{"type":"assistant","timestamp":"2026-01-02T00:00:04Z","sessionId":"00000000-0000-4000-8000-000000000001","message":{"role":"assistant","content":[{"type":"tool_use","name":"Read","id":"callA","input":{"file_path":"colors.txt"}}],"id":"m1"}}
+{"type":"user","timestamp":"2026-01-02T00:00:05Z","sessionId":"00000000-0000-4000-8000-000000000001","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"callA","content":"blue\nred\ngreen\ngold\nwhite\norange"}]}}
+{"type":"assistant","timestamp":"2026-01-02T00:00:06Z","sessionId":"00000000-0000-4000-8000-000000000001","message":{"role":"assistant","content":[{"type":"text","text":"Six colors, including blue and orange."}],"id":"m2"}}

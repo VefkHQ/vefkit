@@ -82,6 +82,8 @@ archive repo itself). Use `--config <path>` to point elsewhere.
 | `sources[].from` | required | Folder to copy from. Missing folders are skipped with a note. |
 | `sources[].to` | required | Folder inside the archive repo. Must stay inside the repo. |
 | `sources[].area` | first segment of `to` | The `<area>` in the commit message. |
+| `sources[].sessions` | off | Set to `"markdown"` to convert Claude Code transcripts. |
+| `sources[].toolResultLines` | `20` | Lines to keep per tool result in Markdown mode. Use `0` to omit result text. |
 | `exclude` | `[]` | Extra patterns, added to the built-in list below. |
 | `allowSecrets` | `[]` | Patterns for files that are archived without a secret scan. See below. |
 | `maxFileSize` | `10MB` | Larger files are skipped. |
@@ -100,6 +102,48 @@ too, but only when you name it: `vefkit archive --config vefkit.config.mjs`.
 vefkit never loads one just because it is in the folder, since loading it runs
 its code. Each command reads its own top-level key, so future commands will not
 collide with `archive`.
+
+### Archive Claude Code sessions as Markdown
+
+Use a dedicated target for a folder of [Claude Code transcripts](https://code.claude.com/docs/en/claude-directory).
+This example keeps past sessions in the index after the original files disappear.
+
+```json
+{
+  "archive": {
+    "sources": [
+      {
+        "from": "~/Documents/claude-exports",
+        "to": "sessions",
+        "sessions": "markdown",
+        "toolResultLines": 20
+      }
+    ],
+    "mirror": false
+  }
+}
+```
+
+Run `vefkit archive --dry-run --verbose` to review the plan. Each
+`project/id.jsonl` becomes `sessions/project/id.session.md`. Files directly in
+the source folder work too. Each folder gets an `INDEX.md` with the UTC start,
+first prompt and size in bytes. Unchanged pages keep their modification times.
+
+This mode reads JSONL without a `!*.jsonl` rule. Explicit exclusions still
+apply. It writes only Markdown. It keeps conversation text, tool names and
+result excerpts with an omission count. It skips setup messages, compaction
+summaries, reasoning, tool inputs, images, subagents and workflow journals.
+
+The secret scan checks the generated pages and indexes before any copy.
+A finding blocks the run and points to the Markdown line. `allowSecrets`
+does not apply to these outputs. Keep the archive private. Transcripts and
+index titles can still contain sensitive information.
+
+Inputs are read one line at a time, up to 1 GiB per file and 16 MiB per
+record. `maxFileSize` limits each generated file. If a transcript is incomplete,
+unreadable as JSONL or over a limit, vefkit reports the skip and keeps the
+previous page and index entry, even in mirror mode. An oversized index stops
+the run before any files are copied.
 
 ### What is never copied
 

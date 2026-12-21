@@ -27,6 +27,7 @@
           "items": {
             "type": "object",
             "required": ["from", "to"],
+            "dependencies": { "toolResultLines": ["sessions"] },
             "additionalProperties": false,
             "properties": {
               "from": {
@@ -38,6 +39,17 @@
                 "description": "Folder inside the archive repo, relative, with \"/\" between segments. Must stay inside the repo.",
                 "type": "string",
                 "minLength": 1
+              },
+              "sessions": {
+                "description": "Convert Claude Code JSONL sessions to Markdown and a project index instead of copying this folder.",
+                "type": "string",
+                "enum": ["markdown"]
+              },
+              "toolResultLines": {
+                "description": "Lines of each tool result to include in a Markdown session. Zero omits the result text.",
+                "type": "integer",
+                "minimum": 0,
+                "default": 20
               },
               "area": {
                 "description": "The <area> in the commit message. Default: the first segment of \"to\".",

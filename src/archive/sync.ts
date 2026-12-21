@@ -9,19 +9,20 @@ import {
   rmSync,
   rmdirSync,
   utimesSync,
+  writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { createExcludeMatcher, formatSize, isProtectedPath, type ExcludeMatcher } from "./exclude.js";
 import { scanFile, type SecretFinding } from "./secrets.js";
+import { planSessions, type SessionInput } from "./session-plan.js";
 
-export interface PlannedFile {
+export type PlannedFile = {
   /** path relative to the archive repo, `/`-separated */
   rel: string;
-  src: string;
   dest: string;
   size: number;
-}
+} & ({ src: string; content?: never } | { content: Buffer; src?: never });
 
 export interface SkippedEntry {
   /** path relative to the source root */
@@ -186,6 +187,30 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
       );
     }
 
+    if (source.sessions === "markdown") {
+      let target = config.repo;
+      for (const segment of source.to.split("/")) {
+        target = path.join(target, segment);
+        const stat = lstatSync(target, { throwIfNoEntry: false });
+        if (stat && !stat.isDirectory()) throw new Error("Expected a session directory at " + target);
+      }
+      const inputs: SessionInput[] = [];
+      // Opt in before applying user exclusions. Only the rendered size is
+      // subject to maxFileSize. The session reader bounds raw input separately.
+      const sessions = createExcludeMatcher(["!*.jsonl", ...config.exclude]);
+      walkSource(source.from, sessions, Infinity, (rel, abs, size) => {
+        if (rel.split("/").includes("subagents") || /^agent-[^/]+\.jsonl$/.test(path.posix.basename(rel))) {
+          plan.skipped.push({ rel, reason: rel.endsWith("/journal.jsonl") ? "workflow journal" : "subagent file" });
+        } else if (/^(?:[^/]+\/)?[^/]+\.jsonl$/.test(rel)) {
+          inputs.push({ rel, abs, size });
+        } else {
+          plan.skipped.push({ rel, reason: "not a top-level session" });
+        }
+      }, plan.skipped);
+      planSessions(config, plan, destRoot, inputs, listFiles(destRoot));
+      return plan;
+    }
+
     const kept = new Set<string>();
     walkSource(
       source.from,
@@ -239,7 +264,7 @@ export function createAllowMatcher(config: ArchiveConfig): (repoRel: string) => 
   const matcher = createExcludeMatcher(config.allowSecrets, []);
   return (repoRel) => {
     const source = config.sources.find((s) => repoRel.startsWith(`${s.to}/`));
-    return source !== undefined && matcher.match(repoRel.slice(source.to.length + 1), false) !== null;
+    return source !== undefined && !source.sessions && matcher.match(repoRel.slice(source.to.length + 1), false) !== null;
   };
 }
 
@@ -256,9 +281,9 @@ export function scanPlan(
         result.allowed.push(file.rel);
         continue;
       }
-      const scan = scanFile(readFileSync(file.src), maxBytes);
+      const scan = scanFile(file.content ?? readFileSync(file.src), maxBytes);
       if (scan.unscanned) result.unscanned.push({ rel: file.rel, reason: scan.unscanned });
-      if (scan.findings.length) result.secrets.push({ rel: file.rel, file: file.src, findings: scan.findings });
+      if (scan.findings.length) result.secrets.push({ rel: file.rel, file: file.src ?? file.rel, findings: scan.findings });
     }
   }
   return result;
@@ -292,6 +317,11 @@ export function applyPlan(config: ArchiveConfig, plans: readonly SourcePlan[]): 
       const destStat = lstatSync(file.dest, { throwIfNoEntry: false });
       if (destStat && !destStat.isFile()) rmSync(file.dest, { recursive: true, force: true });
       mkdirSync(path.dirname(file.dest), { recursive: true });
+      if (file.content) {
+        // Use exactly the bytes that passed the scan, even if a live session grew.
+        writeFileSync(file.dest, file.content, { mode: 0o600 });
+        continue;
+      }
       copyFileSync(file.src, file.dest);
       const srcStat = lstatSync(file.src);
       if (process.platform !== "win32") {
