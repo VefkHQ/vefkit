@@ -17,6 +17,11 @@ import { createExcludeMatcher, formatSize, isProtectedPath, type ExcludeMatcher 
 import { scanFile, type SecretFinding } from "./secrets.js";
 import { planSessions, type SessionInput } from "./session-plan.js";
 
+/** An archive destination passes through a symlink. Not a ConfigError: the CLI maps it to exit code 3. */
+export class SymlinkError extends Error {
+  override name = "SymlinkError";
+}
+
 export type PlannedFile = {
   /** path relative to the archive repo, `/`-separated */
   rel: string;
@@ -305,8 +310,52 @@ function pruneEmptyDirs(dir: string, stopAt: string): void {
   }
 }
 
+/**
+ * First existing path component of `target` below `repo` that is a symlink.
+ * The repo root itself is not checked: it may legitimately be reached through a
+ * symlinked home directory, and only paths *inside* the repo are ours to guard.
+ */
+function firstSymlinkBelow(repo: string, target: string): string | undefined {
+  const rel = path.relative(repo, target);
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) return undefined;
+  let current = repo;
+  for (const segment of rel.split(path.sep)) {
+    if (!segment) continue;
+    current = path.join(current, segment);
+    if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) return current;
+  }
+  return undefined;
+}
+
+/**
+ * Refuse to write or delete through a symlink inside the archive repo. Called
+ * at the start of applyPlan, before any mkdir/copy/rm, so a link left behind by
+ * an earlier manual setup cannot redirect a write or a mirror deletion outside
+ * the repo. Both the target folders and every planned file/removal are checked.
+ */
+export function assertNoDestSymlinks(config: ArchiveConfig, plans: readonly SourcePlan[]): void {
+  for (const plan of plans) {
+    if (plan.missing) continue;
+    const destRoot = path.join(config.repo, plan.source.to);
+    const targets = [destRoot, ...plan.remove.map((rel) => path.join(config.repo, rel))];
+    targets.push(...[...plan.add, ...plan.modify].map((file) => file.dest));
+    for (const target of targets) {
+      const symlink = firstSymlinkBelow(config.repo, target);
+      if (symlink) {
+        throw new SymlinkError(
+          `archive destination passes through a symlink: ${symlink}\n` +
+            `  remove that symlink and run vefkit archive again; ` +
+            `vefkit never writes or deletes through a symlink inside the archive repo`,
+        );
+      }
+    }
+  }
+}
+
 /** Copies and deletes files according to the plan. */
 export function applyPlan(config: ArchiveConfig, plans: readonly SourcePlan[]): void {
+  // Whole-run pre-flight: one bad link aborts before a single byte is written.
+  assertNoDestSymlinks(config, plans);
   for (const plan of plans) {
     if (plan.missing) continue;
     const destRoot = path.join(config.repo, plan.source.to);

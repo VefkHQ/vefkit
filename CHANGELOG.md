@@ -11,6 +11,14 @@ All notable changes to vefkit are listed here. The format follows
 - `vefkit index` writes a browsable `INDEX.md` at the archive root, grouped by
   area with the newest entries first. Use `vefkit archive --index` to include
   it in the same commit as the archived files (#110). By @okanerturan in #175.
+- `vefkit archive --pull` runs `git pull --rebase` in the archive repo before
+  planning, so a second machine sees the files the first one pushed. A repo
+  with no upstream is reported and skipped. Uncommitted changes in the target
+  folders or a rebase conflict abort the pull, change nothing and exit `3`
+  with a message naming the repo and what to do; `--dry-run --pull` only says
+  that it would pull. Mirror mode's caveat (a pulled file that is not in this
+  machine's sources is deleted) is documented under "Two machines" in the
+  README (#134).
 - `vefkit doctor --sessions` locates Antigravity, OpenCode, Muse Code, Claude
   Code, Codex, Cursor and Gemini CLI session files without reading their contents.
   Use `--home <folder>` to check a mounted backup. By @okanerturan in #170.
@@ -86,6 +94,11 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Security
 
+- Symlinks are never followed, on either side. Source-side symlinks stay skipped
+  and are now counted on the plan line beside excluded files. Before any copy or
+  mirror deletion, vefkit `lstat`s every existing path component below the
+  archive repo root and stops with exit code `3` if one is a symlink, naming the
+  link to remove; nothing is written or deleted through it (#77).
 - **Breaking:** `.npmrc`, `.netrc`, `*.keystore` and `.ssh` are now hard excludes,
   so a `!` pattern in `archive.exclude` can no longer re-include them. A source
   whose path contains a `.git` or `.ssh` folder at any depth is a config error,

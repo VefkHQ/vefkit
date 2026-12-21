@@ -40,6 +40,49 @@ export function remotes(repo: string): string[] {
   }
 }
 
+/** The upstream branch of HEAD (`origin/main`), or null when the current branch has none. */
+export function upstream(repo: string): string | null {
+  try {
+    return git(repo, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Porcelain lines for staged, unstaged or untracked changes under `paths`. */
+export function dirtyPaths(repo: string, paths: readonly string[]): string[] {
+  if (paths.length === 0) return [];
+  return git(repo, ["status", "--porcelain", "--", ...paths])
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/** Runs `git pull --rebase` in `repo`; throws GitError with git's message on failure. */
+export function pullRebase(repo: string): void {
+  git(repo, ["pull", "--rebase"]);
+}
+
+/** True while a rebase is in progress in `repo` (e.g. after a conflicted pull). */
+export function isRebasing(repo: string): boolean {
+  let dir: string;
+  try {
+    dir = git(repo, ["rev-parse", "--absolute-git-dir"]).trim();
+  } catch {
+    return false;
+  }
+  return existsSync(path.join(dir, "rebase-merge")) || existsSync(path.join(dir, "rebase-apply"));
+}
+
+/** Best-effort `git rebase --abort`, used to restore the repo after a failed pull. */
+export function abortRebase(repo: string): void {
+  try {
+    git(repo, ["rebase", "--abort"]);
+  } catch {
+    // no rebase was in progress (the pull failed before one began)
+  }
+}
+
 export function isGitRepo(dir: string): boolean {
   if (!existsSync(dir)) return false;
   try {

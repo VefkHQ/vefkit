@@ -18,6 +18,7 @@ Options:
   -m, --message <text>   commit message (default: "<area>: sync N files (+a ~m -d)")
       --index            include a browsable INDEX.md in the same commit
       --push             run "git push" after the commit
+      --pull             run "git pull --rebase" before planning (dry run only says so)
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
   -h, --help             show this help
@@ -34,6 +35,7 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
         message: { type: "string", short: "m" },
         index: { type: "boolean" },
         push: { type: "boolean" },
+        pull: { type: "boolean" },
         config: { type: "string", short: "c" },
         verbose: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" },
@@ -53,6 +55,7 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
       {
         dryRun: values["dry-run"],
         push: values.push,
+        pull: values.pull,
         index: values.index,
         message: values.message,
         verbose: values.verbose,

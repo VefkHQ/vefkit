@@ -90,7 +90,8 @@ To locate existing sessions before choosing a source, run
 
 Just want to check a folder for secrets? `npx @vefkhq/vefkit scan .` needs no setup.
 
-Add `--push` to push after the commit. Without installing: `npx @vefkhq/vefkit archive --dry-run`.
+Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first
+(see [Two machines](#two-machines)). Without installing: `npx @vefkhq/vefkit archive --dry-run`.
 
 ## Browse the whole archive
 
@@ -263,7 +264,12 @@ Built in, no configuration needed:
   `*.wav`, `*.mp3`, `*.m4a`, `*.aac`, `*.flac`, `*.ogg`, `*.aif(f)`, `*.aep`,
   `*.psd`, `*.zip`, `*.tar`, `*.tgz`, `*.bz2`, `*.xz`, `*.7z`, `*.rar`, `*.dmg`
 - **Raw transcripts:** `*.jsonl`, `*.jsonl.gz`
-- Anything larger than `maxFileSize`, symlinks, `.DS_Store`
+- Anything larger than `maxFileSize`, `.DS_Store`
+- **Symlinks:** never followed. On the source side a symlink is skipped and
+  counted on the plan line next to excluded files (`--verbose` names each one).
+  In the archive repo, vefkit refuses to write or delete through a symlink: if
+  a target folder or any folder below it is a symlink, the run stops before
+  copying or deleting anything, names the symlink and tells you to remove it.
 
 Patterns in `exclude` use a small gitignore-like syntax: `*` within a path
 segment, `**` across segments, a trailing `/` for folders only, a leading `/`
@@ -416,6 +422,7 @@ vefkit archive [options]
   -m, --message <text>   commit message (default: "<area>: sync N files (+a ~m -d)")
       --index            include a browsable INDEX.md in the same commit
       --push             run "git push" after the commit
+      --pull             run "git pull --rebase" before planning (dry run only says so)
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
 
@@ -465,6 +472,33 @@ it works as a check in scripts.
 
 `vefkit archive` stages and commits the configured targets and, with `--index`,
 the root `INDEX.md`. Other uncommitted work in the archive repo is left alone.
+
+## Two machines
+
+An archive is often fed from more than one machine: a laptop and a desktop, or
+a laptop and a server that runs agents. Add `--pull` so the second machine
+catches up before vefkit plans anything:
+
+```bash
+vefkit archive --pull --push
+```
+
+`--pull` runs `git pull --rebase` in the archive repo **before** the plan, so
+the plan and mirror mode see the files the first machine added. If the repo has
+no upstream, vefkit says so and continues. `--dry-run --pull` only says that it
+would pull. If the working tree has uncommitted changes in the folders vefkit
+archives, or the rebase stops on a conflict, vefkit aborts the rebase, changes
+nothing and exits `3` with a message naming the repo and what to do: commit or
+stash those changes, or resolve the rebase by hand, then retry. Without the
+flag nothing is pulled.
+
+**Mirror mode caveat.** With the default `"mirror": true`, a file that exists
+only on the other machine is in the archive after the pull but not in this
+machine's source folders, so mirror mode plans to **delete** it. vefkit prints
+a warning when `--pull` is combined with mirror mode. To keep both machines'
+files, either set `"mirror": false` when they archive the same source folders,
+or give each machine its own `"to"` folder (for example `notes/laptop` and
+`notes/desktop`) so mirror mode only manages files that machine owns.
 
 ## Roadmap
 
