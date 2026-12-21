@@ -16,6 +16,7 @@ The source folders are never modified.
 Options:
   -n, --dry-run          show what would change, write nothing
   -m, --message <text>   commit message (default: "<area>: sync N files (+a ~m -d)")
+      --index            include a browsable INDEX.md in the same commit
       --push             run "git push" after the commit
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
@@ -31,6 +32,7 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
       options: {
         "dry-run": { type: "boolean", short: "n" },
         message: { type: "string", short: "m" },
+        index: { type: "boolean" },
         push: { type: "boolean" },
         config: { type: "string", short: "c" },
         verbose: { type: "boolean", short: "v" },
@@ -51,6 +53,7 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
       {
         dryRun: values["dry-run"],
         push: values.push,
+        index: values.index,
         message: values.message,
         verbose: values.verbose,
         configFile: config.file,

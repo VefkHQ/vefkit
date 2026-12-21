@@ -273,15 +273,19 @@ export function scanPlan(
   plans: readonly SourcePlan[],
   isAllowed: (repoRel: string) => boolean = () => false,
   maxBytes: number,
+  /** Let an index preview use the same bytes without opening sources again. */
+  onFile?: (rel: string, content: Buffer) => void,
 ): ScanResult {
   const result: ScanResult = { secrets: [], allowed: [], unscanned: [] };
   for (const plan of plans) {
     for (const file of [...plan.add, ...plan.modify]) {
-      if (isAllowed(file.rel)) {
-        result.allowed.push(file.rel);
-        continue;
-      }
-      const scan = scanFile(file.content ?? readFileSync(file.src), maxBytes);
+      const allowed = isAllowed(file.rel);
+      if (allowed) result.allowed.push(file.rel);
+      if (allowed && !onFile) continue;
+      const content = file.content ?? readFileSync(file.src);
+      onFile?.(file.rel, content);
+      if (allowed) continue;
+      const scan = scanFile(content, maxBytes);
       if (scan.unscanned) result.unscanned.push({ rel: file.rel, reason: scan.unscanned });
       if (scan.findings.length) result.secrets.push({ rel: file.rel, file: file.src ?? file.rel, findings: scan.findings });
     }

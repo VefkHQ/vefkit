@@ -8,6 +8,9 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit index` writes a browsable `INDEX.md` at the archive root, grouped by
+  area with the newest entries first. Use `vefkit archive --index` to include
+  it in the same commit as the archived files (#110). By @okanerturan.
 - `vefkit doctor --sessions` locates Antigravity, OpenCode, Muse Code, Claude
   Code, Codex, Cursor and Gemini CLI session files without reading their contents.
   Use `--home <folder>` to check a mounted backup. By @okanerturan in #170.

@@ -1,4 +1,5 @@
 import { closeSync, openSync, readSync } from "node:fs";
+import { markdownLabel, relativeLink } from "./markdown.js";
 
 export const MAX_SESSION_BYTES = 1024 * 1024 * 1024;
 const MAX_RECORD_BYTES = 16 * 1024 * 1024;
@@ -144,10 +145,7 @@ export function renderIndex(entries: SessionEntry[]): Buffer {
     if (b.date === "Undated") return -1;
     return a.date > b.date ? -1 : 1;
   }).map(({ name, date, title, size }) => {
-    // Preserve underscores inside identifiers while escaping Markdown delimiters.
-    const label = title.replace(/[\\[\]<>|&*~\x60]|(?<!\w)_|_(?!\w)/g, c => "&#" + c.charCodeAt(0) + ";");
-    const href = encodeURIComponent(name).replaceAll("(", "%28").replaceAll(")", "%29");
-    return "| " + date + " | [" + label + "](./" + href + ") | " + size + " |";
+    return "| " + date + " | [" + markdownLabel(title) + "](" + relativeLink(name) + ") | " + size + " |";
   });
   return Buffer.from(INDEX_HEADER + "| Start (UTC) | First prompt | Bytes |\n| --- | --- | ---: |\n" + rows.join("\n") + "\n");
 }
