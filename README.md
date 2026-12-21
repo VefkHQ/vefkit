@@ -77,6 +77,9 @@ vefkit archive                           # copy, scan, commit
 `vefkit init` takes any number of folders. Without one it writes a starter file
 with two placeholder sources for you to edit.
 
+To locate existing sessions before choosing a source, run
+[`vefkit doctor --sessions`](#find-saved-sessions).
+
 Just want to check a folder for secrets? `npx @vefkhq/vefkit scan .` needs no setup.
 
 Add `--push` to push after the commit. Without installing: `npx @vefkhq/vefkit archive --dry-run`.
@@ -128,6 +131,44 @@ too, but only when you name it: `vefkit archive --config vefkit.config.mjs`.
 vefkit never loads one just because it is in the folder, since loading it runs
 its code. Each command reads its own top-level key, so future commands will not
 collide with `archive`.
+
+### Find saved sessions
+
+Run `vefkit doctor --sessions` in the same environment as the agent. It checks
+file names without opening transcripts or databases, running an agent or loading
+a config. Each `✓` means at least one regular file matched the displayed path.
+A missing or inaccessible location gets a note. No git repo is required.
+
+The defaults below start at your home directory (`$HOME` on macOS and Linux,
+usually `%USERPROFILE%` on Windows). A tool running in WSL can have its own
+Linux home. Run the command in WSL to check that home.
+
+| Agent | Default path under the home directory |
+| --- | --- |
+| [Antigravity CLI (`agy`)](https://antigravity.google/docs/hooks/) | `.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl` |
+| Antigravity app and IDE | Same layout under `.gemini/antigravity` and `.gemini/antigravity-ide`, respectively |
+| [OpenCode](https://opencode.ai/docs/cli/) | `.local/share/opencode/opencode.db` |
+| [Muse Code](https://dev.meta.ai/docs/cookbook/deterministic-replay) | `.local/share/muse/sessions/YYYY/MM/DD/*/session.jsonl` |
+| [Claude Code](https://code.claude.com/docs/en/claude-directory) | `.claude/projects/*/*.jsonl` |
+| [Codex](https://developers.openai.com/codex/config-advanced/) | `.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` and `.codex/archived_sessions/rollout-*.jsonl`, including `.zst` copies |
+| [Cursor](https://forum.cursor.com/t/no-history-after-update-3-1-17/158566/7) | `.cursor/projects/*/agent-transcripts/*/*.jsonl` |
+| [Gemini CLI](https://geminicli.com/docs/cli/session-management/) | `.gemini/tmp/*/chats/session-*.jsonl` or `.json` |
+
+`XDG_DATA_HOME` replaces `.local/share` for OpenCode and Muse. A relative
+`OPENCODE_DB` starts in the OpenCode data folder. Use `opencode debug paths db`
+to confirm the active database, especially on a different release channel.
+`CLAUDE_CONFIG_DIR` and `CODEX_HOME` replace `.claude` and `.codex` respectively.
+[`GEMINI_CLI_HOME`](https://geminicli.com/docs/cli/enterprise/) sets the parent
+of `.gemini` for Gemini CLI.
+
+For a mounted backup, run `vefkit doctor --sessions --home "/path/to/saved home"`.
+Point it at the saved user directory. This checks default paths there and ignores
+the current machine's overrides. Linked directories in the backup are skipped.
+
+**Keep agent profiles and live databases out of your archive.** They can contain
+credentials and private context. This command only locates files. It leaves
+`archive.sources` unchanged. Use a dedicated folder of reviewed exports or the
+Claude Code conversion below.
 
 ### Archive Claude Code sessions as Markdown
 
@@ -350,6 +391,8 @@ vefkit scan [path...] [options]
 vefkit doctor [options]  check Node, git, the config, the archive repo and
                          every source folder; changes nothing
   -c, --config <path>    config file (default: ./vefkit.config.json)
+vefkit doctor --sessions [--home <folder>]
+                         locate session files in the current or a saved home
 ```
 
 `vefkit doctor` is the quickest way to find out why a first run fails:
