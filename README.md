@@ -30,6 +30,32 @@ up. The catch is that session logs are exactly where API keys get pasted.
 - Sources are read-only: vefkit never modifies or deletes anything in them
 - A secret blocks the whole run before a single file is copied
 
+## Why archive?
+
+[Claude Code](https://code.claude.com/docs/en/claude-directory) normally deletes
+local CLI transcripts older than 30 days. You can set `cleanupPeriodDays` in
+[`~/.claude/settings.json`](https://code.claude.com/docs/en/settings).
+
+vefkit skips raw `*.jsonl` transcripts by default. To keep selected sessions,
+copy them into a private export folder before cleanup. This example assumes
+`../exports` is next to the archive repo containing `vefkit.config.json`.
+
+```json
+{
+  "archive": {
+    "sources": [{ "from": "../exports", "to": "sessions" }],
+    "exclude": ["!*.jsonl"],
+    "mirror": false
+  }
+}
+```
+
+Run `vefkit archive --dry-run --verbose` first. Check which files would be
+copied or skipped. Raw transcripts can grow your git history quickly and
+contain secrets the scanner misses. Files over 10 MB are skipped by default.
+With `mirror: false`, the last archived copy stays in the current tree even
+if the source file disappears or grows past the limit.
+
 ## 30-second quickstart
 
 ```bash
