@@ -7,18 +7,16 @@ touch git.
 
 ## Reference numbers
 
-> **Not measured yet.** The table below is a placeholder until the maintainer
-> runs the benchmark on the reference machine and fills it in. Numbers from
-> any other machine are not comparable.
-
-Measured by @bycorekci on `<machine: CPU, RAM, disk>`, Node `<version>`,
-vefkit `<commit>`, `<date>`. Median of three runs.
+Apple M4 Pro (12 cores), 24 GB RAM, internal SSD, macOS 26.2, Node v24.22.2,
+commit 8e2f646, 23 Dec 2026, median of three runs:
 
 | scenario           | files |   MB | plan s | scan s | scan MB/s | peak MB |
 | ------------------ | ----: | ---: | -----: | -----: | --------: | ------: |
-| many small files   | 10000 | 38.6 |    TBD |    TBD |       TBD |     TBD |
-| few large files    |    50 |  250 |    TBD |    TBD |       TBD |     TBD |
-| pathological lines |     2 |  3.9 |    TBD |    TBD |       TBD |     TBD |
+| many small files   | 10000 | 38.6 |  0.192 |  3.006 |      12.8 |      76 |
+| few large files    |    50 |  250 |  0.008 | 16.743 |      14.9 |     281 |
+| pathological lines |     2 |  3.9 |  0.006 |   0.07 |      55.7 |      66 |
+
+Numbers from any other machine are not comparable.
 
 ## The scenarios
 
