@@ -23,6 +23,8 @@ export interface SecretFinding {
   rule: string;
   description: string;
   line: number;
+  /** 1-based character offset of the secret in the line */
+  column: number;
   /** redacted excerpt, safe to print */
   preview: string;
   /** official vendor page for revoking or rotating this credential */
@@ -176,10 +178,13 @@ export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RUL
         // report each secret once per line, by the most specific rule
         if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) continue;
         seen.add(secret);
+        const matchIndex = m.index ?? 0;
+        const groupOffset = rule.group !== undefined ? m[0].indexOf(secret) : 0;
         findings.push({
           rule: rule.id,
           description: rule.description,
           line: i + 1,
+          column: matchIndex + (groupOffset >= 0 ? groupOffset : 0) + 1,
           preview: redact(secret),
           ...(rule.rotate ? { rotate: rule.rotate } : {}),
         });

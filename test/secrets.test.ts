@@ -140,6 +140,28 @@ test("built-in rotate links are https URLs on official vendor domains", () => {
   assert.equal(ghFinding?.rotate, "https://github.com/settings/tokens");
 });
 
+test("reports 1-based column for start, middle, group rules, and long lines", () => {
+  const token = samples["github-token"]!;
+  assert.equal(scanText(token)[0]!.column, 1);
+  assert.equal(scanText(`prefix ${token}`)[0]!.column, 8);
+
+  const val = rep(MIXED, 20);
+  const assign = `const apiKey = "${val}";`;
+  const assignFinding = scanText(assign)[0]!;
+  assert.equal(assignFinding.rule, "generic-secret");
+  assert.equal(assignFinding.column, assign.indexOf(val) + 1);
+
+  const two = `${samples["aws-access-key"]} ${samples["stripe-key"]}`;
+  const twoFindings = scanText(two);
+  assert.equal(twoFindings.length, 2);
+  assert.ok(twoFindings[0]!.column < twoFindings[1]!.column);
+
+  const far = " ".repeat(4999) + token;
+  const farFinding = scanText(far)[0]!;
+  assert.equal(farFinding.line, 1);
+  assert.equal(farFinding.column, 5000);
+});
+
 test("vefkit-allow-next-line on the last line is harmless", () => {
   assert.deepEqual(scanText("clean line\n# vefkit-allow-next-line"), []);
 });
