@@ -144,6 +144,11 @@ release notes can credit its author.
 - `vefkit archive` converts Antigravity transcripts and selected OpenCode 2.x
   and Meta Muse Code CLI exports to Markdown. Set `sessionFormat` on each
   Markdown source. Existing Claude Code configs keep working. By @okanerturan in #176.
+- `vefkit archive` reports session coverage per Markdown source, counts
+  partial sessions and warns when earlier messages change or disappear.
+  Text and JSON reports separate skipped conversions from excluded files.
+  Use `--dry-run` to check before writing. With `--quiet`, rewrite warnings
+  still list the affected pages. By @okanerturan in #195.
 - `vefkit doctor --sessions` locates Antigravity, OpenCode, Muse Code, Claude
   Code, Codex, Cursor and Gemini CLI session files without reading their contents.
   Use `--home <folder>` to check a mounted backup. By @okanerturan in #170.
@@ -166,6 +171,8 @@ release notes can credit its author.
   them, while `.git` metadata is never walked. Only 1 MB of `.gitignore` is read;
   a larger or unreadable one is not applied and is reported in the output
   (#140, #155). By @OussamaBouali88 in #155.
+- `archive --push` names the fix when there is no remote or no upstream, and says the commit is saved locally (#102).
+
 - Secret scan now detects Discord webhook URLs (`discord-webhook`), redacting
   only the token portion (#100). By @AmmarJamil23 in #157.
 - `vefkit init <folder>...` writes a config with those folders as sources, so
