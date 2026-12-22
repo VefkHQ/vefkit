@@ -323,6 +323,17 @@ test("two machines with different areas write the same page; odd kept lines are 
   assert.doesNotMatch(after, /&#38;#38;/);
 });
 
+test("a broken line with many encoded brackets in an old INDEX.md does not stall the run", async (t) => {
+  const { write, index, page } = setup(t);
+  write("archive/notes/x(1).md", "# X");
+  assert.equal(await index(), 0);
+  write("archive/INDEX.md", page() + `- 2026-12-01 [x](./${"%28".repeat(5000)} )\n`);
+  const start = Date.now();
+  assert.equal(await index(), 0);
+  assert.ok(Date.now() - start < 5000);
+  assert.match(page(), /\(\.\/notes\/x%281%29\.md\)/);
+});
+
 test("index.extraFolders lists a hand-kept folder, and rejects a folder inside a source target", async (t) => {
   const { root, repo, write, page, log } = setup(t);
   write("custom-x.json", JSON.stringify({

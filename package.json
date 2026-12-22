@@ -42,6 +42,7 @@
     "build": "tsc -p tsconfig.json",
     "prepare": "node scripts/prepare.mjs",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "bench": "node bench/run.mjs",
     "test": "tsc -p tsconfig.test.json && node --test .test-build/test/*.test.js",
     "coverage": "c8 --include='.test-build/src/**' --reporter=text npm test",
     "prepublishOnly": "npm run build && npm test"

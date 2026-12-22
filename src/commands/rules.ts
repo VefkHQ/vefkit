@@ -2,7 +2,13 @@ import { parseArgs } from "node:util";
 import { SECRET_RULES } from "../archive/secrets.js";
 import { LINT_RULES } from "../lint/rules/index.js";
 import { defaultSeverity } from "../lint/types.js";
-import type { Command } from "./types.js";
+import type { Command, OptionSpec } from "./types.js";
+
+const options = {
+  format: { type: "string", value: ["text", "json"] },
+  lint: { type: "boolean" },
+  help: { type: "boolean", short: "h" },
+} as const satisfies Readonly<Record<string, OptionSpec>>;
 
 export const rulesCommand: Command = {
   name: "rules",
@@ -18,15 +24,13 @@ Options:
       --format <text|json>  aligned text (default), or JSON with each rule's pattern
   -h, --help                show this help`,
 
+  options,
+
   async run({ argv, log }) {
     const { values } = parseArgs({
       args: argv,
       allowPositionals: false,
-      options: {
-        format: { type: "string" },
-        lint: { type: "boolean" },
-        help: { type: "boolean", short: "h" },
-      },
+      options,
     });
     if (values.help) {
       log(this.usage);
