@@ -14,6 +14,10 @@ Archive your AI sessions into git, and block any secret before a single file is 
 npm install -g @vefkhq/vefkit
 ```
 
+This README follows `main`. Features listed under *Unreleased* in the
+[CHANGELOG](CHANGELOG.md), such as Markdown sessions, `vefkit doctor` and
+`scan --gitignore`, ship in the next npm release.
+
 [30-second quickstart ↓](#30-second-quickstart)
 
 **`vefkit archive`** copies your AI session exports, agent outputs and project
@@ -28,7 +32,39 @@ up. The catch is that session logs are exactly where API keys get pasted.
 
 - Zero runtime dependencies, Node 20+
 - Sources are read-only: vefkit never modifies or deletes anything in them
-- A secret blocks the whole run before a single file is copied
+- A secret blocks the whole run before a single file is copied, and each
+  finding links to the provider page where you rotate the key
+- [Antigravity, OpenCode and Muse Code](#archive-antigravity-opencode-and-muse-code-sessions)
+  can each have their own Markdown archive
+- Claude Code transcripts can be archived as readable Markdown pages with a
+  project index ([how](#archive-claude-code-sessions-as-markdown))
+- [Browse the whole archive](#browse-the-whole-archive) from one Markdown page
+
+## Why archive?
+
+[Claude Code](https://code.claude.com/docs/en/claude-directory) normally deletes
+local CLI transcripts older than 30 days. You can set `cleanupPeriodDays` in
+[`~/.claude/settings.json`](https://code.claude.com/docs/en/settings).
+
+vefkit skips raw `*.jsonl` transcripts by default. To keep selected sessions,
+copy them into a private export folder before cleanup. This example assumes
+`../exports` is next to the archive repo containing `vefkit.config.json`.
+
+```json
+{
+  "archive": {
+    "sources": [{ "from": "../exports", "to": "sessions" }],
+    "exclude": ["!*.jsonl"],
+    "mirror": false
+  }
+}
+```
+
+Run `vefkit archive --dry-run --verbose` first. Check which files would be
+copied or skipped. Raw transcripts can grow your git history quickly and
+contain secrets the scanner misses. Files over 10 MB are skipped by default.
+With `mirror: false`, the last archived copy stays in the current tree even
+if the source file disappears or grows past the limit.
 
 ## 30-second quickstart
 
@@ -51,9 +87,43 @@ vefkit archive                           # copy, scan, commit
 `vefkit init` takes any number of folders. Without one it writes a starter file
 with two placeholder sources for you to edit.
 
+To locate existing sessions before choosing a source, run
+[`vefkit doctor --sessions`](#find-saved-sessions).
+
 Just want to check a folder for secrets? `npx @vefkhq/vefkit scan .` needs no setup.
 
-Add `--push` to push after the commit. Without installing: `npx @vefkhq/vefkit archive --dry-run`.
+Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first
+(see [Two machines](#two-machines)). Without installing: `npx @vefkhq/vefkit archive --dry-run`.
+
+## Browse the whole archive
+
+Run these commands in your archive repo to preview the number of entries per
+area, then write `INDEX.md` at the root.
+
+```bash
+vefkit index --dry-run
+vefkit index
+```
+
+Open `INDEX.md` locally or in your git host's Markdown viewer. Each area has
+links to its files, newest first. The standalone command reads only the
+configured target folders. It works with the source drive disconnected and
+leaves staging and committing to you.
+
+To update the page and commit it with the next batch of files, run
+`vefkit archive --index`. Add `--dry-run` to preview additions and removals
+without writing anything. The root page links to any per-project session
+indexes. A hand-written root `INDEX.md` must be moved before the first run.
+
+- Each date is the UTC day of the first Git commit that added the path. Files
+  without history use their modification time. New files in `archive --index`
+  use the upcoming commit date. Ties are sorted by path.
+- Link text comes from the first Markdown heading or the file name without
+  its extension. Binary files, raw JSONL and files above `maxFileSize` are
+  listed by name. Symlinks and protected files are skipped.
+- Both commands scan the generated page for secrets, including titles from
+  files in `allowSecrets`. The page must fit within `maxFileSize`. A repeat
+  run with the same entries leaves the file untouched.
 
 ## Configuration
 
@@ -82,10 +152,16 @@ archive repo itself). Use `--config <path>` to point elsewhere.
 | `sources[].from` | required | Folder to copy from. Missing folders are skipped with a note. |
 | `sources[].to` | required | Folder inside the archive repo. Must stay inside the repo. |
 | `sources[].area` | first segment of `to` | The `<area>` in the commit message. |
+| `sources[].sessions` | off | Set to `"markdown"` to convert sessions into pages and a folder index. |
+| `sources[].sessionFormat` | `"claude-code"` | In Markdown mode, select `"claude-code"`, `"antigravity"`, `"opencode"` or `"muse"`. |
+| `sources[].toolResultLines` | `20` | Claude Code only. Lines to keep per tool result. Use `0` to omit result text. |
 | `exclude` | `[]` | Extra patterns, added to the built-in list below. |
 | `allowSecrets` | `[]` | Patterns for files that are archived without a secret scan. See below. |
 | `maxFileSize` | `10MB` | Larger files are skipped. |
 | `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). |
+
+Unknown keys inside `archive` or a `sources[]` entry are rejected with a
+`did you mean` hint, so a typo like `exlude` cannot silently turn a rule off.
 
 The `$schema` line is optional. `vefkit init` writes it, and editors that
 understand JSON Schema (VS Code, JetBrains, Zed) use it for completion and
@@ -97,6 +173,144 @@ too, but only when you name it: `vefkit archive --config vefkit.config.mjs`.
 vefkit never loads one just because it is in the folder, since loading it runs
 its code. Each command reads its own top-level key, so future commands will not
 collide with `archive`.
+
+### Find saved sessions
+
+Run `vefkit doctor --sessions` in the same environment as the agent. It checks
+file names without opening transcripts or databases, running an agent or loading
+a config. Each `✓` means at least one regular file matched the displayed path.
+A missing or inaccessible location gets a note. No git repo is required.
+
+The defaults below start at your home directory (`$HOME` on macOS and Linux,
+usually `%USERPROFILE%` on Windows). A tool running in WSL can have its own
+Linux home. Run the command in WSL to check that home.
+
+| Agent | Default path under the home directory |
+| --- | --- |
+| [Antigravity CLI (`agy`)](https://antigravity.google/docs/hooks/) | `.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl` |
+| Antigravity app and IDE | Same layout under `.gemini/antigravity` and `.gemini/antigravity-ide`, respectively |
+| [OpenCode](https://opencode.ai/docs/cli/) | `.local/share/opencode/opencode.db` |
+| [Muse Code](https://dev.meta.ai/docs/cookbook/deterministic-replay) | `.local/share/muse/sessions/YYYY/MM/DD/*/session.jsonl` |
+| [Claude Code](https://code.claude.com/docs/en/claude-directory) | `.claude/projects/*/*.jsonl` |
+| [Codex](https://developers.openai.com/codex/config-advanced/) | `.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` and `.codex/archived_sessions/rollout-*.jsonl`, including `.zst` copies |
+| [Cursor](https://forum.cursor.com/t/no-history-after-update-3-1-17/158566/7) | `.cursor/projects/*/agent-transcripts/*/*.jsonl` |
+| [Gemini CLI](https://geminicli.com/docs/cli/session-management/) | `.gemini/tmp/*/chats/session-*.jsonl` or `.json` |
+
+`XDG_DATA_HOME` replaces `.local/share` for OpenCode and Muse. A relative
+`OPENCODE_DB` starts in the OpenCode data folder. Use `opencode debug paths db`
+to confirm the active database, especially on a different release channel.
+`CLAUDE_CONFIG_DIR` and `CODEX_HOME` replace `.claude` and `.codex` respectively.
+[`GEMINI_CLI_HOME`](https://geminicli.com/docs/cli/enterprise/) sets the parent
+of `.gemini` for Gemini CLI.
+
+For a mounted backup, run `vefkit doctor --sessions --home "/path/to/saved home"`.
+Point it at the saved user directory. This checks default paths there and ignores
+the current machine's overrides. Linked directories in the backup are skipped.
+
+**Keep agent profiles and live databases out of your archive.** They can contain
+credentials and private context. This command only locates files. It leaves
+`archive.sources` unchanged. Configure each session source separately as shown below.
+
+### Archive Claude Code sessions as Markdown
+
+Use a dedicated target for a folder of [Claude Code transcripts](https://code.claude.com/docs/en/claude-directory).
+This example keeps past sessions in the index after the original files disappear.
+
+```json
+{
+  "archive": {
+    "sources": [
+      {
+        "from": "~/Documents/claude-exports",
+        "to": "sessions",
+        "sessions": "markdown",
+        "toolResultLines": 20
+      }
+    ],
+    "mirror": false
+  }
+}
+```
+
+Run `vefkit archive --dry-run --verbose` to review the plan. Each
+`project/id.jsonl` becomes `sessions/project/id.session.md`. Files directly in
+the source folder work too. Each folder gets an `INDEX.md` with the UTC start,
+first prompt and size in bytes. Unchanged pages keep their modification times.
+
+This mode reads JSONL without a `!*.jsonl` rule. Explicit exclusions still
+apply. It writes only Markdown. It keeps conversation text, tool names and
+result excerpts with an omission count. It skips setup messages, compaction
+summaries, reasoning, tool inputs, images, subagents and workflow journals.
+
+The secret scan checks the generated pages and indexes before any copy.
+A finding blocks the run and points to the Markdown line. `allowSecrets`
+does not apply to these outputs. Keep the archive private. Transcripts and
+index titles can still contain sensitive information.
+
+Inputs are read one line at a time, up to 1 GiB per file and 16 MiB per
+record. `maxFileSize` limits each generated file. If a transcript is incomplete,
+unreadable as JSONL or over a limit, vefkit reports the skip and keeps the
+previous page and index entry, even in mirror mode. An oversized index stops
+the run before any files are copied.
+
+### Archive Antigravity, OpenCode and Muse Code sessions
+
+Choose the sources you need and give each one a separate target. Keep JSON
+exports in private folders outside Git. They can contain tool inputs, reasoning
+and private context even after redaction. Always set `"sessions": "markdown"`
+for these folders. Ordinary copy mode can commit the raw JSON.
+
+```json
+{
+  "archive": {
+    "mirror": false,
+    "sources": [
+      {
+        "from": "~/.gemini/antigravity-cli/brain",
+        "to": "agy",
+        "sessions": "markdown",
+        "sessionFormat": "antigravity"
+      },
+      {
+        "from": "~/session-exports/opencode",
+        "to": "opencode",
+        "sessions": "markdown",
+        "sessionFormat": "opencode"
+      },
+      {
+        "from": "~/session-exports/muse",
+        "to": "muse",
+        "sessions": "markdown",
+        "sessionFormat": "muse"
+      }
+    ]
+  }
+}
+```
+
+- **Antigravity** reads only `<id>/.system_generated/logs/transcript.jsonl`
+  under the selected `brain` folder. For the app or IDE, use its own `brain`
+  folder from [Find saved sessions](#find-saved-sessions). Each conversation
+  becomes `<id>.session.md`. The Claude Code JSONL size limits also apply here.
+- **[OpenCode 2.x](https://opencode.ai/docs/cli/commands/)** writes JSON to
+  standard output with `opencode session export <id>`. Save that output as
+  `<id>.json`. Exports with `[redacted:text:…]` placeholders from `--sanitize`
+  are skipped because the conversation text is missing.
+- **[Meta Muse Code CLI](https://dev.meta.ai/docs/cookbook/audit-agent-sessions)**
+  supports `muse export --session <id> --redacted --out <file.json>`. Use a
+  version 1 JSON export with one root session. This reader skips child sessions
+  and does not read the Muse desktop app's data.
+
+Save one JSON file per session directly in the export folder or one project
+folder below it. Each `project/id.json` becomes `project/id.session.md`.
+The input limit is 32 MiB per JSON export. vefkit never runs the agents or
+opens their live databases.
+
+Run `vefkit archive --dry-run --verbose` to review the plan and skipped files.
+These three readers keep only user and assistant text. A page can contain just
+the prompt if no supported reply was recorded. Missing prompts and invalid
+exports leave the previous page and index entry intact. The secret scan and
+`maxFileSize` apply to both pages and indexes. Keep the archive private.
 
 ### What is never copied
 
@@ -111,7 +325,12 @@ Built in, no configuration needed:
   `*.wav`, `*.mp3`, `*.m4a`, `*.aac`, `*.flac`, `*.ogg`, `*.aif(f)`, `*.aep`,
   `*.psd`, `*.zip`, `*.tar`, `*.tgz`, `*.bz2`, `*.xz`, `*.7z`, `*.rar`, `*.dmg`
 - **Raw transcripts:** `*.jsonl`, `*.jsonl.gz`
-- Anything larger than `maxFileSize`, symlinks, `.DS_Store`
+- Anything larger than `maxFileSize`, `.DS_Store`
+- **Symlinks:** never followed. On the source side a symlink is skipped and
+  counted on the plan line next to excluded files (`--verbose` names each one).
+  In the archive repo, vefkit refuses to write or delete through a symlink: if
+  a target folder or any folder below it is a symlink, the run stops before
+  copying or deleting anything, names the symlink and tells you to remove it.
 
 Patterns in `exclude` use a small gitignore-like syntax: `*` within a path
 segment, `**` across segments, a trailing `/` for folders only, a leading `/`
@@ -171,6 +390,7 @@ and the kind of secret, with the value redacted:
 ✗ Secret scan blocked the commit: 1 finding in 1 file.
   /Users/you/Documents/notes/deploy.md
     line 14: GitHub token [github-token]  ghp_******** (40 chars)
+    rotate GitHub token: https://github.com/settings/tokens
 
   Nothing was copied or committed. To fix it:
     - remove or rotate the secret in the source file, or
@@ -216,6 +436,7 @@ The same rules run on their own, with no config file and no git repo:
 npx @vefkhq/vefkit scan .          # the current folder
 vefkit scan notes/ deploy.md       # folders and single files
 vefkit scan . --exclude "vendor/"  # can be repeated
+vefkit scan . --gitignore          # also skip what .gitignore ignores
 ```
 
 ```text
@@ -236,6 +457,22 @@ checked, and `scan` lists it by name under "Not checked for secrets". A run
 that did not check some file never prints "clean". The exit code is `1` when
 something is found, so it works in scripts.
 
+`--gitignore` is off by default: a file git would ignore can still hold a live
+secret, so the default looks at it. With the flag, each scanned folder's root
+`.gitignore` adds its patterns to that folder's excludes and those files are
+counted as `ignored by .gitignore` in the skipped summary. Only the root file
+is read (not nested or global ignore files), no git command runs and no git
+repo is needed. A file passed directly as a path is always scanned even if a
+pattern matches it, and an explicit `-e` still wins over a `.gitignore` line.
+The patterns use the same matcher as `exclude`: `*`, `**`, `?`, a trailing `/`,
+a leading `/` and a leading `!` with last match winning. Character classes and
+backslash escapes are not supported: those lines are ignored and listed with
+`--verbose`. Protected credential files (`.env`, keys, ...) are always scanned
+with the flag too — whether a `.gitignore` line names them directly or ignores
+the folder holding them — though git metadata (`.git/`) is never walked and an
+explicit `-e` still wins. Only the first 1 MB of `.gitignore` is read; a larger
+or unreadable one is not applied and is reported in the output.
+
 To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 
 ## Commands and options
@@ -244,9 +481,15 @@ To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 vefkit archive [options]
   -n, --dry-run          show what would change, write nothing
   -m, --message <text>   commit message (default: "<area>: sync N files (+a ~m -d)")
+      --index            include a browsable INDEX.md in the same commit
       --push             run "git push" after the commit
+      --pull             run "git pull --rebase" before planning (dry run only says so)
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
+
+vefkit index [options]   write INDEX.md at the archive root
+  -n, --dry-run          count entries by area and scan without writing
+  -c, --config <path>    config file (default: ./vefkit.config.json)
 
 vefkit init [folder...] [options]
   -f, --force             overwrite an existing vefkit.config.json
@@ -254,11 +497,15 @@ vefkit init [folder...] [options]
 
 vefkit scan [path...] [options]
   -e, --exclude <pattern>  skip matching files or folders; can be repeated
+      --gitignore          apply each folder's root .gitignore as excludes
+      --as-archive         also skip secret files and transcripts, as archive does
   -v, --verbose            list every skipped file
 
 vefkit doctor [options]  check Node, git, the config, the archive repo and
                          every source folder; changes nothing
   -c, --config <path>    config file (default: ./vefkit.config.json)
+vefkit doctor --sessions [--home <folder>]
+                         locate session files in the current or a saved home
 ```
 
 If the only config is `vefkit.config.mjs` or `vefkit.config.js`, `init` refuses
@@ -281,12 +528,42 @@ to create a second config even with `--force`.
 
 It exits `1` when a check fails; a line that starts with `!` is advice only.
 
+A mistyped command gets a hint: `vefkit archvie` prints `Did you mean "archive"?`
+before the help.
+
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
 error, `3` git or file system error. `--dry-run` also exits `1` on a secret, so
 it works as a check in scripts.
 
-Only the configured target folders are staged and committed. Other uncommitted
-work in the archive repo is left alone.
+`vefkit archive` stages and commits the configured targets and, with `--index`,
+the root `INDEX.md`. Other uncommitted work in the archive repo is left alone.
+
+## Two machines
+
+An archive is often fed from more than one machine: a laptop and a desktop, or
+a laptop and a server that runs agents. Add `--pull` so the second machine
+catches up before vefkit plans anything:
+
+```bash
+vefkit archive --pull --push
+```
+
+`--pull` runs `git pull --rebase` in the archive repo **before** the plan, so
+the plan and mirror mode see the files the first machine added. If the repo has
+no upstream, vefkit says so and continues. `--dry-run --pull` only says that it
+would pull. If the working tree has uncommitted changes in the folders vefkit
+archives, or the rebase stops on a conflict, vefkit aborts the rebase, changes
+nothing and exits `3` with a message naming the repo and what to do: commit or
+stash those changes, or resolve the rebase by hand, then retry. Without the
+flag nothing is pulled.
+
+**Mirror mode caveat.** With the default `"mirror": true`, a file that exists
+only on the other machine is in the archive after the pull but not in this
+machine's source folders, so mirror mode plans to **delete** it. vefkit prints
+a warning when `--pull` is combined with mirror mode. To keep both machines'
+files, either set `"mirror": false` when they archive the same source folders,
+or give each machine its own `"to"` folder (for example `notes/laptop` and
+`notes/desktop`) so mirror mode only manages files that machine owns.
 
 ## Roadmap
 
@@ -319,13 +596,15 @@ Thank you to everyone who has built vefkit.
   <img src="https://contrib.rocks/image?repo=VefkHQ/vefkit" alt="Avatars of the people who have contributed to vefkit">
 </a>
 
-- [@mydd7](https://github.com/mydd7): UTF-16 and BOM decoding before the secret scan (#76) and the skipped-files summary (#66)
+- [@OussamaBouali88](https://github.com/OussamaBouali88): hard excludes and protected files no config can override (#113, #147, #149), `scan --gitignore` (#155), command typo suggestions (#154), seeded property tests for the scanner (#156) and normalised file modes (#90)
+- [@viftode4](https://github.com/viftode4): scanning the bytes that are actually committed (#162), scanning inside gzip files (#137), reading `.env`, key files and transcripts in `vefkit scan` (#161) and bounded scan rules (#135)
+- [@okanerturan](https://github.com/okanerturan): Claude Code sessions as Markdown with a project index (#169) and the transcript retention guide (#168)
+- [@AmmarJamil23](https://github.com/AmmarJamil23): rotation links for findings (#167), the Discord webhook rule (#157) and the PR template and README cleanup (#158, #159)
+- [@mydd7](https://github.com/mydd7): UTF-16 and BOM decoding before the secret scan (#76), the skipped-files summary (#66) and unknown config key errors (#62)
+- [@Moaz-Khur](https://github.com/Moaz-Khur): the First contribution (#93) and Contributors (#95) sections, the private reporting form and scope in SECURITY.md (#94), and GitHub Actions pinned to commit SHAs (#96)
 - [@sapeya-dev](https://github.com/sapeya-dev): Telegram bot token (#75) and Twilio API key SID (#63) secret rules
 - [@Divyanshgupta2580](https://github.com/Divyanshgupta2580): the `vefkit-allow-next-line` marker (#46)
 - [@2k5shubham](https://github.com/2k5shubham): the public roadmap board link (#45)
-- [@Moaz-Khur](https://github.com/Moaz-Khur): the First contribution (#93) and Contributors (#95) sections, the private reporting form and scope in SECURITY.md (#94), and GitHub Actions pinned to commit SHAs (#96)
-- [@OussamaBouali88](https://github.com/OussamaBouali88): normalised file modes for archived files (#90) and hard excludes that no config can override (#113)
-- [@viftode4](https://github.com/viftode4): bounded the `generic-secret` and `url-credentials` rules so long lines cannot slow the scan down (#135)
 
 If vefkit helped you, a star on GitHub helps other people find it.
 

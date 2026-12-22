@@ -1,0 +1,213 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
+import { runArchive } from "../src/archive/run.js";
+import { archiveCommand } from "../src/commands/archive.js";
+import { indexCommand } from "../src/commands/catalog.js";
+import { commands } from "../src/commands/index.js";
+import { parseArchiveConfig } from "../src/config.js";
+
+Object.assign(process.env, {
+  GIT_AUTHOR_NAME: "vefkit test", GIT_AUTHOR_EMAIL: "test@vefkit.invalid",
+  GIT_COMMITTER_NAME: "vefkit test", GIT_COMMITTER_EMAIL: "test@vefkit.invalid",
+  GIT_CONFIG_GLOBAL: path.join(tmpdir(), "vefkit-no-global-gitconfig"), GIT_CONFIG_NOSYSTEM: "1",
+});
+
+const token = "ghp" + "_" + "aB3dE5gH7jK9mN1pQ".repeat(3).slice(0, 36);
+
+function setup(t: TestContext) {
+  const root = mkdtempSync(path.join(tmpdir(), "vefkit-index-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = path.join(root, "archive");
+  const output = path.join(repo, "INDEX.md");
+  const page = () => readFileSync(output, "utf8");
+  const write = (rel: string, content: string | Buffer) => {
+    const file = path.join(root, rel);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, content);
+    return file;
+  };
+  mkdirSync(repo);
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+  git("init", "-q");
+  const archive = { repo, sources: [
+    { from: "source", to: "work/design", area: "art" },
+    { from: "other", to: "notes" },
+  ] };
+  write("custom.json", JSON.stringify({ archive }));
+  const config = parseArchiveConfig(archive, root);
+  const lines: string[] = [];
+  const log = (line: string) => lines.push(line);
+  const index = (...args: string[]) => indexCommand.run({ cwd: root, argv: ["-c", "custom.json", ...args], log });
+  return { root, repo, output, page, write, git, config, log, lines, index };
+}
+
+test("index walks targets only, previews counts, and preserves an unchanged page", async (t) => {
+  const { repo, output, write, lines, index, page, git } = setup(t);
+  assert.ok(commands.includes(indexCommand));
+  write("source/outside.md", "# Never show this");
+  write("archive/outside.md", "# Keep out");
+  write("archive/work/design/folder/a #1 (résumé)%.md", "Intro\n\n## My logo ###\n");
+  write("archive/notes/file.bin", Buffer.from([0, 10, 35, 32, 120]));
+  const fallback = write("archive/notes/quick.txt", "plain");
+  utimesSync(fallback, 946684800, 946684800);
+  assert.equal(await index("--dry-run"), 0);
+  assert.match(lines.join("\n"), /art: 1 entry.*notes: 2 entries/s);
+  assert.ok(!existsSync(output));
+  assert.equal(await index(), 0);
+  const first = page();
+  assert.match(first, /## art\n\n- .*\[My logo\]/);
+  assert.ok(first.includes("a%20%231%20%28r%C3%A9sum%C3%A9%29%25.md"));
+  assert.ok(first.includes("2000-01-01 [quick](./notes/quick.txt)"));
+  assert.ok(first.includes("[file.bin](./notes/file.bin)"));
+  assert.doesNotMatch(first, /Keep out|Never show/);
+  const links = [...first.matchAll(/\]\((\.\/[^)]+)\)/g)];
+  assert.equal(links.length, 3);
+  for (const [, link] of links) assert.ok(existsSync(path.join(repo, decodeURIComponent(link!))));
+  assert.equal(git("ls-files"), "");
+  utimesSync(output, 1, 1);
+  await index();
+  assert.equal(page(), first);
+  assert.equal(statSync(output).mtimeMs, 1000);
+  write("archive/notes/third.md", "# Another");
+  await index();
+  assert.equal(page().replace(/^- .*\[Another\].*\n/m, ""), first);
+});
+
+test("index uses the first addition, even across edits, removal and re-addition", async (t) => {
+  const { write, index, page, git } = setup(t);
+  const commit = (day: number) => {
+    git("add", "notes");
+    git("commit", "-qm", "snapshot", "--date", `2023-02-0${day}T11:00:00Z`);
+  };
+  write("archive/notes/a.md", "# Initial");
+  commit(1);
+  write("archive/notes/b.md", "# Newer");
+  write("archive/notes/c.md", "# Same day");
+  commit(2);
+  git("rm", "-q", "notes/a.md");
+  commit(3);
+  write("archive/notes/a.md", "# Restored");
+  write("archive/notes/b.md", "# Edited");
+  commit(4);
+  await index();
+  assert.deepEqual(page().split("\n").filter((l) => l.startsWith("- ")), [
+    "- 2023-02-02 [Edited](./notes/b.md)",
+    "- 2023-02-02 [Same day](./notes/c.md)",
+    "- 2023-02-01 [Restored](./notes/a.md)",
+  ]);
+});
+
+test("index escapes headings and file names, skips fenced examples and reads Setext headings", async (t) => {
+  const { write, index, page } = setup(t);
+  write("archive/notes/escape.md", "~~~md\n# Example\n~~~\n# [x](https://example.org) `ok` <script> & | *bold*");
+  write("archive/notes/[file].md", "text");
+  write("archive/notes/another.md", "---\ntitle: sample\n---\nReal title\n==========\n");
+  write("archive/notes/raw.jsonl", "# Never a title");
+  await index();
+  assert.doesNotMatch(page(), /\[x\]|<script>|`ok`|\*bold\*|\[file\]|Example|Never a title/);
+  assert.ok(page().includes("&#91;x&#93;(https://example.org) &#96;ok&#96; &#60;script&#62;"));
+  assert.ok(page().includes("[Real title]"));
+  assert.ok(page().includes("[raw.jsonl]"));
+});
+
+test("archive --index commits the page and copies together, then stays clean", async (t) => {
+  const { root, write, git, output, lines, page, log, index } = setup(t);
+  const archive = (...args: string[]) => archiveCommand.run({
+    cwd: root, argv: ["-c", "custom.json", "--index", ...args], log,
+  });
+  const file = write("source/design.md", "# Main idea");
+  utimesSync(file, 1, 1);
+  write("archive/unrelated.md", "staged separately");
+  git("add", "unrelated.md");
+  assert.equal(await archive("-n"), 0);
+  assert.ok(lines.includes("    art: 1 entry"));
+  assert.ok(!existsSync(output));
+  assert.equal(await archive(), 0);
+  assert.equal(git("ls-tree", "-r", "--name-only", "HEAD"), "INDEX.md\nwork/design/design.md");
+  assert.equal(git("diff", "--cached", "--name-only"), "unrelated.md");
+  assert.equal(git("log", "-1", "--format=%s"), "art: sync 2 files (+2 ~0 -0)");
+  const firstDate = new Date(Number(git("log", "-1", "--format=%at")) * 1000);
+  assert.ok(page().includes(firstDate.toISOString().slice(0, 10)));
+  const first = page();
+  await index();
+  assert.equal(page(), first);
+  await archive();
+  assert.equal(git("rev-list", "--count", "HEAD"), "1");
+  rmSync(file);
+  await archive();
+  assert.doesNotMatch(page(), /Main idea/);
+  assert.equal(git("show", "HEAD:INDEX.md"), page().trim());
+});
+
+test("both commands scan the generated index, even for an allowed input", async (t) => {
+  const { config, write, lines, log, index, output, repo, git } = setup(t);
+  write("archive/notes/old.md", "# " + token);
+  assert.equal(await index(), 1);
+  assert.ok(!existsSync(output));
+  rmSync(path.join(repo, "notes/old.md"));
+  write("source/allowed.md", "# " + token);
+  config.allowSecrets = ["*.md"];
+  for (const dryRun of [true, false]) {
+    const result = runArchive(config, { index: true, dryRun }, log);
+    assert.equal(result.status, "blocked");
+    assert.equal(result.secrets[0]!.rel, "INDEX.md");
+  }
+  assert.ok(!existsSync(output));
+  assert.ok(!existsSync(path.join(repo, "work")));
+  assert.equal(git("ls-files"), "");
+  assert.ok(!lines.join("\n").includes(token));
+});
+
+test("archive indexes the actual copy and merges targets with the same area", (t) => {
+  const { config, log, write, page } = setup(t);
+  config.sources[1]!.area = "art";
+  write("source/new.md", "# Before");
+  write("other/other.md", "# Separate");
+  runArchive(config, { index: true, beforeCopy: () => write("source/new.md", "# After") }, log);
+  assert.equal(page().match(/## art/g)?.length, 1);
+  assert.match(page(), /\[After\]/);
+  assert.match(page(), /\[Separate\]/);
+  assert.doesNotMatch(page(), /Before/);
+});
+
+test("index preserves a hand-written root page and never follows linked targets", async (t) => {
+  const { repo, write, index, output, page } = setup(t);
+  write("archive/INDEX.md", "mine");
+  await assert.rejects(index(), /Refusing to overwrite/);
+  assert.equal(page(), "mine");
+  rmSync(output);
+  write("live/design/file.md", "# Outside");
+  symlinkSync(path.resolve(repo, "../live"), path.join(repo, "work"), "junction");
+  await assert.rejects(index(), /Expected an archive directory/);
+  assert.ok(!existsSync(output));
+});
+
+test("archive --index leaves the per-project session index intact", (t) => {
+  const { repo, write, config, page, log, git } = setup(t);
+  config.sources[0]!.sessions = "markdown";
+  write("source/garden/id.jsonl", JSON.stringify({ type: "user", message: { content: "Plant a tree" } }));
+  assert.equal(runArchive(config, { index: true }, log).status, "committed");
+  const project = readFileSync(path.join(repo, "work/design/garden/INDEX.md"), "utf8");
+  assert.ok(project.includes("[Plant a tree](./id.session.md)"));
+  assert.ok(page().includes("[Claude Code sessions](./work/design/garden/INDEX.md)"));
+  assert.ok(page().includes("[Claude Code session](./work/design/garden/id.session.md)"));
+  assert.equal(runArchive(config, { index: true }, log).status, "no-changes");
+  assert.equal(git("status", "--porcelain"), "");
+});
+
+test("a heading that changes after the preview cannot put a secret in the index", (t) => {
+  const { config, write, output, log, lines, git } = setup(t);
+  write("source/file.md", "# Original");
+  const result = runArchive(config, { index: true, beforeCopy: () => write("source/file.md", "# " + token) }, log);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.secrets[0]!.rel, "INDEX.md");
+  assert.ok(!existsSync(output));
+  assert.ok(!lines.join("\n").includes(token));
+  assert.equal(git("ls-files"), "");
+});

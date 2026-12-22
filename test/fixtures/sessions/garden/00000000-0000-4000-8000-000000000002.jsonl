@@ -1,0 +1,5 @@
+{"type":"mode","sessionId":"00000000-0000-4000-8000-000000000002"}
+{"type":"user","timestamp":"2026-01-02T00:00:07Z","sessionId":"00000000-0000-4000-8000-000000000002","message":{"role":"user","content":"Check the updated list."}}
+{"type":"assistant","timestamp":"2026-01-02T00:00:08Z","sessionId":"00000000-0000-4000-8000-000000000002","message":{"role":"assistant","content":[{"type":"tool_use","name":"Read","id":"callB","input":{"file_path":"colors.txt"}}],"id":"m3"}}
+{"type":"user","timestamp":"2026-01-02T00:00:09Z","sessionId":"00000000-0000-4000-8000-000000000002","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"callB","content":[{"type":"text","text":"yellow"}]},{"type":"text","text":"Count yellow twice."}]}}
+{"type":"assistant","timestamp":"2026-01-02T00:00:10Z","sessionId":"00000000-0000-4000-8000-000000000002","message":{"role":"assistant","content":[{"type":"text","text":"Two yellow entries."}],"id":"m4"}}

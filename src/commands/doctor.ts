@@ -1,7 +1,10 @@
 import { accessSync, constants, lstatSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
 import { parseArgs } from "node:util";
 import * as git from "../archive/git.js";
-import { loadConfig, type VefkitConfig } from "../config.js";
+import { ConfigError, expandHome, loadConfig, type VefkitConfig } from "../config.js";
+import { sessionLocations } from "../session-locations.js";
 import type { Command } from "./types.js";
 
 /** Oldest supported Node major version; the same as `engines.node` in package.json. */
@@ -102,8 +105,9 @@ const MARK = { ok: "✓", fail: "✗", note: "!" } as const;
 
 export const doctorCommand: Command = {
   name: "doctor",
-  summary: "Check Node, git, the config and the source folders before the first run",
+  summary: "Check the archive setup or locate local agent sessions",
   usage: `Usage: vefkit doctor [options]
+       vefkit doctor --sessions [--home <folder>]
 
 Checks what "vefkit archive" needs and prints one line per check:
 Node version, git, the config file, the archive repo and every source folder.
@@ -111,6 +115,8 @@ Nothing is copied, changed or committed.
 
 Options:
   -c, --config <path>  config file (default: ./vefkit.config.json)
+      --sessions       show where agents save sessions (no config or git needed)
+      --home <folder>  check defaults in a backed-up home, ignoring live overrides
   -h, --help           show this help
 
 Exit codes: 0 everything is fine, 1 at least one check failed, 2 usage error.
@@ -121,6 +127,8 @@ A line that starts with "!" is advice and does not fail the command.`,
       args: argv,
       options: {
         config: { type: "string", short: "c" },
+        sessions: { type: "boolean" },
+        home: { type: "string" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -128,6 +136,28 @@ A line that starts with "!" is advice and does not fail the command.`,
       log(this.usage);
       return 0;
     }
+
+    if (values.sessions) {
+      if (values.config !== undefined) throw new ConfigError("--sessions cannot be used with --config");
+      let home = homedir();
+      if (values.home !== undefined) {
+        home = path.resolve(cwd, expandHome(values.home));
+        if (!values.home.trim() || !lstatSync(home, { throwIfNoEntry: false })?.isDirectory()) {
+          throw new ConfigError("--home must point to an existing directory. Symlinks are skipped.");
+        }
+        log("Checking default paths only. Local environment overrides are ignored.");
+      }
+      const stores = sessionLocations(home, values.home === undefined ? process.env : {});
+      const width = Math.max(...stores.map((s) => s.name.length));
+      for (const { name, location, status } of stores) {
+        const label = name.padEnd(width) + "  " + location;
+        log(status === "found" ? "✓ " + label : `! ${label} (${status})`);
+      }
+      log("Checked file names only. A match does not imply archive support.");
+      if (values.home === undefined) log("Confirm the active OpenCode database with opencode debug paths db.");
+      return 0;
+    }
+    if (values.home !== undefined) throw new ConfigError("--home requires --sessions");
 
     const checks = await runDoctor({ cwd, config: values.config });
     for (const check of checks) {

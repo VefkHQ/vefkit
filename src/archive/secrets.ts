@@ -15,6 +15,8 @@ export interface SecretRule {
   regex: RegExp;
   /** capture group that holds the secret itself (default: whole match) */
   group?: number;
+  /** official vendor page for revoking or rotating this credential */
+  rotate?: string;
 }
 
 export interface SecretFinding {
@@ -23,6 +25,8 @@ export interface SecretFinding {
   line: number;
   /** redacted excerpt, safe to print */
   preview: string;
+  /** official vendor page for revoking or rotating this credential */
+  rotate?: string;
 }
 
 /** Put this marker on a line to accept a known false positive. */
@@ -40,42 +44,78 @@ export const SECRET_RULES: readonly SecretRule[] = [
     description: "Private key block",
     regex: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g,
   },
-  { id: "aws-access-key", description: "AWS access key ID", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
+  {
+    id: "aws-access-key",
+    description: "AWS access key ID",
+    regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
+    rotate: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html",
+  },
   {
     id: "github-token",
     description: "GitHub token",
     regex: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/g,
+    rotate: "https://github.com/settings/tokens",
   },
-  { id: "anthropic-key", description: "Anthropic API key", regex: /\bsk-ant-[A-Za-z0-9_-]{24,}/g },
+  {
+    id: "anthropic-key",
+    description: "Anthropic API key",
+    regex: /\bsk-ant-[A-Za-z0-9_-]{24,}/g,
+    rotate: "https://console.anthropic.com/settings/keys",
+  },
   {
     id: "openai-key",
     description: "OpenAI API key",
     regex: /\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{24,}|\bsk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}\b/g,
+    rotate: "https://platform.openai.com/api-keys",
   },
-  { id: "google-api-key", description: "Google API key", regex: /\bAIza[0-9A-Za-z_-]{35}\b/g },
-  { id: "slack-token", description: "Slack token", regex: /\bxox[abeprs]-[A-Za-z0-9-]{10,}/g },
+  {
+    id: "google-api-key",
+    description: "Google API key",
+    regex: /\bAIza[0-9A-Za-z_-]{35}\b/g,
+    rotate: "https://console.cloud.google.com/apis/credentials",
+  },
+  {
+    id: "slack-token",
+    description: "Slack token",
+    regex: /\bxox[abeprs]-[A-Za-z0-9-]{10,}/g,
+    rotate: "https://api.slack.com/apps",
+  },
   {
     id: "slack-webhook",
     description: "Slack webhook URL",
     regex: /https:\/\/hooks\.slack\.com\/services\/T[A-Za-z0-9]+\/B[A-Za-z0-9]+\/[A-Za-z0-9]+/g,
+    rotate: "https://api.slack.com/apps",
   },
   {
     id: "discord-webhook",
     description: "Discord webhook URL",
     regex: /https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/\d{17,20}\/([A-Za-z0-9_-]{60,70})(?![A-Za-z0-9_-])/g,
     group: 1,
+    rotate: "https://discord.com/developers/docs/resources/webhook",
   },
   {
     id: "stripe-key",
     description: "Stripe live key",
     regex: /\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b/g,
+    rotate: "https://dashboard.stripe.com/apikeys",
   },
-  { id: "npm-token", description: "npm access token", regex: /\bnpm_[A-Za-z0-9]{36}\b/g },
-  { id: "twilio-key", description: "Twilio API key SID", regex: /\bSK[0-9a-fA-F]{32}\b/g },
+  {
+    id: "npm-token",
+    description: "npm access token",
+    regex: /\bnpm_[A-Za-z0-9]{36}\b/g,
+    rotate: "https://www.npmjs.com/settings/tokens",
+  },
+  {
+    id: "twilio-key",
+    description: "Twilio API key SID",
+    regex: /\bSK[0-9a-fA-F]{32}\b/g,
+    rotate: "https://console.twilio.com/us1/account/keys-credentials/api-keys",
+  },
   {
     id: "telegram-bot-token",
     description: "Telegram bot token",
     regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g,
+    rotate: "https://core.telegram.org/bots#how-do-i-create-a-bot",
   },
   {
     id: "jwt",
@@ -141,6 +181,7 @@ export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RUL
           description: rule.description,
           line: i + 1,
           preview: redact(secret),
+          ...(rule.rotate ? { rotate: rule.rotate } : {}),
         });
       }
     }
