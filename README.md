@@ -102,8 +102,7 @@ To run it every day without thinking about it, copy a cron, launchd or systemd
 recipe from [docs/recipes.md](docs/recipes.md). The same page has a hook that
 [runs it after every Claude Code session](docs/recipes.md#run-after-every-claude-code-session).
 
-Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first
-(see [Two machines](#two-machines)). Without installing: `npx @vefkhq/vefkit archive --dry-run`.
+Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first (see [Two machines](#two-machines)). If the push fails, for example because there is no remote or the branch has no upstream, vefkit prints the `git remote add` or `git push -u` line to run; the commit stays local. Without installing: `npx @vefkhq/vefkit archive --dry-run`.
 
 ## Browse the whole archive
 
@@ -124,6 +123,11 @@ To update the page and commit it with the next batch of files, run
 `vefkit archive --index`. Add `--dry-run` to preview additions and removals
 without writing anything. The root page links to any per-project session
 indexes. A hand-written root `INDEX.md` must be moved before the first run.
+Each run keeps the entries another machine wrote to the page: a line for a
+file that is still in the repo, outside this machine's folders, stays under its
+area. A file that is gone from the repo leaves the page. To list a folder that
+no source writes, such as notes you keep by hand, name it in
+`"index": { "extraFolders": ["hand"] }`. It must not overlap a source folder.
 Vefkit recognizes its generated pages and indexes with either LF or CRLF
 line endings. A Git checkout that changes only line endings leaves them
 unchanged on the next run.
@@ -370,6 +374,48 @@ the prompt if no supported reply was recorded. Missing prompts and invalid
 exports leave the previous page and index entry intact. The secret scan and
 `maxFileSize` apply to both pages and indexes. Keep the archive private.
 
+### Check session coverage
+
+Run `vefkit archive --dry-run` before updating your archive. Each Markdown
+source gets a separate report, including sessions whose pages did not change.
+
+```text
+    Antigravity: 5 candidates, 2 with replies, 1 prompt only, 0 without a prompt, 2 skipped
+    1 partial session with shortened or omitted messages
+    skipped sessions: 1 invalid or incomplete session JSONL, 1 no supported session content
+    keeping 1 previous page for skipped inputs
+! Earlier messages changed or disappeared in 1 Antigravity session. Check Git history for earlier committed versions.
+    ! agy/example.session.md
+```
+
+Each selected input counts once. A page with replies has at least one user
+message followed by assistant text. A prompt-only page has no such reply.
+Claude Code can also produce pages without a prompt, such as a tool-only
+session. Skipped inputs count even when an earlier page stays in the index.
+Excluded files, indexes and pages kept after source removal are outside the
+count. Use `--verbose` for individual skip reasons.
+
+A partial session has at least one reader note about a shortened or omitted
+user or assistant message. It still counts once in the four outcomes above.
+A note alone cannot count as a message. A reply to an omitted prompt does
+not count as a reply to an earlier question. Tool excerpts are ignored.
+
+The warning means that previous user or assistant messages no longer appear
+in the same order at the start of the new page. An edit or a compacted log
+can cause this, even if the file grew. A newly omitted request that separates
+a question from its earlier answer also triggers the warning. Dates, tool
+sections and changes to note wording are ignored.
+An ordinary archive run still replaces the page if the scan passes, even
+with `"mirror": false`. Previous commits remain in Git history.
+
+The text report describes the plan before the content scan. Use `--only`
+to limit the sources. With `--quiet`, the counts stay hidden, but the rewrite
+warning and affected paths still appear. Check scheduled logs for this warning.
+Once the page is replaced, an unchanged run will no longer show it.
+
+A count cannot prove that the original log was complete or that a commit
+succeeded.
+
 ### What is never copied
 
 Built in, no configuration needed:
@@ -499,10 +545,18 @@ numbers. A file in another encoding (Latin-1, for example) is listed with the
 reason `not text`: its readable bytes are still checked, but it does not count
 as scanned. Paths in every report use `/`, on Windows too.
 
+Each line is also checked with invisible characters removed and with JSON, URL
+and HTML escapes decoded once, so a token in a JSON string or a link is still
+found. A token that a terminal or an editor broke over up to four lines is put
+together again and reported on its first line; this covers formats with a fixed
+prefix, not passwords or `api_key = "…"` assignments.
+
 This is a safety net, not a guarantee. It catches known token formats; it cannot
 know that a random-looking string in prose is your password. For repos that
 matter, also turn on your git host's push protection
 (see [Keep your archive private](#keep-your-archive-private)).
+[docs/threat-model.md](docs/threat-model.md) lists what the scan handles, with
+the code and test for each, and what it does not.
 
 ### Custom rules and disabled rules
 
@@ -862,7 +916,12 @@ vefkit archive --dry-run --format json | jq '.status'
 
 - `status` is `"committed"`, `"no-changes"`, `"dry-run"` or `"blocked"`.
 - `sources` has one entry per configured source, with file counts. `missing`
-  is `true` when the source folder does not exist.
+  is `true` when the source folder does not exist. Each visited Markdown
+  source also has a [session coverage](#check-session-coverage) object named
+  `coverage`. It contains `candidates`, `withReplies`, `promptOnly`,
+  `withoutPrompt`, `skipped`, `skipReasons` (counts by reason), `partial`,
+  `retained` and `rewritten` (a count of pages). Skipped conversions count
+  under `coverage.skipped` and are excluded from `sources[].excluded`.
 - `secrets` lists every finding. `file` is the source file to fix and
   `archivePath` is where it would land in the archive. `line` is 1-based, and
   `0` when the secret is in a file or folder name (the name is masked).
@@ -958,6 +1017,18 @@ the workflow as a starting point. Code scanning is free for public
 repositories; a private repository needs
 [GitHub Code Security](https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security).
 
+## Use it as a Claude Code skill
+
+The repo ships a skill that tells the agent to dry run first and to never push
+unless you ask. Install it from inside Claude Code:
+
+```
+/plugin marketplace add VefkHQ/vefkit
+/plugin install vefkit --marketplace VefkHQ/vefkit
+```
+
+The skill lives in `skills/vefkit-archive/`. It is not part of the npm package.
+
 ## Commands and options
 
 ```text
@@ -970,8 +1041,8 @@ vefkit archive [options]
       --only <name>      run only the source with this "area" or "to"; repeatable
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
-  -q, --quiet            print only the commit and push lines, and the secret
-                         report of a blocked run (for cron and launchd)
+  -q, --quiet            print only the commit and push lines, session rewrite
+                         warnings and the secret report of a blocked run
       --format <text|json|sarif>
                          report for people (default), one JSON document,
                          or SARIF 2.1.0 for code scanning
@@ -1039,8 +1110,10 @@ A mistyped command gets a hint: `vefkit archvie` prints `Did you mean "archive"?
 before the help.
 
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
-error, `3` git or file system error. `--dry-run` also exits `1` on a secret, so
-it works as a check in scripts.
+error, `3` git or file system error, or another `vefkit archive` already running
+in this repo (it holds `vefkit.lock` in the repo's git directory; a lock from a
+dead process or older than a day is replaced). `--dry-run` also exits `1` on a
+secret, so it works as a check in scripts.
 
 `vefkit archive` stages and commits the configured targets and, with `--index`,
 the root `INDEX.md`. Other uncommitted work in the archive repo is left alone.
@@ -1076,6 +1149,10 @@ catches up before vefkit plans anything:
 ```bash
 vefkit archive --pull --push
 ```
+
+Each machine's `vefkit index` keeps the other machine's entries on the page (see
+[Browse the whole archive](#browse-the-whole-archive)), so both machines' files
+stay listed when they share one `INDEX.md`.
 
 `--pull` runs `git pull --rebase` in the archive repo **before** the plan, so
 the plan and mirror mode see the files the first machine added. If the repo has

@@ -14,7 +14,51 @@ const matcher = createExcludeMatcher([], []);
 interface Entry {
   rel: string;
   time: number;
+  /** title text; unused when `line` is set */
   title: string;
+  /** a line kept from the previous page, already escaped */
+  line?: string;
+}
+
+interface Kept {
+  area: string;
+  entry: Entry;
+}
+
+const ENTRY_LINE = /^- (\d{4}-\d{2}-\d{2}) \[(.*)\]\(\.\/((?:[^()\s]|%28|%29)+)\)$/;
+
+/**
+ * Entries from an earlier run that name files still in the repo but outside
+ * this machine's folders. Another machine that shares the archive wrote them.
+ */
+function keptEntries(old: Buffer | undefined, repo: string, owned: (rel: string) => boolean): Kept[] {
+  if (!old) return [];
+  const kept: Kept[] = [];
+  const seen = new Set<string>();
+  let area: string | undefined;
+  for (const line of old.toString("utf8").split("\n")) {
+    if (line.startsWith("## ")) {
+      // already rendered on the old page, so it is kept as written
+      area = line.slice(3);
+      continue;
+    }
+    const match = ENTRY_LINE.exec(line.replace(/\r$/, ""));
+    if (!match || area === undefined) continue;
+    let rel: string;
+    try {
+      rel = decodeURIComponent(match[3]!);
+    } catch {
+      continue;
+    }
+    const normal = path.posix.normalize(rel);
+    if (normal !== rel || rel.startsWith("../") || rel === INDEX || owned(rel) || seen.has(rel)) continue;
+    const file = lstatSync(path.join(repo, rel), { throwIfNoEntry: false });
+    if (!file?.isFile()) continue;
+    seen.add(rel);
+    const time = Date.parse(match[1] + "T00:00:00.000Z");
+    kept.push({ area, entry: { rel, time, title: "", line: line.replace(/\r$/, "") } });
+  }
+  return kept;
 }
 
 export interface IndexPage {
@@ -90,7 +134,7 @@ export class ArchiveIndex {
     plans?: readonly SourcePlan[],
     private readonly rules?: readonly SecretRule[],
   ) {
-    for (const { to } of config.sources) {
+    for (const to of [...config.sources.map((s) => s.to), ...config.index.extraFolders]) {
       if (/^index\.md(?:\/|$)/i.test(to) || isProtectedPath(to)) {
         throw new ConfigError("Cannot index archive target " + to);
       }
@@ -102,7 +146,7 @@ export class ArchiveIndex {
         for (const rel of p.remove) this.pending.set(rel, null);
       }
     }
-    this.dates = git.firstAdded(config.repo, config.sources.map((s) => s.to));
+    this.dates = git.firstAdded(config.repo, [...config.sources.map((s) => s.to), ...config.index.extraFolders]);
   }
 
   capture = (rel: string, bytes: Buffer): void => {
@@ -111,11 +155,19 @@ export class ArchiveIndex {
 
   render(preview = false): IndexPage {
     const { repo, sources, maxFileSize } = this.config;
+    const indexFolders = this.config.index.extraFolders;
     const old = previousIndex(path.join(repo, INDEX));
+    const owned = (rel: string) =>
+      [...sources.map((s) => s.to), ...indexFolders].some((to) => rel === to || rel.startsWith(to + "/"));
     const groups = new Map<string, Entry[]>();
-    for (const { to, area } of sources) {
-      const entries = groups.get(area) ?? [];
-      groups.set(area, entries);
+    const folders = [
+      ...sources.map(({ to, area }) => ({ to, area })),
+      ...indexFolders.map((to) => ({ to, area: to })),
+    ];
+    for (const { to, area } of folders) {
+      const key = markdownLabel(oneLine(area));
+      const entries = groups.get(key) ?? [];
+      groups.set(key, entries);
       const add = (rel: string, title: string, mtime: number) => {
         const added = this.dates.get(rel) ?? (this.active.has(to) ? this.commitTime : undefined) ?? mtime;
         entries.push({ rel, title, time: added });
@@ -141,13 +193,30 @@ export class ArchiveIndex {
       }
     }
 
+    // Keep another machine's entries under the heading they had before.
+    for (const { area, entry } of keptEntries(old, repo, owned)) {
+      const heading = area;
+      const entries = groups.get(heading) ?? [];
+      groups.set(heading, entries);
+      entries.push(entry);
+    }
+
+    // Sections follow the heading text, not the order of folders on this machine,
+    // so every machine that shares the archive writes the same page.
     const lines = [HEADER];
     const counts = new Map<string, number>();
-    for (const [area, entries] of groups) {
-      counts.set(area, entries.length);
-      lines.push("## " + markdownLabel(oneLine(area)), "");
-      entries.sort((a, b) => b.time - a.time || (a.rel < b.rel ? -1 : a.rel === b.rel ? 0 : 1));
-      for (const { rel, title, time } of entries) {
+    for (const heading of [...groups.keys()].sort()) {
+      const entries = groups.get(heading)!;
+      counts.set(heading, entries.length);
+      lines.push("## " + heading, "");
+      // the page shows days only, so sort by day: kept entries carry no time of day
+      const day = (time: number) => Math.floor(time / 86_400_000);
+      entries.sort((a, b) => day(b.time) - day(a.time) || (a.rel < b.rel ? -1 : a.rel === b.rel ? 0 : 1));
+      for (const { rel, title, time, line } of entries) {
+        if (line !== undefined) {
+          lines.push(line);
+          continue;
+        }
         const date = new Date(time).toISOString().slice(0, 10);
         lines.push(`- ${date} [${markdownLabel(oneLine(title))}](${relativeLink(rel)})`);
       }

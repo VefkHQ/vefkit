@@ -5,6 +5,7 @@ import { generatedMarkdown } from "./markdown.js";
 import {
   MAX_SESSION_BYTES, renderIndex, renderSession, sessionEntry, sessionLines, type SessionEntry,
 } from "./claude.js";
+import { recordSession, sessionCoverage } from "./session-coverage.js";
 import { sessionHeaders, SessionSkip } from "./session-page.js";
 import { readExport, renderAntigravity, renderMuse, renderOpenCode } from "./transcripts.js";
 import type { SourcePlan } from "./sync.js";
@@ -25,6 +26,8 @@ export function planSessions(
 ): void {
   const { source } = plan;
   const headers = sessionHeaders(source.sessionFormat);
+  const coverage = sessionCoverage(inputs.length);
+  plan.coverage = coverage;
   const render = ({ abs, size }: SessionInput) => {
     const max = config.maxFileSize;
     switch (source.sessionFormat) {
@@ -49,6 +52,7 @@ export function planSessions(
     const parent = lstatSync(path.dirname(dest), { throwIfNoEntry: false });
     if (parent && !parent.isDirectory()) throw new Error("Expected a session directory at " + path.dirname(dest));
     const stat = lstatSync(dest, { throwIfNoEntry: false });
+    let previous: Buffer | undefined;
     if (stat) {
       if (!stat.isFile() || !pending.delete(rel)) throw new Error("Session output conflict at " + dest);
       const old = generatedMarkdown(readFileSync(dest), header);
@@ -59,9 +63,11 @@ export function planSessions(
         plan.unchanged++;
         return;
       }
+      previous = old;
     }
     const changes = stat ? plan.modify : plan.add;
     changes.push({ rel: source.to + "/" + rel, dest, size: content.length, content });
+    return previous;
   };
 
   for (const input of inputs) {
@@ -72,11 +78,14 @@ export function planSessions(
     try {
       if (size > MAX_SESSION_BYTES) throw new SessionSkip("session exceeds 1 GiB");
       const content = render(input);
-      schedule(output, content, headers.page);
+      const previous = schedule(output, content, headers.page);
+      recordSession(coverage, source.to + "/" + output, content, previous);
       addEntry(output, content);
     } catch (err) {
       if (!(err instanceof SessionSkip)) throw err;
-      plan.skipped.push({ rel, reason: err.message });
+      plan.skipped.push({ rel, reason: err.message, conversion: true });
+      coverage.skipped++;
+      coverage.skipReasons[err.message] = (coverage.skipReasons[err.message] ?? 0) + 1;
       // A failed conversion is not a source deletion, even with mirror on.
       retain.add(output);
     }
@@ -91,6 +100,7 @@ export function planSessions(
     if (!old) continue;
     if (!config.mirror || retain.has(rel)) addEntry(rel, old);
     else plan.remove.push(source.to + "/" + rel);
+    if (retain.has(rel)) coverage.retained++;
   }
   for (const [dir, entries] of projects) {
     const rel = path.posix.join(dir, "INDEX.md");

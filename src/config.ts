@@ -43,6 +43,8 @@ export interface ArchiveConfig {
   mirror: boolean;
   /** patterns (relative to a source root) for files that skip the secret scan */
   allowSecrets: string[];
+  /** options for the INDEX.md pages (`archive.index`) */
+  index: { extraFolders: string[] };
 }
 
 export interface VefkitConfig {
@@ -113,6 +115,7 @@ const ARCHIVE_KEYS = Object.keys({
   maxFileSize: true,
   mirror: true,
   allowSecrets: true,
+  index: true,
 } satisfies Record<keyof ArchiveConfig, true>);
 
 const SOURCE_KEYS = Object.keys({
@@ -272,6 +275,21 @@ export function parseArchiveConfig(
     );
   }
 
+  if (raw.index !== undefined && !isRecord(raw.index)) {
+    throw new ConfigError(`archive.index must be an object`);
+  }
+  const index = raw.index ?? {};
+  rejectUnknownKeys(index, ["extraFolders"], "archive.index");
+  const extraFolders = stringArray(index.extraFolders, "archive.index.extraFolders").map((folder) =>
+    normalizeTarget(folder, "archive.index.extraFolders[]"),
+  );
+  for (const folder of extraFolders) {
+    const clash = sources.find((s) => (folder + "/").startsWith(s.to + "/") || (s.to + "/").startsWith(folder + "/"));
+    if (clash) {
+      throw new ConfigError(`archive.index.extraFolders "${folder}" overlaps the archive source "${clash.to}"; it is already listed`);
+    }
+  }
+
   return {
     repo,
     sources,
@@ -279,6 +297,7 @@ export function parseArchiveConfig(
     maxFileSize,
     mirror: raw.mirror ?? true,
     allowSecrets: stringArray(raw.allowSecrets, "archive.allowSecrets"),
+    index: { extraFolders },
   };
 }
 

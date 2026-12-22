@@ -11,6 +11,13 @@ release notes can credit its author.
 
 ### Added
 
+- Claude Code skill `skills/vefkit-archive` and a plugin marketplace manifest, so Claude Code can install it with `/plugin marketplace add VefkHQ/vefkit` (#22).
+- `docs/threat-model.md`: what vefkit protects, assumes and does not handle,
+  with the code and test behind each claim and a table of the open `security`
+  issues; linked from the README and SECURITY.md (#108). By @mehmetalikaner in #199.
+- `INDEX.md` keeps the entries another machine wrote when two machines share
+  one archive, and a deleted file leaves the page. `"index": { "extraFolders" }`
+  lists a hand-kept folder. By @viftode4 in #200.
 - `vefkit completion <bash|zsh|fish>` prints a tab-completion script for
   commands, flags, `--config` paths and `--format` values. Each command now
   describes its options as data (`Command.options`), and that same data feeds
@@ -149,6 +156,11 @@ release notes can credit its author.
 - `vefkit archive` converts Antigravity transcripts and selected OpenCode 2.x
   and Meta Muse Code CLI exports to Markdown. Set `sessionFormat` on each
   Markdown source. Existing Claude Code configs keep working. By @okanerturan in #176.
+- `vefkit archive` reports session coverage per Markdown source, counts
+  partial sessions and warns when earlier messages change or disappear.
+  Text and JSON reports separate skipped conversions from excluded files.
+  Use `--dry-run` to check before writing. With `--quiet`, rewrite warnings
+  still list the affected pages. By @okanerturan in #195.
 - `vefkit doctor --sessions` locates Antigravity, OpenCode, Muse Code, Claude
   Code, Codex, Cursor and Gemini CLI session files without reading their contents.
   Use `--home <folder>` to check a mounted backup. By @okanerturan in #170.
@@ -171,6 +183,11 @@ release notes can credit its author.
   them, while `.git` metadata is never walked. Only 1 MB of `.gitignore` is read;
   a larger or unreadable one is not applied and is reported in the output
   (#140, #155). By @OussamaBouali88 in #155.
+- `vefkit archive` takes a lock in the archive repo's git directory, so two
+  runs never copy or commit in the same repo at once. A second run exits `3`
+  with "another vefkit archive is running"; a dead or day-old lock is replaced (#109).
+- `archive --push` names the fix when there is no remote or no upstream, and says the commit is saved locally (#102).
+
 - Secret scan now detects Discord webhook URLs (`discord-webhook`), redacting
   only the token portion (#100). By @AmmarJamil23 in #157.
 - `vefkit init <folder>...` writes a config with those folders as sources, so
@@ -295,6 +312,11 @@ release notes can credit its author.
 
 ### Security By @mydd7 in #62.
 
+- The secret scan finds more spellings of a token: with invisible characters in
+  it, with JSON, URL or HTML escapes, broken over up to four lines, or in a
+  backtick string (`` apiKey = `…` ``). The `vefkit-allow` markers count only as
+  whole words, so text that merely contains one no longer switches the scan off
+  for that line. Reported by @mehmetalikaner.
 - File names are printed on one line with control characters shown as visible
   escapes (`\n`, `\x1b`, `\u2028` and so on) in the output of `vefkit scan`,
   `vefkit archive` and `vefkit lint`. A name with a line break or a terminal

@@ -34,9 +34,10 @@ export const ALLOW_MARKER = "vefkit-allow";
 /** Put this marker on the line above to accept a known false positive on the next line only. */
 export const ALLOW_NEXT_LINE_MARKER = "vefkit-allow-next-line";
 
-function hasSameLineAllow(line: string): boolean {
-  return line.replaceAll(ALLOW_NEXT_LINE_MARKER, "").includes(ALLOW_MARKER);
-}
+// A marker counts only as a whole word: "vefkit-allowed" in a sentence is not
+// one, while "<!--vefkit-allow-->" is.
+const SAME_LINE_ALLOW = new RegExp(`(?<!\\w-?)${ALLOW_MARKER}(?!-?\\w)`);
+const NEXT_LINE_ALLOW = new RegExp(`(?<!\\w-?)${ALLOW_NEXT_LINE_MARKER}(?!-?\\w)`);
 
 export const SECRET_RULES: readonly SecretRule[] = [
   {
@@ -177,10 +178,13 @@ export const SECRET_RULES: readonly SecretRule[] = [
     group: 1,
   },
   {
+    // Backticks quote a template string in code but also any word in Markdown
+    // ("Token: `src/tokens.css`"), so between them the value needs a digit and
+    // must not be a path.
     id: "generic-secret",
     description: "Hard-coded secret assignment",
     regex:
-      /\b[A-Za-z0-9_.-]{0,64}(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]{0,64}["']?\s*[:=]\s*["']([^"'\s]{16,})["']/gi,
+      /\b[A-Za-z0-9_.-]{0,64}(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]{0,64}["']?\s*[:=]\s*(?:["'](?=[^"'\s]{16,}["'])|`(?=[^"'`\s/]{16,}`)(?=[^`\d]*\d))([^"'\s]{16,})["'`]/gi,
     group: 1,
   },
 ];
@@ -223,6 +227,49 @@ export function isBinary(buf: Uint8Array): boolean {
   return false;
 }
 
+// Characters that print nothing: soft hyphen, zero-width characters, bidi controls, BOM.
+const INVISIBLE = /[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
+const ESCAPE = /\\u([0-9a-f]{4})|\\x([0-9a-f]{2})|%([0-9a-f]{2})|&#x([0-9a-f]{1,6});|&#(\d{1,7});/gi;
+
+/**
+ * The line as a reader or a program would see it: invisible characters removed,
+ * and JSON, shell, URL and HTML escapes of printable ASCII decoded once.
+ */
+function plainForm(line: string): string {
+  return line
+    .replace(ESCAPE, (whole, u?: string, x?: string, pct?: string, hex?: string, dec?: string) => {
+      const code = dec === undefined ? parseInt((u ?? x ?? pct ?? hex)!, 16) : Number(dec);
+      if (code >= 0x20 && code <= 0x7e) return String.fromCharCode(code);
+      return code <= 0xffff && String.fromCharCode(code).replace(INVISIBLE, "") === "" ? "" : whole;
+    })
+    .replace(INVISIBLE, "");
+}
+
+/** Lines that one wrapped token may span. */
+const MAX_WRAP = 4;
+const WRAP_TAIL = /[\w.:/-]{8,}(?=\\?$)/;
+const WRAP_HEAD = /^[ \t]*([\w.:/-]{8,})/;
+
+/**
+ * A token that a terminal or an editor broke over several lines, put together
+ * again, or null. `at` is where the first line ends. The second half must hold
+ * a letter and a digit, so two ordinary words are never joined.
+ */
+function joinWrapped(lines: readonly string[], i: number, skip: (line: number) => boolean): { text: string; at: number } | null {
+  if (i + 1 >= lines.length) return null;
+  const tail = WRAP_TAIL.exec(lines[i]!.slice(-512))?.[0];
+  if (tail === undefined) return null;
+  let text = tail;
+  for (let j = i + 1; j < lines.length && j < i + MAX_WRAP && !skip(j); j++) {
+    const line = lines[j]!.slice(0, 512);
+    const head = WRAP_HEAD.exec(line);
+    if (!head || (j === i + 1 && !(/\d/.test(head[1]!) && /[a-z]/i.test(head[1]!)))) break;
+    text += head[1]!;
+    if (!/^\\?$/.test(line.slice(head[0].length))) break;
+  }
+  return text === tail ? null : { text, at: tail.length };
+}
+
 export function scanText(
   text: string,
   rules: readonly SecretRule[] = SECRET_RULES,
@@ -231,31 +278,53 @@ export function scanText(
 ): SecretFinding[] {
   const findings: SecretFinding[] = [];
   const lines = text.split(/\r\n|\r|\n/);
-  let allowNextLine = false;
+  const skip = (i: number) =>
+    honorMarkers && (SAME_LINE_ALLOW.test(lines[i]!) || (i > 0 && NEXT_LINE_ALLOW.test(lines[i - 1]!)));
   for (let i = 0; i < lines.length; i++) {
+    if (skip(i)) continue;
     const line = lines[i]!;
-    const skipThisLine = honorMarkers && (allowNextLine || hasSameLineAllow(line));
-    allowNextLine = line.includes(ALLOW_NEXT_LINE_MARKER);
-    if (skipThisLine) continue;
     const seen = new Set<string>();
+    const report = (rule: SecretRule, secret: string) => {
+      // report each secret once per line, by the most specific rule
+      if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) return;
+      seen.add(secret);
+      findings.push({
+        rule: rule.id,
+        description: rule.description,
+        line: i + 1,
+        preview: redact(secret),
+        ...(rule.rotate ? { rotate: rule.rotate } : {}),
+      });
+    };
+    const scan = (text: string) => {
+      for (const rule of rules) {
+        rule.regex.lastIndex = 0;
+        for (const m of text.matchAll(rule.regex)) {
+          const secret = m[rule.group ?? 0] ?? m[0];
+          if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
+          // only the catch-all rule reads a path or a variable name as "not a secret";
+          // a value matched by its own format (an AWS secret key may start with "/") is one
+          if (rule.id === "generic-secret" && looksLikeReference(secret)) continue;
+          report(rule, secret);
+        }
+      }
+    };
+    scan(line);
+    const plain = plainForm(line);
+    if (plain !== line) {
+      // the same secret in its decoded spelling is not a second finding
+      for (const secret of [...seen]) seen.add(plainForm(secret));
+      scan(plain);
+    }
+    const wrapped = joinWrapped(lines, i, skip);
+    if (!wrapped) continue;
+    // only formats that are recognisable on their own, and only across the break
     for (const rule of rules) {
+      if (rule.group !== undefined) continue;
       rule.regex.lastIndex = 0;
-      for (const m of line.matchAll(rule.regex)) {
-        const secret = m[rule.group ?? 0] ?? m[0];
-        if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
-        // only the catch-all rule reads a path or a variable name as "not a secret";
-        // a value matched by its own format (an AWS secret key may start with "/") is one
-        if (rule.id === "generic-secret" && looksLikeReference(secret)) continue;
-        // report each secret once per line, by the most specific rule
-        if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) continue;
-        seen.add(secret);
-        findings.push({
-          rule: rule.id,
-          description: rule.description,
-          line: i + 1,
-          preview: redact(secret),
-          ...(rule.rotate ? { rotate: rule.rotate } : {}),
-        });
+      for (const m of wrapped.text.matchAll(rule.regex)) {
+        if (m.index > wrapped.at - 8 || m.index + m[0].length < wrapped.at + 8) continue;
+        if (!looksLikePlaceholder(m[0])) report(rule, m[0]);
       }
     }
   }

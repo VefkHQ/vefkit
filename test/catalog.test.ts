@@ -271,3 +271,69 @@ test("mirror removes only this reader's generated pages and indexes after CRLF c
   assert.deepEqual(plan.remove, ["work/design/INDEX.md", "work/design/id.session.md"]);
   assert.equal(readFileSync(manual, "utf8"), "# Journal\r\n");
 });
+
+test("two machines sharing an archive keep each other's entries; a deleted file leaves the page", async (t) => {
+  const { root, repo, write, page, log } = setup(t);
+  write("custom-a.json", JSON.stringify({ archive: { repo, sources: [{ from: "a", to: "notes/a" }] } }));
+  write("custom-b.json", JSON.stringify({ archive: { repo, sources: [{ from: "b", to: "notes/b" }] } }));
+  const run = (config: string) => indexCommand.run({ cwd: root, argv: ["-c", config], log });
+  write("archive/notes/a/one.md", "# One");
+  write("archive/notes/b/two.md", "# Two");
+  assert.equal(await run("custom-a.json"), 0);
+  assert.equal(await run("custom-b.json"), 0);
+  const both = page();
+  assert.match(both, /\[One\]\(\.\/notes\/a\/one\.md\)/);
+  assert.match(both, /\[Two\]\(\.\/notes\/b\/two\.md\)/);
+  assert.equal(await run("custom-a.json"), 0);
+  assert.equal(page(), both);
+  rmSync(path.join(repo, "notes/a/one.md"));
+  assert.equal(await run("custom-b.json"), 0);
+  assert.doesNotMatch(page(), /\[One\]/);
+  assert.match(page(), /\[Two\]/);
+});
+
+test("two machines with different areas write the same page; odd kept lines are skipped, not repeated", async (t) => {
+  const { root, repo, write, page, log } = setup(t);
+  write("custom-z.json", JSON.stringify({
+    archive: { repo, sources: [{ from: "z", to: "notes/z", area: "zeta" }], index: { extraFolders: ["old & new"] } },
+  }));
+  write("custom-al.json", JSON.stringify({ archive: { repo, sources: [{ from: "al", to: "notes/al", area: "alpha" }] } }));
+  const run = (config: string) => indexCommand.run({ cwd: root, argv: ["-c", config], log });
+  write("archive/notes/z/zed.md", "# Zed");
+  write("archive/notes/al/ay.md", "# Ay");
+  write("archive/old & new/hand.md", "# Hand");
+  assert.equal(await run("custom-z.json"), 0);
+  assert.equal(await run("custom-al.json"), 0);
+  const once = page();
+  assert.ok(once.indexOf("## alpha") < once.indexOf("## zeta"), "sections follow the heading text");
+  assert.match(once, /## old &#38; new/);
+  assert.equal(await run("custom-z.json"), 0);
+  assert.equal(page(), once);
+  assert.equal(await run("custom-al.json"), 0);
+  assert.equal(page(), once, "a second machine's run does not escape kept headings again");
+  // a malformed percent sequence and a line listed twice on the old page
+  const zed = /^- .*\[Zed\]\(\.\/notes\/z\/zed\.md\)$/m;
+  assert.match(once, zed);
+  writeFileSync(path.join(repo, "INDEX.md"), once.replace(zed, (line) =>
+    [line, line, "- 2026-01-02 [Bad](./notes/z/%E0%A4%A.md)"].join("\n")));
+  assert.equal(await run("custom-al.json"), 0);
+  const after = page();
+  assert.equal(after.split("[Zed]").length - 1, 1, "a kept line appears once");
+  assert.doesNotMatch(after, /\[Bad\]/);
+  assert.doesNotMatch(after, /&#38;#38;/);
+});
+
+test("index.extraFolders lists a hand-kept folder, and rejects a folder inside a source target", async (t) => {
+  const { root, repo, write, page, log } = setup(t);
+  write("custom-x.json", JSON.stringify({
+    archive: { repo, sources: [{ from: "a", to: "notes/a" }], index: { extraFolders: ["hand"] } },
+  }));
+  write("archive/hand/kept.md", "# Kept by hand");
+  write("archive/notes/a/one.md", "# One");
+  assert.equal(await indexCommand.run({ cwd: root, argv: ["-c", "custom-x.json"], log }), 0);
+  assert.match(page(), /## hand\n\n- .*\[Kept by hand\]\(\.\/hand\/kept\.md\)/);
+  assert.throws(
+    () => parseArchiveConfig({ repo, sources: [{ from: "a", to: "notes" }], index: { extraFolders: ["notes/a"] } }, root),
+    /overlaps/,
+  );
+});
