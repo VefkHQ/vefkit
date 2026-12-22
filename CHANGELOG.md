@@ -11,6 +11,9 @@ release notes can credit its author.
 
 ### Added
 
+- `docs/threat-model.md`: what vefkit protects, assumes and does not handle,
+  with the code and test behind each claim and a table of the open `security`
+  issues; linked from the README and SECURITY.md (#108). By @mehmetalikaner in #PR.
 - `docs/recipes.md`: a Claude Code `SessionEnd` hook that runs `vefkit archive`
   after every session, with a dry-run variant and what a blocked scan looks
   like (#106).

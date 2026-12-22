@@ -493,6 +493,8 @@ This is a safety net, not a guarantee. It catches known token formats; it cannot
 know that a random-looking string in prose is your password. For repos that
 matter, also turn on your git host's push protection
 (see [Keep your archive private](#keep-your-archive-private)).
+[docs/threat-model.md](docs/threat-model.md) lists what the scan handles, with
+the code and test for each, and what it does not.
 
 ### Custom rules and disabled rules
 

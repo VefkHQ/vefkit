@@ -24,6 +24,9 @@ you in it unless you prefer otherwise.
 
 If the report contains a real credential, redact it. We never need the value.
 
+What vefkit protects against, and what it does not, is in the
+[threat model](docs/threat-model.md).
+
 ## In scope
 
 - A way to make `vefkit archive` write outside the archive repo, or modify or
