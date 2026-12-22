@@ -1043,3 +1043,18 @@ test("--push on a branch with no upstream names the real branch in the hint", ()
   assert.notEqual(git("log", "-1", "--format=%s"), "init", "the archive commit stays local");
   assert.throws(() => git("rev-parse", "--verify", "-q", "@{u}"), "vefkit did not set an upstream");
 });
+
+test("--push with one remote named otherwise names that remote in the upstream hint", () => {
+  const bare = path.join(root, "fork.git");
+  execFileSync("git", ["init", "-q", "--bare", bare]);
+  git("remote", "add", "fork", bare);
+  assert.throws(() => runArchive(config, { push: true }, log), /git push -u fork main\./);
+});
+
+test("--push with push.autoSetupRemote succeeds without an upstream set by hand", () => {
+  const bare = path.join(root, "auto.git");
+  execFileSync("git", ["init", "-q", "--bare", bare]);
+  git("remote", "add", "origin", bare);
+  git("config", "push.autoSetupRemote", "true");
+  assert.doesNotThrow(() => runArchive(config, { push: true }, log));
+});
