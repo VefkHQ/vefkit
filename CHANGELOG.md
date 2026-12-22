@@ -8,6 +8,9 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit index` writes a browsable `INDEX.md` at the archive root, grouped by
+  area with the newest entries first. Use `vefkit archive --index` to include
+  it in the same commit as the archived files (#110). By @okanerturan in #175.
 - `vefkit archive --pull` runs `git pull --rebase` in the archive repo before
   planning, so a second machine sees the files the first one pushed. A repo
   with no upstream is reported and skipped. Uncommitted changes in the target

@@ -38,6 +38,7 @@ up. The catch is that session logs are exactly where API keys get pasted.
   can each have their own Markdown archive
 - Claude Code transcripts can be archived as readable Markdown pages with a
   project index ([how](#archive-claude-code-sessions-as-markdown))
+- [Browse the whole archive](#browse-the-whole-archive) from one Markdown page
 
 ## Why archive?
 
@@ -93,6 +94,36 @@ Just want to check a folder for secrets? `npx @vefkhq/vefkit scan .` needs no se
 
 Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first
 (see [Two machines](#two-machines)). Without installing: `npx @vefkhq/vefkit archive --dry-run`.
+
+## Browse the whole archive
+
+Run these commands in your archive repo to preview the number of entries per
+area, then write `INDEX.md` at the root.
+
+```bash
+vefkit index --dry-run
+vefkit index
+```
+
+Open `INDEX.md` locally or in your git host's Markdown viewer. Each area has
+links to its files, newest first. The standalone command reads only the
+configured target folders. It works with the source drive disconnected and
+leaves staging and committing to you.
+
+To update the page and commit it with the next batch of files, run
+`vefkit archive --index`. Add `--dry-run` to preview additions and removals
+without writing anything. The root page links to any per-project session
+indexes. A hand-written root `INDEX.md` must be moved before the first run.
+
+- Each date is the UTC day of the first Git commit that added the path. Files
+  without history use their modification time. New files in `archive --index`
+  use the upcoming commit date. Ties are sorted by path.
+- Link text comes from the first Markdown heading or the file name without
+  its extension. Binary files, raw JSONL and files above `maxFileSize` are
+  listed by name. Symlinks and protected files are skipped.
+- Both commands scan the generated page for secrets, including titles from
+  files in `allowSecrets`. The page must fit within `maxFileSize`. A repeat
+  run with the same entries leaves the file untouched.
 
 ## Configuration
 
@@ -450,10 +481,15 @@ To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 vefkit archive [options]
   -n, --dry-run          show what would change, write nothing
   -m, --message <text>   commit message (default: "<area>: sync N files (+a ~m -d)")
+      --index            include a browsable INDEX.md in the same commit
       --push             run "git push" after the commit
       --pull             run "git pull --rebase" before planning (dry run only says so)
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
+
+vefkit index [options]   write INDEX.md at the archive root
+  -n, --dry-run          count entries by area and scan without writing
+  -c, --config <path>    config file (default: ./vefkit.config.json)
 
 vefkit init [folder...]  create vefkit.config.json; each folder becomes a source
                          (archived into a folder named after it)
@@ -495,8 +531,8 @@ Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
 error, `3` git or file system error. `--dry-run` also exits `1` on a secret, so
 it works as a check in scripts.
 
-Only the configured target folders are staged and committed. Other uncommitted
-work in the archive repo is left alone.
+`vefkit archive` stages and commits the configured targets and, with `--index`,
+the root `INDEX.md`. Other uncommitted work in the archive repo is left alone.
 
 ## Two machines
 
