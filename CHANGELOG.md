@@ -17,6 +17,7 @@ release notes can credit its author.
   `YOUR_`, eight `x` in a row). `scan` and `archive` print how many findings
   were let through, and both JSON documents carry it as `suppressed`
   (#70). By @mehmetalikaner in #207.
+- `npm run bench` times the plan and scan phases on generated data (many small files, few large files, pathological lines), with `docs/performance.md` for the reference numbers and a `Benchmark` workflow that prints the table on pull requests that touch the scanner (#111). By @mehmetalikaner in #205.
 - `vefkit-scan` pre-commit hook (`.pre-commit-hooks.yaml`): blocks a commit that stages a secret, scanning only the staged files, with a README section for the pre-commit framework and a plain git hook. By @viftode4 in #202.
 - Claude Code skill `skills/vefkit-archive` and a plugin marketplace manifest, so Claude Code can install it with `/plugin marketplace add VefkHQ/vefkit` (#22).
 - `docs/threat-model.md`: what vefkit protects, assumes and does not handle,
@@ -25,6 +26,11 @@ release notes can credit its author.
 - `INDEX.md` keeps the entries another machine wrote when two machines share
   one archive, and a deleted file leaves the page. `"index": { "extraFolders" }`
   lists a hand-kept folder. By @viftode4 in #200.
+- `vefkit completion <bash|zsh|fish>` prints a tab-completion script for
+  commands, flags, `--config` paths and `--format` values. Each command now
+  describes its options as data (`Command.options`), and that same data feeds
+  both `parseArgs` and the generated script, so a new flag shows up in the
+  completions without another edit. By @mehmetalikaner in #201.
 - CONTRIBUTING.md: "Add a secret rule in 15 minutes", a step-by-step
   walk-through with the lines to copy, linked from the README (#52).
 - `docs/recipes.md`: a Claude Code `SessionEnd` hook that runs `vefkit archive`
@@ -280,6 +286,9 @@ release notes can credit its author.
 
 ### Fixed
 
+- Two `vefkit archive` runs can no longer both hold the archive lock after a
+  stale lock is taken over: the takeover is serialized by a second lock file
+  (`vefkit.lock.takeover`). By @viftode4 in #206.
 - `vefkit archive` and `vefkit index` recognize their generated Markdown
   after Git checks it out with CRLF line endings. A change of line endings
   alone leaves the files untouched. By @okanerturan in #194.
@@ -310,10 +319,16 @@ release notes can credit its author.
 - A `vefkit.config.json` saved as UTF-8 with a BOM (Windows Notepad, PowerShell
   redirects) loads instead of failing with "is not valid JSON".
 - Unknown keys in `archive` and `archive.sources[]` are now a config error with
-  a `did you mean` hint, instead of being silently ignored.
+  a `did you mean` hint, instead of being silently ignored. By @mydd7 in #62.
 
-### Security By @mydd7 in #62.
+### Security
 
+- `vefkit index` and `vefkit archive --index` no longer hang on an `INDEX.md`
+  that holds a malformed entry with many encoded brackets (`%28`).
+- `vefkit scan` no longer says "clean" when it did not look inside a file: a
+  file over 10 MB and a file or folder it cannot read are listed under "Not
+  checked for secrets", and the JSON `status` is `unchecked`. The exit code is
+  unchanged.
 - The secret scan finds more spellings of a token: with invisible characters in
   it, with JSON, URL or HTML escapes, broken over up to four lines, or in a
   backtick string (`` apiKey = `…` ``). The `vefkit-allow` markers count only as

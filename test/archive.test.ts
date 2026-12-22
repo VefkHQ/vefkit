@@ -26,7 +26,7 @@ import { main } from "../src/cli.js";
 import { archiveCommand } from "../src/commands/archive.js";
 import { isStarterSources, STARTER_CONFIG } from "../src/commands/init.js";
 import { ConfigError, parseArchiveConfig, type ArchiveConfig } from "../src/config.js";
-import { LockError } from "../src/archive/lock.js";
+import { acquireLock, LockError } from "../src/archive/lock.js";
 
 // git needs an identity to commit; keep the tests independent of the machine's config
 Object.assign(process.env, {
@@ -1110,6 +1110,42 @@ test("the lock is released when the run throws", () => {
     /disk full/,
   );
   assert.ok(!existsSync(lockFile()));
+});
+
+const takeoverFile = () => path.join(repo, ".git", "vefkit.lock.takeover");
+const holdTakeover = (pid: number, ageMs = 0) => {
+  writeFileSync(takeoverFile(), JSON.stringify({ pid, host: hostname(), started: "2026-12-22T21:00:00.000Z" }) + "\n");
+  const t = new Date(Date.now() - ageMs);
+  utimesSync(takeoverFile(), t, t);
+};
+
+test("a takeover in progress stops a second run from taking over the stale lock", () => {
+  const stale = JSON.stringify({ pid: deadPid(), host: hostname(), started: "2026-12-20T14:02:00.000Z" }) + "\n";
+  writeFileSync(lockFile(), stale);
+  holdTakeover(process.pid);
+  assert.throws(() => runArchive(config, {}, log), LockError);
+  assert.equal(readFileSync(lockFile(), "utf8"), stale, "the stale lock is left as it was");
+  assert.ok(existsSync(takeoverFile()), "the run that holds the takeover keeps it");
+});
+
+test("a takeover file left by a crash for over ten seconds is removed, and the run takes over", () => {
+  holdLock({ pid: deadPid() });
+  holdTakeover(deadPid(), 60 * 1000);
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.ok(!existsSync(takeoverFile()));
+  assert.ok(!existsSync(lockFile()));
+});
+
+test("three runs in turn over one stale lock: one holds it, the others are blocked", () => {
+  holdLock({ pid: deadPid() });
+  const first = acquireLock(repo, log);
+  assert.throws(() => acquireLock(repo, log), LockError);
+  assert.throws(() => acquireLock(repo, log), LockError);
+  assert.equal(JSON.parse(readFileSync(lockFile(), "utf8")).pid, process.pid);
+  first.release();
+  assert.ok(!existsSync(lockFile()));
+  assert.ok(!existsSync(takeoverFile()));
 });
 
 test("dry run takes no lock and works while another run holds it", () => {
