@@ -154,6 +154,6 @@ test("artifactUri encodes segments and turns an absolute path into a file URI", 
 test("the README shows a workflow that uploads the SARIF file", () => {
   const readme = readFileSync("README.md", "utf8");
   assert.match(readme, /--format sarif > vefkit\.sarif/);
-  assert.match(readme, /github\/codeql-action\/upload-sarif@v\d+/);
+  assert.match(readme, /github\/codeql-action\/upload-sarif@[0-9a-f]{40}/);
   assert.match(readme, /security-events: write/);
 });
