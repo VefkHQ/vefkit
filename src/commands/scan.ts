@@ -366,6 +366,7 @@ Options:
 Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
 
   options,
+  positionals: "file",
 
   async run({ argv, cwd, log }) {
     const { values, positionals } = parseArgs({

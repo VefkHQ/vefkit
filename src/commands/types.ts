@@ -18,6 +18,8 @@ export interface Command {
   summary: string;
   usage: string;
   options: Readonly<Record<string, OptionSpec>>;
+  /** what the positional arguments are: "file" completes paths, a list completes those words; omit if there are none */
+  positionals?: "file" | readonly string[];
   /** resolves to the process exit code */
   run(ctx: CommandContext): Promise<number>;
 }

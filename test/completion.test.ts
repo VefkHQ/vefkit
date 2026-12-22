@@ -167,8 +167,39 @@ test("the bash script completes in a real bash, including file names with spaces
   assert.equal(probe(["vefkit", "scan", "--format", ""]), "[text]\n[json]\n[sarif]\n");
   assert.equal(probe(["vefkit", "completion", ""]), "[bash]\n[zsh]\n[fish]\n");
   assert.equal(probe(["vefkit", "scan", "-c", "my"]), "[my file.json]\n");
+  // scan and lint take paths: a word that does not start with "-" completes files
+  assert.equal(probe(["vefkit", "scan", "my"]), "[my file.json]\n");
+  assert.equal(probe(["vefkit", "lint", "my"]), "[my file.json]\n");
+  assert.match(probe(["vefkit", "scan", "--"]), /\[--exclude\]/);
+  assert.equal(probe(["vefkit", "rules", "my"]), "");
 });
 
 test("the zsh script parses in zsh", { skip: !hasShell("zsh") }, () => {
   assert.equal(spawnSync("zsh", ["-n"], { input: completionScript("zsh", commands) }).status, 0);
+});
+
+test("a command with path positionals completes files in every shell; one with none does not", () => {
+  const paths: Command = { ...bareCommand, name: "paths", positionals: "file" };
+  const bash = completionScript("bash", [paths, bareCommand]);
+  const zsh = completionScript("zsh", [paths, bareCommand]);
+  const fish = completionScript("fish", [paths, bareCommand]);
+  assert.match(bash, /paths\)\n\s+if \[\[ "\$cur" == -\* \]\]; then\n\s+COMPREPLY=\(\)\n\s+else\n\s+_vefkit_files "\$cur"/);
+  assert.match(zsh, /paths\)[\s\S]*?_files\n[\s\S]*?bare\)/);
+  assert.match(fish, /__fish_seen_subcommand_from paths" -F/);
+  assert.doesNotMatch(fish, /__fish_seen_subcommand_from bare" -F/);
+});
+
+test("scan, lint and init declare path positionals; completion declares the shell names", () => {
+  const byName = (name: string): Command | undefined => commands.find((c) => c.name === name);
+  for (const name of ["scan", "lint", "init"]) assert.equal(byName(name)?.positionals, "file");
+  assert.deepEqual(byName("completion")?.positionals, ["bash", "zsh", "fish"]);
+  for (const name of ["archive", "index", "doctor", "rules"]) assert.equal(byName(name)?.positionals, undefined);
+});
+
+test("more than one shell name is a usage error", async () => {
+  assert.equal(await main(["completion", "bash", "zsh"]), 2);
+  assert.deepEqual(output, []);
+  assert.match(errors.join("\n"), /expected one shell/);
+  errors.length = 0;
+  assert.equal(await main(["completion", "bash"]), 0);
 });

@@ -99,6 +99,7 @@ Options:
   -h, --help   show this help`,
 
   options,
+  positionals: "file",
 
   async run({ argv, cwd, log }) {
     const { values, positionals } = parseArgs({

@@ -49,11 +49,6 @@ function valueFlags(command: Command): ValueFlag[] {
   return flags;
 }
 
-/** Positional words for a command that takes shell names. */
-function positionalWords(command: Command): readonly string[] | undefined {
-  return command.name === "completion" ? SHELLS : undefined;
-}
-
 function doubleQuote(value: string): string {
   return `"${value.replace(/[\\"$`]/g, (ch) => `\\${ch}`)}"`;
 }
@@ -130,7 +125,7 @@ function bashScript(commands: readonly Command[]): string {
       lines.push("      esac");
     }
     const flags = flagWords(command);
-    const positional = positionalWords(command);
+    const positional = command.positionals;
     if (positional) {
       lines.push('      if [[ "$cur" == -* ]]; then');
       lines.push(
@@ -139,7 +134,11 @@ function bashScript(commands: readonly Command[]): string {
           : "        COMPREPLY=()",
       );
       lines.push("      else");
-      lines.push(`        COMPREPLY=( $(compgen -W ${doubleQuote(positional.join(" "))} -- "$cur") )`);
+      lines.push(
+        positional === "file"
+          ? '        _vefkit_files "$cur"'
+          : `        COMPREPLY=( $(compgen -W ${doubleQuote(positional.join(" "))} -- "$cur") )`,
+      );
       lines.push("      fi");
     } else if (flags.length) {
       lines.push(`      COMPREPLY=( $(compgen -W ${doubleQuote(flags.join(" "))} -- "$cur") )`);
@@ -199,12 +198,12 @@ function zshScript(commands: readonly Command[]): string {
       lines.push("      esac");
     }
     const flags = flagWords(command);
-    const positional = positionalWords(command);
+    const positional = command.positionals;
     if (positional) {
       lines.push('      if [[ "$cur" == -* ]]; then');
       lines.push(flags.length ? `        compadd -- ${flags.join(" ")}` : "        :");
       lines.push("      else");
-      lines.push(`        compadd -- ${positional.join(" ")}`);
+      lines.push(positional === "file" ? "        _files" : `        compadd -- ${positional.join(" ")}`);
       lines.push("      fi");
     } else if (flags.length) {
       lines.push(`      compadd -- ${flags.join(" ")}`);
@@ -252,9 +251,13 @@ function fishScript(commands: readonly Command[]): string {
       }
       lines.push(line);
     }
-    const positional = positionalWords(command);
+    const positional = command.positionals;
     if (positional) {
-      lines.push(`complete -c vefkit -n ${condition} -f -a ${fishQuote(positional.join(" "))}`);
+      lines.push(
+        positional === "file"
+          ? `complete -c vefkit -n ${condition} -F`
+          : `complete -c vefkit -n ${condition} -f -a ${fishQuote(positional.join(" "))}`,
+      );
     }
   }
   return lines.join("\n") + "\n";
@@ -285,6 +288,7 @@ Options:
 Exit codes: 0 ok, 2 usage error.`,
 
   options,
+  positionals: SHELLS,
 
   async run({ argv, log }) {
     const { values, positionals } = parseArgs({
@@ -297,6 +301,7 @@ Exit codes: 0 ok, 2 usage error.`,
       return 0;
     }
     const shell = positionals[0];
+    if (positionals.length > 1) throw usageError(`expected one shell, got ${positionals.length}: ${positionals.join(" ")}`);
     if (shell === undefined) throw usageError("missing shell (expected bash, zsh or fish)");
     if (shell !== "bash" && shell !== "zsh" && shell !== "fish") {
       throw usageError(`unknown shell "${shell}" (expected bash, zsh or fish)`);

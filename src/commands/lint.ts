@@ -93,6 +93,7 @@ Exit codes: 0 no errors, 1 an error finding or too many warnings,
             2 usage or config error.`,
 
   options,
+  positionals: "file",
 
   async run({ argv, cwd, log }) {
     const { values, positionals } = parseArgs({
