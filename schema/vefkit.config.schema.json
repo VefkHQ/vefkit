@@ -338,6 +338,16 @@
           },
           "default": []
         },
+        "allowPatterns": {
+          "description": "Regular expressions (at most 200 characters each, no flags). A finding whose value matches one is dropped and counted in the run summary. A pattern that is too wide hides real secrets.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "default": []
+        },
         "rules": {
           "description": "Your own secret rules, checked after the built-in ones.",
           "type": "array",

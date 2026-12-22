@@ -11,6 +11,12 @@ release notes can credit its author.
 
 ### Added
 
+- `secrets.allowPatterns` in the config: a finding whose value matches one of
+  the regular expressions is dropped. A built-in filter also drops tokens that
+  are clearly documentation samples (`AKIAIOSFODNN7EXAMPLE`, `PLACEHOLDER`,
+  `YOUR_`, eight `x` in a row). `scan` and `archive` print how many findings
+  were let through, and both JSON documents carry it as `suppressed`
+  (#70). By @mehmetalikaner in #PR.
 - `vefkit-scan` pre-commit hook (`.pre-commit-hooks.yaml`): blocks a commit that stages a secret, scanning only the staged files, with a README section for the pre-commit framework and a plain git hook. By @viftode4 in #202.
 - Claude Code skill `skills/vefkit-archive` and a plugin marketplace manifest, so Claude Code can install it with `/plugin marketplace add VefkHQ/vefkit` (#22).
 - `docs/threat-model.md`: what vefkit protects, assumes and does not handle,

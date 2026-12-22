@@ -55,6 +55,7 @@ export function archiveReport(result: ArchiveResult, disabledRules: readonly str
     allowed: result.allowed.map((file) => portable(file)),
     unscanned: result.unscanned.map((entry) => ({ file: portable(entry.rel), reason: entry.reason })),
     disabledRules: [...disabledRules],
+    suppressed: result.suppressed,
     commit: result.commit ?? null,
     pushed: result.pushed,
   };
@@ -74,6 +75,7 @@ export function scanReport(
     unscanned: result.unscanned.map((entry) => ({ file: portable(entry.file), reason: entry.reason })),
     notices: notices.map((notice) => `${notice.where} was not applied (${notice.reason})`),
     disabledRules: [...disabledRules],
+    suppressed: result.suppressed,
   };
 }
 
