@@ -203,7 +203,7 @@ const PLACEHOLDER =
  */
 const SAMPLE_TOKEN = /EXAMPLE|PLACEHOLDER|YOUR[_-]|x{8}|X{8}/;
 
-/** Longest part of a value that an `allowPatterns` regex sees, so a slow pattern stays bounded. */
+/** Longest part of a value that an `allowPatterns` regex sees. It bounds the work; it does not make a nested quantifier such as `(a+)+$` safe. */
 const ALLOW_INPUT_LIMIT = 512;
 
 /** True when the value is a documented sample or matches one of the rule's `allowPatterns`. */

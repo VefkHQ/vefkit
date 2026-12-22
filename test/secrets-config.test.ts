@@ -274,3 +274,9 @@ test("sample filter and allowPatterns are counted; scan and archive print and re
   assert.equal(archived.code, 0);
   assert.match(archived.out, /2 findings let through by the built-in sample filter or secrets\.allowPatterns/);
 });
+
+test("sample filter also applies to a custom rule without a capture group", () => {
+  const rules = buildSecretRules({ disabledRules: [], rules: [{ ...ACME_RULE, flags: "" }] });
+  assert.equal(scanText("acme" + "_" + "EXAMPLE" + rep("k3", 12) + "ab", rules).length, 0);
+  assert.equal(scanText(ACME_KEY, rules).length, 1);
+});

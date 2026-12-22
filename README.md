@@ -606,12 +606,14 @@ Two things drop a finding by its value, and both are counted:
   512 characters before the match. In the example above, `^ENC\[` lets
   encrypted `ENC[AES256_GCM,…]` values through. A pattern that does not
   compile, that is too long or that matches the empty string is a config error
-  (exit code `2`) that names the entry. Keep patterns anchored: a wide one such
-  as `.` hides every secret in the run.
+  (exit code `2`) that names the entry. Keep patterns anchored and simple: a wide
+  one such as `.` hides every secret in the run, and the length limits bound
+  the work but do not make a nested quantifier such as `(a+)+$` safe.
 - The built-in sample filter drops a token that is clearly a documentation
   sample: a value of a token format that contains `EXAMPLE`, `PLACEHOLDER`,
   `YOUR_` or `YOUR-` in upper case (`AKIAIOSFODNN7EXAMPLE`), or eight `x`
-  or `X` in a row. It is on for every run and is not configurable. Values of
+  or `X` in a row. It is on for every run, is not configurable and also applies to your
+  own `secrets.rules`, so keep those narrow. Values of
   `api_key = "…"` style rules already skipped the usual placeholders
   (`your_api_key`, `<token>`, `${VAR}`, `changeme`); that did not change.
   A key that only looks like a sample, such as one with its last character
