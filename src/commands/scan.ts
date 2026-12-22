@@ -11,7 +11,7 @@ import {
   type ExcludeMatcher,
 } from "../archive/exclude.js";
 import { formatSkippedSummary } from "../archive/run.js";
-import { scanFile as scanBytes, type SecretFinding } from "../archive/secrets.js";
+import { isJsonPath, scanFile as scanBytes, type SecretFinding } from "../archive/secrets.js";
 import { walkSource, type SkippedEntry } from "../archive/sync.js";
 import { ConfigError, expandHome } from "../config.js";
 import type { Command } from "./types.js";
@@ -153,7 +153,7 @@ export function scanPaths(
       return;
     }
     // the same check `vefkit archive` runs: gzip is unpacked in memory first
-    const found = scanBytes(buf, MAX_FILE_SIZE);
+    const found = scanBytes(buf, MAX_FILE_SIZE, { unescapeJson: isJsonPath(abs) });
     if (found.unscanned !== null) {
       result.skipped.push({ rel: display(abs), reason: found.unscanned });
       if (found.unscanned !== "binary") result.unscanned.push({ file: display(abs), reason: found.unscanned });

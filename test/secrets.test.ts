@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { SECRET_RULES, isBinary, scanBuffer, scanFile, scanText } from "../src/archive/secrets.js";
+import { SECRET_RULES, isBinary, isJsonPath, scanBuffer, scanFile, scanText } from "../src/archive/secrets.js";
 
 // Fixtures are assembled at runtime so this file never contains a string that
 // looks like a real credential to GitHub's own push protection.
@@ -138,6 +138,43 @@ test("built-in rotate links are https URLs on official vendor domains", () => {
   }
   const [ghFinding] = scanText(samples["github-token"]!);
   assert.equal(ghFinding?.rotate, "https://github.com/settings/tokens");
+});
+
+test("detects JSON-escaped secret assignments when unescapeJson is enabled", () => {
+  const pwd = rep("zY9xW8vU7tS6rQ5p", 20);
+  const key = rep(MIXED, 24);
+  const line = `{"tool_result": "{\\"password\\": \\"${pwd}\\", \\"api_key\\": \\"${key}\\"}"}`;
+  const findings = scanText(line, SECRET_RULES, { unescapeJson: true });
+  assert.deepEqual(
+    findings.map((f) => [f.rule, f.line]),
+    [
+      ["generic-secret", 1],
+      ["generic-secret", 1],
+    ],
+  );
+});
+
+test("deduplicates secrets found in both raw and unescaped passes", () => {
+  const token = samples["github-token"]!;
+  const line = `{"note": "seen \\"token\\": \\"${token}\\""}`;
+  const findings = scanText(line, SECRET_RULES, { unescapeJson: true });
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0]!.rule, "github-token");
+});
+
+test("does not unescape non-JSON content unless enabled", () => {
+  const pwd = rep(MIXED, 20);
+  const line = `{\\"password\\": \\"${pwd}\\"}`;
+  assert.equal(isJsonPath("notes/session.md"), false);
+  assert.equal(isJsonPath("transcript.jsonl"), true);
+  assert.equal(isJsonPath("config.json"), true);
+  assert.equal(isJsonPath("transcript.jsonl.gz"), true);
+  assert.deepEqual(scanText(line), []);
+});
+
+test("ignores placeholders inside JSON-escaped assignments", () => {
+  const line = `{"tool_result": "{\\"password\\": \\"your_password_here\\", \\"api_key\\": \\"example-key-for-docs\\"}"}`;
+  assert.deepEqual(scanText(line, SECRET_RULES, { unescapeJson: true }), []);
 });
 
 test("vefkit-allow-next-line on the last line is harmless", () => {

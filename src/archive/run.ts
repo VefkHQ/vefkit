@@ -2,7 +2,7 @@ import { existsSync, lstatSync } from "node:fs";
 import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import * as git from "./git.js";
-import { scanFile } from "./secrets.js";
+import { isJsonPath, scanFile } from "./secrets.js";
 import {
   applyPlan,
   createAllowMatcher,
@@ -268,7 +268,7 @@ export function runArchive(
   for (const change of staged) {
     if (change.status === "D" || isAllowed(change.path)) continue;
     const file = path.join(config.repo, change.path);
-    const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize);
+    const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize, { unescapeJson: isJsonPath(change.path) });
     result.unscanned = result.unscanned.filter((u) => u.rel !== change.path);
     if (scan.unscanned) result.unscanned.push({ rel: change.path, reason: scan.unscanned });
     if (scan.findings.length) result.secrets.push({ rel: change.path, file, findings: scan.findings });

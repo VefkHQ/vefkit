@@ -158,7 +158,57 @@ export function isBinary(buf: Uint8Array): boolean {
   return false;
 }
 
-export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RULES): SecretFinding[] {
+export interface ScanOptions {
+  /** Also scan each line with one level of JSON string escaping removed (for `.json`/`.jsonl`). */
+  unescapeJson?: boolean;
+}
+
+/** True for `.json` and `.jsonl` paths (including `.gz` compressed forms). */
+export function isJsonPath(filePath: string): boolean {
+  return /\.jsonl?(?:\.gz)?$/i.test(filePath);
+}
+
+// One bounded pass removing a single level of JSON string escaping so nested
+// assignments like \"password\": \"...\" inside .json/.jsonl transcripts are matched.
+function unescapeJsonOnce(line: string): string {
+  return line.replace(/\\(\\|"|n|r|t)/g, (_m, ch: string) => {
+    if (ch === '"') return '"';
+    if (ch === "\\") return "\\";
+    return " ";
+  });
+}
+
+function scanLine(
+  line: string,
+  lineNumber: number,
+  rules: readonly SecretRule[],
+  seen: Set<string>,
+  findings: SecretFinding[],
+): void {
+  for (const rule of rules) {
+    rule.regex.lastIndex = 0;
+    for (const m of line.matchAll(rule.regex)) {
+      const secret = m[rule.group ?? 0] ?? m[0];
+      if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
+      // report each secret once per line, by the most specific rule
+      if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) continue;
+      seen.add(secret);
+      findings.push({
+        rule: rule.id,
+        description: rule.description,
+        line: lineNumber,
+        preview: redact(secret),
+        ...(rule.rotate ? { rotate: rule.rotate } : {}),
+      });
+    }
+  }
+}
+
+export function scanText(
+  text: string,
+  rules: readonly SecretRule[] = SECRET_RULES,
+  options: ScanOptions = {},
+): SecretFinding[] {
   const findings: SecretFinding[] = [];
   const lines = text.split(/\r\n|\r|\n/);
   let allowNextLine = false;
@@ -168,22 +218,10 @@ export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RUL
     allowNextLine = line.includes(ALLOW_NEXT_LINE_MARKER);
     if (skipThisLine) continue;
     const seen = new Set<string>();
-    for (const rule of rules) {
-      rule.regex.lastIndex = 0;
-      for (const m of line.matchAll(rule.regex)) {
-        const secret = m[rule.group ?? 0] ?? m[0];
-        if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
-        // report each secret once per line, by the most specific rule
-        if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) continue;
-        seen.add(secret);
-        findings.push({
-          rule: rule.id,
-          description: rule.description,
-          line: i + 1,
-          preview: redact(secret),
-          ...(rule.rotate ? { rotate: rule.rotate } : {}),
-        });
-      }
+    scanLine(line, i + 1, rules, seen, findings);
+    if (options.unescapeJson && line.includes("\\")) {
+      const unescaped = unescapeJsonOnce(line);
+      if (unescaped !== line) scanLine(unescaped, i + 1, rules, seen, findings);
     }
   }
   return findings;
@@ -210,7 +248,7 @@ export interface FileScan {
  * file that cannot be read (binary, corrupt, or over the size limit once
  * decompressed) is reported as unscanned instead of passing silently.
  */
-export function scanFile(buf: Uint8Array, maxBytes: number): FileScan {
+export function scanFile(buf: Uint8Array, maxBytes: number, options: ScanOptions = {}): FileScan {
   let content = buf;
   if (buf[0] === 0x1f && buf[1] === 0x8b) {
     try {
@@ -221,10 +259,10 @@ export function scanFile(buf: Uint8Array, maxBytes: number): FileScan {
   }
   const text = decodeText(content);
   if (text === null) return { findings: [], unscanned: "binary" };
-  return { findings: scanText(text), unscanned: null };
+  return { findings: scanText(text, SECRET_RULES, options), unscanned: null };
 }
 
-export function scanBuffer(buf: Uint8Array): SecretFinding[] {
+export function scanBuffer(buf: Uint8Array, options: ScanOptions = {}): SecretFinding[] {
   const text = decodeText(buf);
-  return text === null ? [] : scanText(text);
+  return text === null ? [] : scanText(text, SECRET_RULES, options);
 }

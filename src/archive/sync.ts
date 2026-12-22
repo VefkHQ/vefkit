@@ -14,7 +14,7 @@ import {
 import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { createExcludeMatcher, formatSize, isProtectedPath, type ExcludeMatcher } from "./exclude.js";
-import { scanFile, type SecretFinding } from "./secrets.js";
+import { isJsonPath, scanFile, type SecretFinding } from "./secrets.js";
 import { planSessions, type SessionInput } from "./session-plan.js";
 
 /** An archive destination passes through a symlink. Not a ConfigError: the CLI maps it to exit code 3. */
@@ -286,7 +286,7 @@ export function scanPlan(
         result.allowed.push(file.rel);
         continue;
       }
-      const scan = scanFile(file.content ?? readFileSync(file.src), maxBytes);
+      const scan = scanFile(file.content ?? readFileSync(file.src), maxBytes, { unescapeJson: isJsonPath(file.rel) });
       if (scan.unscanned) result.unscanned.push({ rel: file.rel, reason: scan.unscanned });
       if (scan.findings.length) result.secrets.push({ rel: file.rel, file: file.src ?? file.rel, findings: scan.findings });
     }

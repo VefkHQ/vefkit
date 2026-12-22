@@ -40,6 +40,10 @@ All notable changes to vefkit are listed here. The format follows
   (#140, #155).
 - Secret scan now detects Discord webhook URLs (`discord-webhook`), redacting
   only the token portion (#100).
+- Secret scan now performs one bounded JSON-unescaping pass on `.json` and
+  `.jsonl` files (including `.gz`) so escaped assignments like
+  `\"password\": \"...\"` inside agent transcripts are detected and reported
+  once on their original line (#133).
 - `vefkit init <folder>...` writes a config with those folders as sources, so
   `vefkit archive --dry-run` works right after it. Folders inside the home
   directory are written as `~/...`. Without arguments `init` behaves as before.
