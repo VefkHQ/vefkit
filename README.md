@@ -399,8 +399,8 @@ and the kind of secret, with the value redacted:
     - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.
 ```
 
-Detected: private key blocks, AWS access keys, GitHub tokens, Anthropic and
-OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, Stripe live keys, npm
+Detected: private key blocks, AWS access keys, GitHub tokens, GitLab access
+tokens, Anthropic and OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, Stripe live keys, npm
 tokens, Twilio API key SIDs, Telegram bot tokens, JWTs, passwords inside
 URLs, and hard-coded
 `api_key = "…"` style assignments. Obvious placeholders (`your_api_key`,
