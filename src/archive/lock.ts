@@ -104,11 +104,15 @@ export function acquireLock(
     if (held === null && now_ms - mtime < WRITING_GRACE_MS) {
       throw new LockError("another vefkit archive is starting in this repo, try again");
     }
+    // Known limit: three runs can still race here. If run B pauses between its rename and its restore,
+    // run C can take the lock in that gap; B then deletes its parked copy, which is C's live lock, and
+    // A and C both hold it. The gap is microseconds, so this is rare. The fix under consideration is a
+    // second lock, created with wx, that serializes the takeover itself.
     const tooOld = now_ms - mtime >= STALE_AFTER_MS;
     // A pid can only be checked on the host that wrote it; elsewhere a young lock is treated as held.
     const held_here = held !== null && held.host === host && pidAlive(held.pid);
     if (held && !tooOld && (held_here || held.host !== host)) {
-      throw new LockError(`another vefkit archive is running in this repo (pid ${held.pid}, started ${held.started})`);
+      throw new LockError(`another vefkit archive is running in this repo (pid ${held.pid}, started ${held.started}); if none is, remove the lock file ${file}`);
     }
     // Move the judged file away by name first. If it is no longer the same content, another run
     // created a live lock in between: put it back and do not remove it.

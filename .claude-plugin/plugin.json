@@ -1,0 +1,13 @@
+{
+  "name": "vefkit",
+  "version": "0.1.0",
+  "description": "Archive AI sessions and notes into git with a secret scan in front of every commit.",
+  "author": {
+    "name": "VEFK HQ",
+    "url": "https://github.com/VefkHQ"
+  },
+  "homepage": "https://github.com/VefkHQ/vefkit",
+  "repository": "https://github.com/VefkHQ/vefkit",
+  "license": "MIT",
+  "keywords": ["archive", "backup", "secret-scan", "git", "sessions"]
+}

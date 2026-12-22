@@ -10,7 +10,7 @@ const workflows = readdirSync(DIR)
 
 test("the welcome workflow has write access, so it never checks out or runs pull request code", () => {
   const welcome = workflows.find((w) => w.name === "welcome.yml")!.text;
-  assert.match(welcome, /\n {2}pull_request_target:\n {4}types: \[opened\]\n/);
+  assert.match(welcome, /\non:\n {2}issues:\n {4}types: \[opened\]\n\npermissions/);
   assert.match(welcome, /\npermissions: \{\}\n/);
   assert.match(welcome, /\n {4}permissions:\n {6}issues: write\n {6}pull-requests: write\n {4}steps:/);
   // exactly one step: the pinned GitHub action. No checkout, no shell.
@@ -23,10 +23,8 @@ test("the welcome workflow has write access, so it never checks out or runs pull
   assert.doesNotMatch(welcome, /within \d+|hours|days/i, "no promise about response times");
 });
 
-test("only the welcome workflow uses pull_request_target", () => {
-  for (const { name, text } of workflows) {
-    if (name !== "welcome.yml") assert.doesNotMatch(text, /^\s*pull_request_target:/m, name);
-  }
+test("no workflow uses pull_request_target: the Actions policy of the repository refuses it", () => {
+  for (const { name, text } of workflows) assert.doesNotMatch(text, /^\s*pull_request_target:/m, name);
 });
 
 test("the dev container is the official Node 22 image with npm ci, and is not published", () => {
@@ -46,7 +44,7 @@ test("the secret rule issue form carries its labels, the warning and the require
   for (const id of ["service", "format", "source", "example", "lookalikes", "confirm"]) assert.ok(form.includes(`id: ${id}\n`), id);
   // every `type:` is one GitHub's form schema knows
   for (const type of form.match(/- type: \w+/g) ?? []) assert.match(type, /- type: (markdown|input|textarea|checkboxes|dropdown)$/);
-  assert.match(readFileSync("CONTRIBUTING.md", "utf8"), /## Adding a secret rule[\s\S]*npm-token[\s\S]*built from pieces/);
+  assert.match(readFileSync("CONTRIBUTING.md", "utf8"), /## Add a secret rule in 15 minutes[\s\S]*npm-token[\s\S]*put together when the test runs/);
 });
 
 test("release notes are grouped by label, without bot accounts, and CHANGELOG states the credit convention", () => {
@@ -88,4 +86,15 @@ test("every FAQ answer is short and links to a README section that exists", () =
     for (const link of links) assert.ok(anchors.has(link), `#${link} is not a README heading`);
   }
   assert.match(faq, /"!\*\.jsonl"/);
+});
+
+test("Dependabot does not propose a major @types/node: the types must match the oldest supported Node", () => {
+  const config = readFileSync(".github/dependabot.yml", "utf8");
+  const npm = config.slice(config.indexOf('package-ecosystem: "npm"'));
+  assert.match(npm, /\n {4}ignore:\n(?: {6}#.*\n)* {6}- dependency-name: "@types\/node"\n {8}update-types: \["version-update:semver-major"\]\n/);
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { engines: { node: string }; devDependencies: Record<string, string> };
+  // the installed types are not newer than two majors above the minimum, and never below it
+  const minimum = Number(/\d+/.exec(pkg.engines.node)![0]);
+  const types = Number(/\d+/.exec(pkg.devDependencies["@types/node"]!)![0]);
+  assert.ok(types >= minimum && types <= minimum + 2, `@types/node ${types} against Node >=${minimum}`);
 });

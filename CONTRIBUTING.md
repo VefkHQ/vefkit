@@ -102,29 +102,63 @@ a `fail` project, a row in the README table, and a CHANGELOG line. A weekly
 workflow lists rules whose `checkedAt` is older than 90 days; when you re-read
 a source, update the date in the same pull request as any change to the rule.
 
-## Adding a secret rule
+## Add a secret rule in 15 minutes
 
-A new rule is the smallest useful change: one entry and one test. To ask for
-one, use the "Add a secret rule" issue form. To write one, take `npm-token` as
-the example:
+A new rule is the smallest useful change. To ask for one instead, use the "Add
+a secret rule" issue form. This walk-through uses the existing `npm-token`
+rule; replace `npm` with your service in every step.
 
-1. `src/archive/secrets.ts`: add an entry to `SECRET_RULES`, above
-   `generic-secret`. The existing one reads
-   `{ id: "npm-token", description: "npm access token", regex: /\bnpm_[A-Za-z0-9]{36}\b/g, rotate: "<vendor page>" }`.
-   The `g` flag is required; `\b` keeps the match from starting inside a longer
-   word. Take the format from the vendor's own documentation and link it in
-   the pull request.
-2. `test/secrets.test.ts`: add a sample to `samples`, built from pieces at
-   runtime (`"npm" + "_" + rep(MIXED, 36)`), so the file never holds a string
-   that looks like a live token. The loop below the table tests it. Add the
-   same sample to `buildSamples` in `test/scanner-properties.test.ts`.
-3. In the same file, add a look-alike that must not match to the
-   "ignores placeholders and prose" test.
-4. Add the service to the "Detected:" sentence in the README and a line to
-   `CHANGELOG.md`, then run `npm test`.
+1. **Find the format.** Open the vendor's own documentation of the token
+   (prefix, length, characters) and link it in the pull request. Another
+   scanner's regex is not a source.
+2. **The rule**, in `src/archive/secrets.ts`: add an object to `SECRET_RULES`,
+   above `curl-user-password`. Order matters: specific rules come first.
+   Pick an `id` that `vefkit rules` does not list yet.
+
+   ```ts
+   {
+     id: "npm-token",                      // kebab-case, shown in the report
+     description: "npm access token",      // shown next to the finding
+     regex: /\bnpm_[A-Za-z0-9]{36}\b/g,    // g is required; \b stops a match inside a longer word
+     rotate: "https://www.npmjs.com/settings/tokens", // where the user revokes it
+   },
+   ```
+
+   Add `group: 1` only when the secret is one capture group of a longer match
+   (see `aws-secret-key`). If the token can end in `-` or `_`, `\b` does not
+   work at the end; use a lookahead such as `(?![A-Za-z0-9_-])`.
+3. **The sample**, in `test/secrets.test.ts`: add a line to `samples`.
+
+   ```ts
+   "npm-token": "npm" + "_" + rep(MIXED, 36),
+   ```
+
+   It is put together when the test runs, so no file holds a string that looks
+   like a live token. `rep(MIXED, 36)` gives 36 letters and digits. Add the
+   same sample to `buildSamples` in `test/scanner-properties.test.ts`:
+
+   ```ts
+   "npm-token": { text: "npm" + "_" + rep(MIXED, 36) },
+   ```
+
+4. **A look-alike** that must not match, in the `clean` list of the "ignores
+   placeholders and prose" test in `test/secrets.test.ts`: the right prefix
+   with the wrong length is enough.
+
+   ```ts
+   "npm" + "_" + rep(MIXED, 12),
+   ```
+
+5. **The docs**: add the service to the "Detected:" sentence in `README.md`,
+   and a line under "Unreleased", "Added" in `CHANGELOG.md`, with your handle
+   and the pull request number once you have it:
+   `- Secret scan detects npm access tokens. By @you in #123.`
+6. **Run `npm test`.** One test fails until every rule has a sample, so it
+   tells you if step 3 is missing. Title the pull request
+   `secrets: detect npm access tokens`.
 
 No real token appears anywhere: not in code, tests, the issue or the pull
-request text.
+request text. If you need to show one, show its shape (`npm_` + 36 characters).
 
 ## Commit style
 

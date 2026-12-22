@@ -16,3 +16,9 @@ updates:
       interval: "weekly"
     allow:
       - dependency-type: "development"
+    ignore:
+      # vefkit supports Node 20. The types of a newer major describe APIs that
+      # Node 20 does not have, so code using them would compile and then fail.
+      # Raise this by hand when the minimum Node version changes.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]

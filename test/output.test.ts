@@ -174,3 +174,38 @@ test("the README documents every key of both JSON documents", async () => {
     assert.ok(readme.includes(`"${key}"`), `README does not document "${key}"`);
   }
 });
+
+test("archive reports coverage counts in JSON and keeps rewrite warnings in quiet previews", async () => {
+  const { repo, notes } = archive();
+  const sources = [
+    { from: "../notes", to: "chat", sessions: "markdown", sessionFormat: "opencode" },
+    { from: "../gone", to: "gone" },
+  ];
+  write(path.join(repo, "vefkit.config.json"), JSON.stringify({ archive: { sources } }));
+  const session = (prompt: string) => JSON.stringify({
+    info: { id: "ses_example" }, messages: [{ type: "user", text: prompt }],
+  });
+  const file = path.join(notes, "one.json");
+  write(file, session("First prompt"));
+  write(path.join(notes, "bad.json"), "{");
+  const args = ["--only", "chat"];
+  const first = await json(archiveCommand, repo, args);
+  assert.equal(first.doc.sources.length, 1);
+  const source = first.doc.sources[0];
+  assert.deepEqual(source.coverage, {
+    candidates: 2, withReplies: 0, promptOnly: 1, withoutPrompt: 0,
+    skipped: 1, skipReasons: { "invalid or incomplete session export JSON": 1 },
+    retained: 0, partial: 0, rewritten: 0,
+  });
+  assert.equal(source.excluded, 3);
+  write(file, session("Different prompt"));
+  const argv = [...args, "--dry-run", "--quiet"];
+  const preview = await json(archiveCommand, repo, argv);
+  assert.equal(preview.doc.sources[0].coverage.rewritten, 1);
+  assert.doesNotMatch(preview.raw, /First prompt|Different prompt|one\.session\.md/);
+  const lines: string[] = [];
+  assert.equal(await archiveCommand.run({ cwd: repo, argv, log: line => lines.push(line) }), 0);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0]!, /^! Earlier messages changed or disappeared in 1 OpenCode session/);
+  assert.equal(lines[1], "    ! chat/one.session.md");
+});

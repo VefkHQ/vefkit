@@ -1049,7 +1049,7 @@ test("two runs: a live lock in this repo blocks the second run and is left alone
     (err: unknown) =>
       err instanceof LockError &&
       err.message ===
-        `another vefkit archive is running in this repo (pid ${process.pid}, started 2026-12-20T14:02:00.000Z)`,
+        `another vefkit archive is running in this repo (pid ${process.pid}, started 2026-12-20T14:02:00.000Z); if none is, remove the lock file ${lockFile()}`,
   );
   assert.ok(existsSync(lockFile()), "the blocked run must not remove the other run's lock");
   assert.equal(git("rev-list", "--count", "HEAD"), "1", "the blocked run commits nothing");
@@ -1127,4 +1127,33 @@ test("a repo that is a git worktree keeps its lock in the worktree's own git dir
   const gitdir = execFileSync("git", ["rev-parse", "--git-dir"], { cwd: wt, encoding: "utf8" }).trim();
   assert.ok(path.resolve(wt, gitdir).includes(path.join(".git", "worktrees")));
   assert.ok(!existsSync(path.join(path.resolve(wt, gitdir), "vefkit.lock")));
+});
+
+test("--push with no remote stops before pushing and says what to type; the commit stays", () => {
+  assert.throws(() => runArchive(config, { push: true }, log), /no remote is configured\. Add one with: git remote add origin <url>\. Any commit from this run is saved locally/);
+  assert.notEqual(git("log", "-1", "--format=%s"), "init", "the archive commit was made before the push check");
+});
+
+test("--push on a branch with no upstream names the real branch in the hint", () => {
+  const bare = path.join(root, "remote.git");
+  execFileSync("git", ["init", "-q", "--bare", bare]);
+  git("remote", "add", "origin", bare);
+  assert.throws(() => runArchive(config, { push: true }, log), /the current branch has no upstream\. Run once: git push -u origin main\./);
+  assert.notEqual(git("log", "-1", "--format=%s"), "init", "the archive commit stays local");
+  assert.throws(() => git("rev-parse", "--verify", "-q", "@{u}"), "vefkit did not set an upstream");
+});
+
+test("--push with one remote named otherwise names that remote in the upstream hint", () => {
+  const bare = path.join(root, "fork.git");
+  execFileSync("git", ["init", "-q", "--bare", bare]);
+  git("remote", "add", "fork", bare);
+  assert.throws(() => runArchive(config, { push: true }, log), /git push -u fork main\./);
+});
+
+test("--push with push.autoSetupRemote succeeds without an upstream set by hand", () => {
+  const bare = path.join(root, "auto.git");
+  execFileSync("git", ["init", "-q", "--bare", bare]);
+  git("remote", "add", "origin", bare);
+  git("config", "push.autoSetupRemote", "true");
+  assert.doesNotThrow(() => runArchive(config, { push: true }, log));
 });

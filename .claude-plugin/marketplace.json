@@ -1,0 +1,15 @@
+{
+  "name": "vefkit",
+  "owner": {
+    "name": "VEFK HQ",
+    "url": "https://github.com/VefkHQ"
+  },
+  "plugins": [
+    {
+      "name": "vefkit",
+      "source": "./",
+      "description": "Archive AI sessions and notes into git with a secret scan in front of every commit."
+    }
+  ],
+  "description": "Plugin marketplace for vefkit: the archive skill for AI coding agents."
+}
