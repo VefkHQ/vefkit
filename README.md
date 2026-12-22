@@ -123,6 +123,11 @@ To update the page and commit it with the next batch of files, run
 `vefkit archive --index`. Add `--dry-run` to preview additions and removals
 without writing anything. The root page links to any per-project session
 indexes. A hand-written root `INDEX.md` must be moved before the first run.
+Each run keeps the entries another machine wrote to the page: a line for a
+file that is still in the repo, outside this machine's folders, stays under its
+area. A file that is gone from the repo leaves the page. To list a folder that
+no source writes, such as notes you keep by hand, name it in
+`"index": { "extraFolders": ["hand"] }`. It must not overlap a source folder.
 Vefkit recognizes its generated pages and indexes with either LF or CRLF
 line endings. A Git checkout that changes only line endings leaves them
 unchanged on the next run.
@@ -539,6 +544,12 @@ with a BOM. `\r\n`, `\n` and a lone `\r` give the same findings and line
 numbers. A file in another encoding (Latin-1, for example) is listed with the
 reason `not text`: its readable bytes are still checked, but it does not count
 as scanned. Paths in every report use `/`, on Windows too.
+
+Each line is also checked with invisible characters removed and with JSON, URL
+and HTML escapes decoded once, so a token in a JSON string or a link is still
+found. A token that a terminal or an editor broke over up to four lines is put
+together again and reported on its first line; this covers formats with a fixed
+prefix, not passwords or `api_key = "…"` assignments.
 
 This is a safety net, not a guarantee. It catches known token formats; it cannot
 know that a random-looking string in prose is your password. For repos that
@@ -1126,8 +1137,10 @@ A mistyped command gets a hint: `vefkit archvie` prints `Did you mean "archive"?
 before the help.
 
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
-error, `3` git or file system error. `--dry-run` also exits `1` on a secret, so
-it works as a check in scripts.
+error, `3` git or file system error, or another `vefkit archive` already running
+in this repo (it holds `vefkit.lock` in the repo's git directory; a lock from a
+dead process or older than a day is replaced). `--dry-run` also exits `1` on a
+secret, so it works as a check in scripts.
 
 `vefkit archive` stages and commits the configured targets and, with `--index`,
 the root `INDEX.md`. Other uncommitted work in the archive repo is left alone.
@@ -1141,6 +1154,10 @@ catches up before vefkit plans anything:
 ```bash
 vefkit archive --pull --push
 ```
+
+Each machine's `vefkit index` keeps the other machine's entries on the page (see
+[Browse the whole archive](#browse-the-whole-archive)), so both machines' files
+stay listed when they share one `INDEX.md`.
 
 `--pull` runs `git pull --rebase` in the archive repo **before** the plan, so
 the plan and mirror mode see the files the first machine added. If the repo has

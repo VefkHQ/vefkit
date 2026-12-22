@@ -16,6 +16,9 @@ release notes can credit its author.
 - `docs/threat-model.md`: what vefkit protects, assumes and does not handle,
   with the code and test behind each claim and a table of the open `security`
   issues; linked from the README and SECURITY.md (#108). By @mehmetalikaner in #199.
+- `INDEX.md` keeps the entries another machine wrote when two machines share
+  one archive, and a deleted file leaves the page. `"index": { "extraFolders" }`
+  lists a hand-kept folder. By @viftode4 in #200.
 - CONTRIBUTING.md: "Add a secret rule in 15 minutes", a step-by-step
   walk-through with the lines to copy, linked from the README (#52).
 - `docs/recipes.md`: a Claude Code `SessionEnd` hook that runs `vefkit archive`
@@ -176,6 +179,9 @@ release notes can credit its author.
   them, while `.git` metadata is never walked. Only 1 MB of `.gitignore` is read;
   a larger or unreadable one is not applied and is reported in the output
   (#140, #155). By @OussamaBouali88 in #155.
+- `vefkit archive` takes a lock in the archive repo's git directory, so two
+  runs never copy or commit in the same repo at once. A second run exits `3`
+  with "another vefkit archive is running"; a dead or day-old lock is replaced (#109).
 - `archive --push` names the fix when there is no remote or no upstream, and says the commit is saved locally (#102).
 
 - Secret scan now detects Discord webhook URLs (`discord-webhook`), redacting
@@ -249,7 +255,7 @@ release notes can credit its author.
   the reason `not text` in the scan summary instead of passing as scanned; a
   token in it is still reported. `vefkit archive` lists such a file with the
   ones archived without a full scan (#74).
-- Package metadata: expanded the npm `keywords` for discoverability (adding
+- Package metadata: expanded the npm `keywords` (adding
   `claude-code`, `ai-agents`, `secret-scanning`, `secrets`, `session-archive`,
   `developer-tools`, `agents` and `zero-dependency`) and pointed `homepage` at
   the repository instead of the README anchor. By @OussamaBouali88 in #151.
@@ -302,6 +308,11 @@ release notes can credit its author.
 
 ### Security By @mydd7 in #62.
 
+- The secret scan finds more spellings of a token: with invisible characters in
+  it, with JSON, URL or HTML escapes, broken over up to four lines, or in a
+  backtick string (`` apiKey = `…` ``). The `vefkit-allow` markers count only as
+  whole words, so text that merely contains one no longer switches the scan off
+  for that line. Reported by @mehmetalikaner.
 - File names are printed on one line with control characters shown as visible
   escapes (`\n`, `\x1b`, `\u2028` and so on) in the output of `vefkit scan`,
   `vefkit archive` and `vefkit lint`. A name with a line break or a terminal

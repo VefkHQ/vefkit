@@ -404,3 +404,76 @@ test("curl-user-password and bearer-token: values are found, prompts, variables 
     assert.deepEqual(scanText(`curl -H "Authorization: Bearer ${samples[rule]!}" https://x.test`).map((f) => f.rule), [rule]);
   }
 });
+
+test("a value in a template string is a finding, a reference in one is not", () => {
+  const assign = (value: string) => "const apiKey = `" + value + "`;";
+  assert.deepEqual(scanText(assign(rep(MIXED, 24))).map((f) => f.rule), ["generic-secret"]);
+  assert.deepEqual(scanText(assign("${process.env.SERVICE_API_KEY}")), []);
+  assert.deepEqual(scanText(assign("${base}/oauth/token/refresh")), []);
+  // Markdown puts paths and names between backticks
+  assert.deepEqual(scanText("- Token: `src/styles/tokens-v2.css`, `--color-brand-primary`"), []);
+  assert.deepEqual(scanText("Tokens: `color-brand-primary-hover`"), []);
+  // a quoted value may still contain a backtick
+  assert.equal(scanText(`password = "${rep(MIXED, 10)}\`${rep(MIXED, 10)}"`).length, 1);
+});
+
+test("a token is found through invisible characters and escapes, once and on its line", () => {
+  const token = samples["github-token"]!;
+  const at = (i: number, by: string) => token.slice(0, i) + by + token.slice(i);
+  const code = token.charCodeAt(0);
+  const hex = code.toString(16);
+  const forms = {
+    "zero-width space": at(12, "\u200b"),
+    "bidi control": at(12, "\u202e"),
+    "soft hyphen": at(12, "\u00ad"),
+    "escaped zero-width space": at(12, "\\u200b"),
+    "JSON escape": "\\u00" + hex + token.slice(1),
+    "percent escape": token.replace("_", "%5F"),
+    "percent-encoded space before it": "q=a%20" + token,
+    "decimal entity": `&#${code};` + token.slice(1),
+    "hex entity": `&#x${hex};` + token.slice(1),
+  };
+  for (const [name, form] of Object.entries(forms)) {
+    const found = scanText(`first\nvalue ${form} end\nlast`);
+    assert.deepEqual(found.map((f) => [f.rule, f.line]), [["github-token", 2]], name);
+    assert.ok(!found[0]!.preview.includes(token.slice(4)), name);
+  }
+});
+
+test("a value that is found as written is not reported again in its decoded form", () => {
+  assert.equal(scanText(`password = "${rep(MIXED, 20)}%2F${rep(MIXED, 8)}"`).length, 1);
+});
+
+test("a token broken over lines is found on its first line", () => {
+  const token = samples["github-token"]!;
+  for (const br of ["\n", "\r\n", "\\\n", "\n    "]) {
+    const found = scanText(`first\nkey ${token.slice(0, 12)}${br}${token.slice(12)} end`);
+    assert.deepEqual(found.map((f) => [f.rule, f.line]), [["github-token", 2]], JSON.stringify(br));
+  }
+  const jwt = samples["jwt"]!;
+  const three = [jwt.slice(0, 30), jwt.slice(30, 60), jwt.slice(60)].join("\n");
+  assert.deepEqual(scanText(three).map((f) => [f.rule, f.line]), [["jwt", 1]]);
+});
+
+test("joining lines makes no finding of its own", () => {
+  const token = samples["github-token"]!;
+  // a whole token at the end of a line is one finding, whatever follows
+  assert.equal(scanText(`${token}\n${rep(MIXED, 20)}`).length, 1);
+  // a prefix in prose, followed by ordinary words
+  assert.deepEqual(scanText("keys start with sk-ant-api03-\ndocumentation-of-the-key-format-and-its-prefix"), []);
+  // a marker on either line is respected
+  assert.deepEqual(scanText(`${token.slice(0, 12)}\n${token.slice(12)} vefkit-allow`), []);
+  assert.deepEqual(scanText(`vefkit-allow-next-line\n${token.slice(0, 12)}\n${token.slice(12)}`), []);
+});
+
+test("the allow marker counts only as a whole word", () => {
+  const key = samples["google-api-key"]!;
+  for (const text of ["vefkit-allowed", "vefkit-allowlist", "not-vefkit-allow", "vefkit-allow-list"]) {
+    assert.equal(scanText(`${key} ${text}`).length, 1, text);
+  }
+  for (const text of ["# vefkit-allow", "<!--vefkit-allow-->", "//vefkit-allow: public", "(vefkit-allow)"]) {
+    assert.deepEqual(scanText(`${key} ${text}`), [], text);
+  }
+  assert.equal(scanText(`vefkit-allow-next-lines\n${key}`).length, 1);
+  assert.deepEqual(scanText(`<!--vefkit-allow-next-line-->\n${key}`), []);
+});
