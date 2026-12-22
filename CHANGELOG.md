@@ -10,6 +10,7 @@ All notable changes to vefkit are listed here. The format follows
 
 - Secret scan now detects GitLab access tokens (`gitlab-token`): personal,
   project, group and impersonation tokens (#48).
+  By @ozgurdayanir in #184.
 - `vefkit rules` lists the built-in secret rules as aligned text, or as JSON
   with each rule's pattern (`--format json`).
 - `vefkit init --force` overwrites an existing JSON config and leaves
