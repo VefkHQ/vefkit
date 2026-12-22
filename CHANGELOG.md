@@ -252,6 +252,9 @@ release notes can credit its author.
 
 ### Fixed
 
+- `vefkit archive` and `vefkit index` recognize their generated Markdown
+  after Git checks it out with CRLF line endings. A change of line endings
+  alone leaves the files untouched. By @okanerturan in #194.
 - Claude Code session pages no longer show slash-command wrappers, local
   command output and background task notices as things the user typed. A slash
   command is one line under `## Command` (for example `/clear`), the rest is

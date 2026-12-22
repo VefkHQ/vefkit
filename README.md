@@ -124,6 +124,9 @@ To update the page and commit it with the next batch of files, run
 `vefkit archive --index`. Add `--dry-run` to preview additions and removals
 without writing anything. The root page links to any per-project session
 indexes. A hand-written root `INDEX.md` must be moved before the first run.
+Vefkit recognizes its generated pages and indexes with either LF or CRLF
+line endings. A Git checkout that changes only line endings leaves them
+unchanged on the next run.
 
 - Each date is the UTC day of the first Git commit that added the path. Files
   without history use their modification time. New files in `archive --index`
@@ -246,7 +249,8 @@ This example keeps past sessions in the index after the original files disappear
 Run `vefkit archive --dry-run --verbose` to review the plan. Each
 `project/id.jsonl` becomes `sessions/project/id.session.md`. Files directly in
 the source folder work too. Each folder gets an `INDEX.md` with the UTC start,
-first prompt and size in bytes. Unchanged pages keep their modification times.
+first prompt and size in bytes. Sizes use the generated LF form, even when
+Git checks out CRLF files. Unchanged pages keep their modification times.
 
 This mode reads JSONL without a `!*.jsonl` rule. Explicit exclusions still
 apply. It writes only Markdown. It keeps conversation text, tool names and
@@ -1112,8 +1116,9 @@ First-time contributors are welcome, and you will get help in the issue thread.
 
 ```bash
 npm install
-npm test        # type-checks, then runs the node:test suite
-npm run build   # emits dist/
+npm test         # type-checks, then runs the node:test suite
+npm run coverage # runs the suite and prints the coverage summary
+npm run build    # emits dist/
 ```
 
 ## Contributors

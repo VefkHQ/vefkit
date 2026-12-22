@@ -29,6 +29,9 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - name: Coverage summary (ubuntu-latest, Node 20)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 20
+        run: npm run coverage
       - name: Smoke test the built CLI
         run: node dist/cli.js --version && node dist/cli.js archive --help
       - name: Check what the npm package would contain
