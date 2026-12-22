@@ -23,6 +23,7 @@ export function sessionCoverage(candidates: number): SessionCoverage {
 // headings can start a turn. Keep generated notes separate from the conversation.
 function* turns(page: Buffer) {
   const text = page.toString("utf8").replaceAll("\r\n", "\n");
+  let omittedRequest = false;
   let start = text.indexOf("\n## ");
   while (start !== -1) {
     const end = text.indexOf("\n## ", start + 1);
@@ -30,14 +31,17 @@ function* turns(page: Buffer) {
     start = end;
     const user = section.startsWith("## User\n\n");
     if (!user && !section.startsWith("## Assistant\n\n")) continue;
-    const note = section.indexOf("\n\n*");
+    const note = section.search(/\n\n\S/);
     const body = (note === -1 ? section : section.slice(0, note)).trimEnd();
-    yield { user, noted: note !== -1, message: body.includes("\n") ? body : "" };
+    const message = body.includes("\n") ? body : "";
+    // The same answer can have a different context after an omitted request.
+    if (user) omittedRequest = !message;
+    yield { user, noted: note !== -1, message, omittedRequest };
   }
 }
 
 function* messages(page: Buffer) {
-  for (const { message } of turns(page)) if (message) yield message;
+  for (const turn of turns(page)) if (turn.message) yield turn;
 }
 
 /** Compaction can remove early turns even as a file grows. Compare the old
@@ -50,25 +54,21 @@ export function recordSession(
   let changed = false;
   let prompt = false;
   let reply = false;
-  let canReply = false;
   let partial = false;
-  const hasNotes = page.includes("\n\n*");
-  for (const { user, noted, message } of turns(page)) {
+  for (const { user, noted, message, omittedRequest } of turns(page)) {
     if (noted) partial = true;
-    // A reply after an omitted request cannot answer a different, earlier prompt.
-    if (user) canReply = !!message;
     if (!message) continue;
     if (user) prompt = true;
-    else if (canReply) reply = true;
+    else if (prompt && !omittedRequest) reply = true;
     if (prior && comparing) {
       const old = prior.next();
       if (old.done) comparing = false;
-      else if (old.value !== message) {
+      else if (old.value.message !== message || old.value.omittedRequest !== omittedRequest) {
         changed = true;
         comparing = false;
       }
     }
-    if (reply && !comparing && (!hasNotes || partial)) break;
+    if (reply && partial && !comparing) break;
   }
   if (changed || (prior && comparing && !prior.next().done)) coverage.rewritten.push(rel);
   if (partial) coverage.partial++;

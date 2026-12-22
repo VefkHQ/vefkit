@@ -40,7 +40,6 @@ export function planSessions(
   const pending = new Set(existing);
   const retain = new Set<string>();
   const addEntry = (rel: string, content: Buffer) => {
-    if (retain.has(rel)) coverage.retained++;
     const dir = path.posix.dirname(rel);
     const entries = projects.get(dir) ?? [];
     entries.push(sessionEntry(path.posix.basename(rel), content, headers.page));
@@ -100,6 +99,7 @@ export function planSessions(
     if (!old.subarray(0, headers.page.length).equals(Buffer.from(headers.page))) continue;
     if (!config.mirror || retain.has(rel)) addEntry(rel, old);
     else plan.remove.push(source.to + "/" + rel);
+    if (retain.has(rel)) coverage.retained++;
   }
   for (const [dir, entries] of projects) {
     const rel = path.posix.join(dir, "INDEX.md");

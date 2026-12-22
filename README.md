@@ -384,7 +384,9 @@ not count as a reply to an earlier question. Tool excerpts are ignored.
 
 The warning means that previous user or assistant messages no longer appear
 in the same order at the start of the new page. An edit or a compacted log
-can cause this, even if the file grew. Dates and tool sections are ignored.
+can cause this, even if the file grew. A newly omitted request that separates
+a question from its earlier answer also triggers the warning. Dates, tool
+sections and changes to note wording are ignored.
 An ordinary archive run still replaces the page if the scan passes, even
 with `"mirror": false`. Previous commits remain in Git history.
 

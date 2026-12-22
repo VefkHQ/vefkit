@@ -229,6 +229,36 @@ test("partial sessions count once and an omitted request separates replies", t =
   assert.equal(counts.promptOnly, 1);
 });
 
+test("a note after an answer still marks a partial page with either line ending", () => {
+  const page = new SessionPage("antigravity", max);
+  page.append("User", prompt);
+  page.append("Assistant", answer);
+  page.append("User", "", "*Request omitted.*");
+  for (const eol of ["\n", "\r\n"]) {
+    const counts = sessionCoverage(1);
+    recordSession(counts, "example.session.md", Buffer.from(page.finish().toString().replaceAll("\n", eol)));
+    assert.equal(counts.partial, 1);
+    assert.equal(counts.withReplies, 1);
+  }
+});
+
+test("an omitted request breaks a previous question and answer pair regardless of note formatting", () => {
+  const original = new SessionPage("antigravity", max);
+  original.append("User", prompt);
+  original.append("Assistant", answer);
+  for (const note of ["*Request omitted.*", "Request omitted."]) {
+    const page = new SessionPage("antigravity", max);
+    page.append("User", prompt);
+    page.append("User", "", note);
+    page.append("Assistant", answer);
+    const counts = sessionCoverage(1);
+    recordSession(counts, "example.session.md", page.finish(), original.finish());
+    assert.equal(counts.partial, 1);
+    assert.equal(counts.promptOnly, 1);
+    assert.deepEqual(counts.rewritten, ["example.session.md"]);
+  }
+});
+
 test("rewrite warnings separate exclusions and skip details from the bounded page list", t => {
   const { run, lines, write } = setup(t);
   const populate = (text: string) => {
