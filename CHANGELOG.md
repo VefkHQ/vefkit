@@ -246,6 +246,9 @@ release notes can credit its author.
 
 ### Fixed
 
+- Ctrl-C and `kill` stop `vefkit archive` at once again; the archive lock is
+  still released on normal exit, and a run killed by a signal leaves a lock the
+  next run replaces. By @viftode4 in #163.
 - Claude Code session pages no longer show slash-command wrappers, local
   command output and background task notices as things the user typed. A slash
   command is one line under `## Command` (for example `/clear`), the rest is

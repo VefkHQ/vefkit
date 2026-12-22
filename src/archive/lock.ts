@@ -140,21 +140,15 @@ export function acquireLock(
 
 function makeLock(file: string, pid: number): ArchiveLock {
   let released = false;
-  const onSignal = (signal: NodeJS.Signals) => {
-    release();
-    // With our listener removed, re-raising the signal gives the default exit.
-    process.kill(process.pid, signal);
-  };
+  // No signal listeners: runArchive is synchronous, so a handler could not run until the
+  // work was done, and it would replace Node's default exit. A run killed by a signal leaves
+  // its lock behind with a pid that is no longer alive, and the next run replaces it.
   const release = () => {
     if (released) return;
     released = true;
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
     process.off("exit", release);
     if (parseLock(readRaw(file))?.pid === pid) rmSync(file, { force: true });
   };
-  process.once("SIGINT", onSignal);
-  process.once("SIGTERM", onSignal);
   process.once("exit", release);
   return { release };
 }
