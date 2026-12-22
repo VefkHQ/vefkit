@@ -34,19 +34,27 @@ const ENTRY_LINE = /^- (\d{4}-\d{2}-\d{2}) \[(.*)\]\(\.\/((?:[^()\s]|%28|%29)+)\
 function keptEntries(old: Buffer | undefined, repo: string, owned: (rel: string) => boolean): Kept[] {
   if (!old) return [];
   const kept: Kept[] = [];
+  const seen = new Set<string>();
   let area: string | undefined;
   for (const line of old.toString("utf8").split("\n")) {
     if (line.startsWith("## ")) {
+      // already rendered on the old page, so it is kept as written
       area = line.slice(3);
       continue;
     }
     const match = ENTRY_LINE.exec(line.replace(/\r$/, ""));
     if (!match || area === undefined) continue;
-    const rel = decodeURIComponent(match[3]!);
+    let rel: string;
+    try {
+      rel = decodeURIComponent(match[3]!);
+    } catch {
+      continue;
+    }
     const normal = path.posix.normalize(rel);
-    if (normal !== rel || rel.startsWith("../") || rel === INDEX || owned(rel)) continue;
+    if (normal !== rel || rel.startsWith("../") || rel === INDEX || owned(rel) || seen.has(rel)) continue;
     const file = lstatSync(path.join(repo, rel), { throwIfNoEntry: false });
     if (!file?.isFile()) continue;
+    seen.add(rel);
     const time = Date.parse(match[1] + "T00:00:00.000Z");
     kept.push({ area, entry: { rel, time, title: "", line: line.replace(/\r$/, "") } });
   }
@@ -187,15 +195,18 @@ export class ArchiveIndex {
 
     // Keep another machine's entries under the heading they had before.
     for (const { area, entry } of keptEntries(old, repo, owned)) {
-      const heading = markdownLabel(oneLine(area));
+      const heading = area;
       const entries = groups.get(heading) ?? [];
       groups.set(heading, entries);
       entries.push(entry);
     }
 
+    // Sections follow the heading text, not the order of folders on this machine,
+    // so every machine that shares the archive writes the same page.
     const lines = [HEADER];
     const counts = new Map<string, number>();
-    for (const [heading, entries] of groups) {
+    for (const heading of [...groups.keys()].sort()) {
+      const entries = groups.get(heading)!;
       counts.set(heading, entries.length);
       lines.push("## " + heading, "");
       // the page shows days only, so sort by day: kept entries carry no time of day

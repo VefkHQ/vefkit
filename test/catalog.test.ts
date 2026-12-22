@@ -292,6 +292,37 @@ test("two machines sharing an archive keep each other's entries; a deleted file 
   assert.match(page(), /\[Two\]/);
 });
 
+test("two machines with different areas write the same page; odd kept lines are skipped, not repeated", async (t) => {
+  const { root, repo, write, page, log } = setup(t);
+  write("custom-z.json", JSON.stringify({
+    archive: { repo, sources: [{ from: "z", to: "notes/z", area: "zeta" }], index: { extraFolders: ["old & new"] } },
+  }));
+  write("custom-al.json", JSON.stringify({ archive: { repo, sources: [{ from: "al", to: "notes/al", area: "alpha" }] } }));
+  const run = (config: string) => indexCommand.run({ cwd: root, argv: ["-c", config], log });
+  write("archive/notes/z/zed.md", "# Zed");
+  write("archive/notes/al/ay.md", "# Ay");
+  write("archive/old & new/hand.md", "# Hand");
+  assert.equal(await run("custom-z.json"), 0);
+  assert.equal(await run("custom-al.json"), 0);
+  const once = page();
+  assert.ok(once.indexOf("## alpha") < once.indexOf("## zeta"), "sections follow the heading text");
+  assert.match(once, /## old &#38; new/);
+  assert.equal(await run("custom-z.json"), 0);
+  assert.equal(page(), once);
+  assert.equal(await run("custom-al.json"), 0);
+  assert.equal(page(), once, "a second machine's run does not escape kept headings again");
+  // a malformed percent sequence and a line listed twice on the old page
+  const zed = /^- .*\[Zed\]\(\.\/notes\/z\/zed\.md\)$/m;
+  assert.match(once, zed);
+  writeFileSync(path.join(repo, "INDEX.md"), once.replace(zed, (line) =>
+    [line, line, "- 2026-01-02 [Bad](./notes/z/%E0%A4%A.md)"].join("\n")));
+  assert.equal(await run("custom-al.json"), 0);
+  const after = page();
+  assert.equal(after.split("[Zed]").length - 1, 1, "a kept line appears once");
+  assert.doesNotMatch(after, /\[Bad\]/);
+  assert.doesNotMatch(after, /&#38;#38;/);
+});
+
 test("index.extraFolders lists a hand-kept folder, and rejects a folder inside a source target", async (t) => {
   const { root, repo, write, page, log } = setup(t);
   write("custom-x.json", JSON.stringify({
