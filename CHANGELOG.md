@@ -273,6 +273,9 @@ release notes can credit its author.
 
 ### Fixed
 
+- Two `vefkit archive` runs can no longer both hold the archive lock after a
+  stale lock is taken over: the takeover is serialized by a second lock file
+  (`vefkit.lock.takeover`). By @viftode4 in #206.
 - `vefkit archive` and `vefkit index` recognize their generated Markdown
   after Git checks it out with CRLF line endings. A change of line endings
   alone leaves the files untouched. By @okanerturan in #194.
