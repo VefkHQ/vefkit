@@ -637,7 +637,7 @@ framework, add this to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/VefkHQ/vefkit
-    rev: v0.1.0            # or the release you use
+    rev: main              # the hook ships after v0.1.0; use the release that has it
     hooks:
       - id: vefkit-scan
 ```
@@ -648,10 +648,12 @@ touches, not the whole tree. Without the framework, a plain git hook in
 
 ```sh
 #!/bin/sh
-files=$(git diff --cached --name-only --diff-filter=ACMR)
-[ -n "$files" ] || exit 0
-printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 vefkit scan
+git diff --cached --name-only -z --diff-filter=ACMR | xargs -0 -r vefkit scan --
 ```
+
+`-z` keeps unusual file names (such as `çay.md`) unquoted, `-r` does nothing
+when no file is staged, and `--` stops a name that starts with `-` being read
+as an option.
 
 The hook exits `1` when it finds a secret, which stops the commit. The
 framework passes only files that exist in the commit, so deleted paths are not
