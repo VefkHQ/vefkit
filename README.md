@@ -629,6 +629,34 @@ the folder holding them — though git metadata (`.git/`) is never walked and an
 explicit `-e` still wins. Only the first 1 MB of `.gitignore` is read; a larger
 or unreadable one is not applied and is reported in the output.
 
+### Block secrets at commit time
+
+The same rules can stop a commit. With the [pre-commit](https://pre-commit.com)
+framework, add this to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/VefkHQ/vefkit
+    rev: v0.1.0            # or the release you use
+    hooks:
+      - id: vefkit-scan
+```
+
+The hook receives the staged file names, so it scans only what the commit
+touches, not the whole tree. Without the framework, a plain git hook in
+`.git/hooks/pre-commit` does the same (make it executable):
+
+```sh
+#!/bin/sh
+files=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -n "$files" ] || exit 0
+printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 vefkit scan
+```
+
+The hook exits `1` when it finds a secret, which stops the commit. The
+framework passes only files that exist in the commit, so deleted paths are not
+scanned.
+
 To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 
 ## Keep your archive private
