@@ -181,6 +181,24 @@ test("dry run, first commit, unchanged rerun and one changed session", t => {
   assert.equal(statSync(page).mtimeMs, mtime);
 });
 
+test("--quiet reports rewritten sessions before committing and stays silent on an unchanged rerun", t => {
+  const { run, lines, garden } = setup(t);
+  assert.equal(run().status, "committed");
+  for (const id of [first, second]) writeFileSync(path.join(garden, id + ".jsonl"), user("Updated question"));
+  lines.length = 0;
+  const result = run({ quiet: true });
+  assert.equal(result.status, "committed");
+  assert.deepEqual(lines, [
+    "! Earlier messages changed or disappeared in 2 Claude Code sessions. Check Git history for earlier committed versions.",
+    `    ! sessions/garden/${first}.session.md`,
+    `    ! sessions/garden/${second}.session.md`,
+    `✓ commit ${result.commit!.hash}  ${result.commit!.message}`,
+  ]);
+  lines.length = 0;
+  assert.equal(run({ quiet: true }).status, "no-changes");
+  assert.deepEqual(lines, []);
+});
+
 test("Claude coverage ignores tools, quoted headings and pages retained after cleanup", t => {
   const { run, config, garden, lines } = setup(t);
   config.mirror = false;

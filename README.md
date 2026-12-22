@@ -405,8 +405,12 @@ An ordinary archive run still replaces the page if the scan passes, even
 with `"mirror": false`. Previous commits remain in Git history.
 
 The text report describes the plan before the content scan. Use `--only`
-to limit the sources or `--quiet` to hide the report. A count cannot prove
-that the original log was complete or that a commit succeeded.
+to limit the sources. With `--quiet`, the counts stay hidden, but the rewrite
+warning and affected paths still appear. Check scheduled logs for this warning.
+Once the page is replaced, an unchanged run will no longer show it.
+
+A count cannot prove that the original log was complete or that a commit
+succeeded.
 
 ### What is never copied
 
@@ -1013,8 +1017,8 @@ vefkit archive [options]
       --only <name>      run only the source with this "area" or "to"; repeatable
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
-  -q, --quiet            print only the commit and push lines, and the secret
-                         report of a blocked run (for cron and launchd)
+  -q, --quiet            print only the commit and push lines, session rewrite
+                         warnings and the secret report of a blocked run
       --format <text|json|sarif>
                          report for people (default), one JSON document,
                          or SARIF 2.1.0 for code scanning

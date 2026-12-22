@@ -175,7 +175,7 @@ test("the README documents every key of both JSON documents", async () => {
   }
 });
 
-test("archive reports selected Markdown coverage as counts in JSON and respects quiet text output", async () => {
+test("archive reports coverage counts in JSON and keeps rewrite warnings in quiet previews", async () => {
   const { repo, notes } = archive();
   const sources = [
     { from: "../notes", to: "chat", sessions: "markdown", sessionFormat: "opencode" },
@@ -205,5 +205,7 @@ test("archive reports selected Markdown coverage as counts in JSON and respects 
   assert.doesNotMatch(preview.raw, /First prompt|Different prompt|one\.session\.md/);
   const lines: string[] = [];
   assert.equal(await archiveCommand.run({ cwd: repo, argv, log: line => lines.push(line) }), 0);
-  assert.deepEqual(lines, []);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0]!, /^! Earlier messages changed or disappeared in 1 OpenCode session/);
+  assert.equal(lines[1], "    ! chat/one.session.md");
 });

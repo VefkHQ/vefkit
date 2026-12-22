@@ -26,7 +26,7 @@ export interface ArchiveOptions {
   /** overrides the generated commit message */
   message?: string;
   verbose?: boolean;
-  /** print only the commit line, the pushed line and a blocked run's secret report (for cron and launchd) */
+  /** Keep commit and push lines, session rewrite warnings and blocked-run reports. */
   quiet?: boolean;
   /** run only the sources whose `area` or `to` is one of these names */
   only?: readonly string[];
@@ -90,7 +90,7 @@ export function formatSkippedSummary(skipped: readonly SkippedEntry[]): string {
 /** Says which preset a source folder came from, so a dry run shows what was resolved. */
 const via = (plan: SourcePlan) => (plan.source.preset ? ` (${plan.source.preset})` : "");
 
-function printCoverage(log: Logger, plan: SourcePlan, verbose: boolean): void {
+function printCoverage(log: Logger, report: Logger, plan: SourcePlan, verbose: boolean): void {
   const c = plan.coverage;
   if (!c) return;
   const name = sessionNames[plan.source.sessionFormat ?? "claude-code"];
@@ -105,13 +105,13 @@ function printCoverage(log: Logger, plan: SourcePlan, verbose: boolean): void {
     if (c.retained) log(`    keeping ${plural(c.retained, "previous page")} for skipped inputs`);
   }
   if (c.rewritten.length) {
-    log(`! Earlier messages changed or disappeared in ${plural(c.rewritten.length, name + " session")}. ` +
+    report(`! Earlier messages changed or disappeared in ${plural(c.rewritten.length, name + " session")}. ` +
       "Check Git history for earlier committed versions.");
-    printList(log, "!", c.rewritten, verbose);
+    printList(report, "!", c.rewritten, verbose);
   }
 }
 
-function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean): void {
+function printPlans(log: Logger, report: Logger, plans: readonly SourcePlan[], verbose: boolean): void {
   for (const plan of plans) {
     if (plan.missing) {
       log(`- ${printablePath(plan.source.from)}${via(plan)} → ${plan.source.to}/  skipped (source folder missing)`);
@@ -134,7 +134,7 @@ function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean)
     if (verbose) {
       for (const s of plan.skipped) log(`    ! ${printablePath(`${plan.source.to}/${s.rel}`)}  (${s.reason})`);
     }
-    printCoverage(log, plan, verbose);
+    printCoverage(log, report, plan, verbose);
   }
 }
 
@@ -315,7 +315,7 @@ export function runArchive(
     result.status = "blocked";
     return result;
   }
-  printPlans(log, plans, options.verbose ?? false);
+  printPlans(log, report, plans, options.verbose ?? false);
 
   // 1. Scan what is about to enter the archive, before a single byte is written.
   const isAllowed = createAllowMatcher(config);
