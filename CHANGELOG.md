@@ -10,6 +10,7 @@ All notable changes to vefkit are listed here. The format follows
 
 - README section "Keep your archive private": a short checklist to go through
   before the first push, linked from the quickstart (#105).
+  By @ozgurdayanir in #183.
 - `vefkit rules` lists the built-in secret rules as aligned text, or as JSON
   with each rule's pattern (`--format json`).
 - `vefkit init --force` overwrites an existing JSON config and leaves
