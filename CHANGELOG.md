@@ -11,7 +11,7 @@ release notes can credit its author.
 
 ### Added
 
-- `.github/workflows/scorecard.yml` runs OpenSSF Scorecard weekly and on pushes to `main`, publishes the result and shows it as a README badge (#86). By @mehmetalikaner in #PR.
+- `.github/workflows/scorecard.yml` runs OpenSSF Scorecard weekly and on pushes to `main`, publishes the result and shows it as a README badge (#86). By @mehmetalikaner in #204.
 - Claude Code skill `skills/vefkit-archive` and a plugin marketplace manifest, so Claude Code can install it with `/plugin marketplace add VefkHQ/vefkit` (#22).
 - `docs/threat-model.md`: what vefkit protects, assumes and does not handle,
   with the code and test behind each claim and a table of the open `security`
