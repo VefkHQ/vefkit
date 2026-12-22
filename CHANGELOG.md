@@ -15,6 +15,9 @@ release notes can credit its author.
 - `docs/threat-model.md`: what vefkit protects, assumes and does not handle,
   with the code and test behind each claim and a table of the open `security`
   issues; linked from the README and SECURITY.md (#108). By @mehmetalikaner in #199.
+- `INDEX.md` keeps the entries another machine wrote when two machines share
+  one archive, and a deleted file leaves the page. `"index": { "extraFolders" }`
+  lists a hand-kept folder (#177).
 - CONTRIBUTING.md: "Add a secret rule in 15 minutes", a step-by-step
   walk-through with the lines to copy, linked from the README (#52).
 - `docs/recipes.md`: a Claude Code `SessionEnd` hook that runs `vefkit archive`

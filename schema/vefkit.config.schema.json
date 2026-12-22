@@ -132,6 +132,21 @@
           "description": "Delete archive files whose source file is gone (like rsync --delete).",
           "type": "boolean",
           "default": true
+        },
+        "index": {
+          "description": "Options for the INDEX.md pages.",
+          "type": "object",
+          "properties": {
+            "extraFolders": {
+              "description": "Folders in the repo, relative to its root, that the index lists although no source writes them (for example, notes kept by hand). Must not overlap a source target.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            }
+          },
+          "additionalProperties": false
         }
       }
     },

@@ -123,6 +123,11 @@ To update the page and commit it with the next batch of files, run
 `vefkit archive --index`. Add `--dry-run` to preview additions and removals
 without writing anything. The root page links to any per-project session
 indexes. A hand-written root `INDEX.md` must be moved before the first run.
+Each run keeps the entries another machine wrote to the page: a line for a
+file that is still in the repo, outside this machine's folders, stays under its
+area. A file that is gone from the repo leaves the page. To list a folder that
+no source writes, such as notes you keep by hand, name it in
+`"index": { "extraFolders": ["hand"] }`. It must not overlap a source folder.
 Vefkit recognizes its generated pages and indexes with either LF or CRLF
 line endings. A Git checkout that changes only line endings leaves them
 unchanged on the next run.
@@ -1111,6 +1116,10 @@ catches up before vefkit plans anything:
 ```bash
 vefkit archive --pull --push
 ```
+
+Each machine's `vefkit index` keeps the other machine's entries on the page (see
+[Browse the whole archive](#browse-the-whole-archive)), so both machines' files
+stay listed when they share one `INDEX.md`.
 
 `--pull` runs `git pull --rebase` in the archive repo **before** the plan, so
 the plan and mirror mode see the files the first machine added. If the repo has

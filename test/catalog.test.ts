@@ -271,3 +271,38 @@ test("mirror removes only this reader's generated pages and indexes after CRLF c
   assert.deepEqual(plan.remove, ["work/design/INDEX.md", "work/design/id.session.md"]);
   assert.equal(readFileSync(manual, "utf8"), "# Journal\r\n");
 });
+
+test("two machines sharing an archive keep each other's entries; a deleted file leaves the page", async (t) => {
+  const { root, repo, write, page, log } = setup(t);
+  write("custom-a.json", JSON.stringify({ archive: { repo, sources: [{ from: "a", to: "notes/a" }] } }));
+  write("custom-b.json", JSON.stringify({ archive: { repo, sources: [{ from: "b", to: "notes/b" }] } }));
+  const run = (config: string) => indexCommand.run({ cwd: root, argv: ["-c", config], log });
+  write("archive/notes/a/one.md", "# One");
+  write("archive/notes/b/two.md", "# Two");
+  assert.equal(await run("custom-a.json"), 0);
+  assert.equal(await run("custom-b.json"), 0);
+  const both = page();
+  assert.match(both, /\[One\]\(\.\/notes\/a\/one\.md\)/);
+  assert.match(both, /\[Two\]\(\.\/notes\/b\/two\.md\)/);
+  assert.equal(await run("custom-a.json"), 0);
+  assert.equal(page(), both);
+  rmSync(path.join(repo, "notes/a/one.md"));
+  assert.equal(await run("custom-b.json"), 0);
+  assert.doesNotMatch(page(), /\[One\]/);
+  assert.match(page(), /\[Two\]/);
+});
+
+test("index.extraFolders lists a hand-kept folder, and rejects a folder inside a source target", async (t) => {
+  const { root, repo, write, page, log } = setup(t);
+  write("custom-x.json", JSON.stringify({
+    archive: { repo, sources: [{ from: "a", to: "notes/a" }], index: { extraFolders: ["hand"] } },
+  }));
+  write("archive/hand/kept.md", "# Kept by hand");
+  write("archive/notes/a/one.md", "# One");
+  assert.equal(await indexCommand.run({ cwd: root, argv: ["-c", "custom-x.json"], log }), 0);
+  assert.match(page(), /## hand\n\n- .*\[Kept by hand\]\(\.\/hand\/kept\.md\)/);
+  assert.throws(
+    () => parseArchiveConfig({ repo, sources: [{ from: "a", to: "notes" }], index: { extraFolders: ["notes/a"] } }, root),
+    /overlaps/,
+  );
+});
