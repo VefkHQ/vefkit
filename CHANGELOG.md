@@ -256,7 +256,7 @@ release notes can credit its author.
   key is still found (#179).
 - Antigravity session pages keep the surrounding conversation when a message
   may contain editor context. A note marks each omitted message (#178).
-  By @okanerturan.
+  By @okanerturan in #193.
 - Claude Code session pages leave out the `<system-reminder>` blocks the
   harness injects into user messages (instruction files, memory, environment
   notes). They were archived as user text and became the "First prompt" in
