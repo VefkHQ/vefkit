@@ -6,20 +6,20 @@ export function renderAntigravity(lines: Iterable<string>, maxBytes: number): Bu
   const page = new SessionPage("antigravity", maxBytes);
   const metadata = "<ADDITIONAL_METADATA>";
   let seenRequest = false;
-  let hasPrompt = false;
+  let hasText = false;
   for (const row of sessionRecords(lines)) {
-    if (!isRecord(row) || row.status !== "DONE") continue;
-    const shortened = Array.isArray(row.truncated_fields) && row.truncated_fields.includes("content");
+    if (!isRecord(row) || row.status !== "DONE" || typeof row.content !== "string") continue;
     if (row.type === "USER_INPUT" && row.source === "USER_EXPLICIT") {
       // Stop at the first closing tag. Looking for a later match could include editor state.
-      const content = row.content;
-      const match = typeof content === "string" && /^<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>\s*/.exec(content);
-      if (!match || shortened) {
-        throw new SessionSkip("incomplete or unrecognized Antigravity request");
-      }
+      // A shortened field can still contain a complete request followed by cut-off metadata.
+      const match = /^<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>\s*/.exec(row.content);
+      if (!match) throw new SessionSkip("incomplete or unrecognized Antigravity request");
       const request = match[1]!.trim();
-      const tail = content.slice(match[0].length);
-      if (tail && !/^<[^<>]+>/.test(tail)) throw new SessionSkip("incomplete Antigravity request");
+      const tail = row.content.slice(match[0].length);
+      // A second closing tag can mean the user quoted the first one in their prompt.
+      if (tail && !/^<[^<>]+>/.test(tail) && !tail.includes("</USER_REQUEST>")) {
+        throw new SessionSkip("incomplete Antigravity request");
+      }
       if (request.includes(metadata) || (tail && !tail.startsWith(metadata))) {
         seenRequest = true;
         page.append("User", "", "*Request omitted because it may contain editor context.*");
@@ -27,21 +27,22 @@ export function renderAntigravity(lines: Iterable<string>, maxBytes: number): Bu
       }
       if (!request) continue;
       seenRequest = true;
-      hasPrompt = true;
+      hasText = true;
       page.start(row.created_at);
       page.append("User", request);
     } else if (seenRequest && row.type === "PLANNER_RESPONSE" && row.source === "MODEL") {
-      if (typeof row.content !== "string") continue;
       // A literal mention and echoed context can look alike. Keep the surrounding turns.
       if (row.content.includes(metadata)) {
         page.append("Assistant", "", "*Response omitted because it may contain editor context.*");
         continue;
       }
+      if (row.content.trim()) hasText = true;
+      const shortened = Array.isArray(row.truncated_fields) && row.truncated_fields.includes("content");
       page.append("Assistant", row.content, shortened ? "*Antigravity shortened this response.*" : "");
     }
   }
-  // A note and a reply to an omitted request cannot replace the last readable conversation.
-  if (!hasPrompt) throw new SessionSkip("no supported session content");
+  // A reply to an omitted request is still readable. Notes alone cannot replace a page.
+  if (!hasText) throw new SessionSkip("no supported session content");
   return page.finish();
 }
 

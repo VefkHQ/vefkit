@@ -113,6 +113,30 @@ test("Antigravity leaves a note for ambiguous requests and keeps the next exchan
   }
 });
 
+test("a literal closing tag in a request leaves a note and keeps the reply", () => {
+  const lines = agy("see </USER_REQUEST> in docs");
+  const page = renderAntigravity(lines, max).toString();
+  assert.match(page, /Request omitted/);
+  assert.ok(page.endsWith(answer + "\n"));
+  assert.doesNotMatch(page, /see |in docs|USER_REQUEST|ADDITIONAL_METADATA/);
+  assert.ok(!page.includes(hidden));
+});
+
+test("a complete Antigravity request survives truncated metadata", () => {
+  const row = { ...agyRequest(prompt, "<ADDITIONAL_METADATA>" + hidden), truncated_fields: ["content"] };
+  const page = renderAntigravity([JSON.stringify(row), ...agy().slice(2)], max);
+  assert.deepEqual(page, renderAntigravity(agy(), max));
+  assert.ok(!page.includes(hidden));
+});
+
+test("finished Antigravity input rows without string content are ignored", () => {
+  const expected = renderAntigravity(agy(), max);
+  for (const content of [undefined, null, { text: hidden }]) {
+    const row = JSON.stringify({ ...agyRequest(), content });
+    assert.deepEqual(renderAntigravity([...agy(), row], max), expected);
+  }
+});
+
 test("incomplete, empty, ambiguous and unsupported inputs are skipped", () => {
   assert.throws(() => renderAntigravity([...agy(), "{"], max), SessionSkip);
   assert.throws(() => renderAntigravity(agy().slice(0, 1), max), SessionSkip);
@@ -173,7 +197,7 @@ test("an omitted Antigravity request cannot title the index or replace the last 
   const before = git("rev-parse", "HEAD");
   const cut = JSON.stringify({ ...agyRequest(), content: "<USER_REQUEST>cut" });
   const brokenTag = JSON.stringify(agyRequest(prompt, "<ADDITIONAL_MET"));
-  const shortened = JSON.stringify({ ...agyRequest(), truncated_fields: ["content"] });
+  const shortened = JSON.stringify({ ...agyRequest(), content: "<USER_REQUEST>cut", truncated_fields: ["content"] });
   for (const input of [[pasted], [...session, cut], [...session, brokenTag], [...session, shortened], [...session, "{"]]) {
     write(file, input.join("\n"));
     assert.equal(run().status, "no-changes");
