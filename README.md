@@ -15,9 +15,21 @@ Archive your AI sessions into git, and block any secret before a single file is 
 npm install -g @vefkhq/vefkit
 ```
 
-This README follows `main`. Features listed under *Unreleased* in the
-[CHANGELOG](CHANGELOG.md), such as Markdown sessions, `vefkit doctor` and
-`scan --gitignore`, ship in the next npm release.
+## What do you want to do?
+
+| I want to | Command | Version |
+| --- | --- | --- |
+| Copy session exports and notes into a git repo, with a secret scan first | `npx @vefkhq/vefkit archive --dry-run` ([quickstart](#30-second-quickstart)) | npm 0.1.0 |
+| Check a folder for API keys and tokens | `npx github:VefkHQ/vefkit scan .` | `main` |
+| Keep Claude Code sessions as Markdown pages | [how](#archive-claude-code-sessions-as-markdown) | `main` |
+| Check `CLAUDE.md`, `AGENTS.md`, skills and `.mcp.json` | `npx github:VefkHQ/vefkit lint` | `main` |
+| Find where your agents store sessions | `npx github:VefkHQ/vefkit doctor --sessions` | `main` |
+
+**The npm release is 0.1.0 and has two commands: `archive` and `init`.** This
+README follows `main`, which is ahead of it: the other commands, and the options
+listed under *Unreleased* in the [CHANGELOG](CHANGELOG.md), are not on npm yet.
+To use them today, put `npx github:VefkHQ/vefkit` in place of `vefkit`. It builds
+and runs `main`, needs git and Node 20+, and the first run takes longer.
 
 [30-second quickstart ↓](#30-second-quickstart)
 
@@ -78,9 +90,10 @@ npm install -g @vefkhq/vefkit
 
 mkdir my-archive && cd my-archive && git init
 # before the first push, make the remote private: see "Keep your archive private" below
-vefkit init ~/Documents/claude-exports   # writes vefkit.config.json with that folder as a source
-vefkit archive --dry-run                 # see what would happen
-vefkit archive                           # copy, scan, commit
+vefkit init                 # writes vefkit.config.json
+# edit "sources" in vefkit.config.json: point "from" at your folders
+vefkit archive --dry-run    # see what would happen
+vefkit archive              # copy, scan, commit
 ```
 
 ```text
@@ -90,19 +103,20 @@ vefkit archive                           # copy, scan, commit
 ✓ commit 3f9a2c1  claude-exports: sync 12 files (+12 ~0 -0)
 ```
 
-`vefkit init` takes any number of folders. Without one it writes a starter file
-with two placeholder sources for you to edit.
+The starter file has two placeholder sources for you to edit. On `main`,
+`vefkit init ~/Documents/claude-exports` writes the config with that folder
+already in it; it takes any number of folders.
 
 To locate existing sessions before choosing a source, run
 [`vefkit doctor --sessions`](#find-saved-sessions).
 
-Just want to check a folder for secrets? `npx @vefkhq/vefkit scan .` needs no setup.
+Just want to check a folder for secrets? `npx github:VefkHQ/vefkit scan .` needs no setup.
 
 To run it every day without thinking about it, copy a cron, launchd or systemd
 recipe from [docs/recipes.md](docs/recipes.md). The same page has a hook that
 [runs it after every Claude Code session](docs/recipes.md#run-after-every-claude-code-session).
 
-Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first (see [Two machines](#two-machines)). If the push fails, for example because there is no remote or the branch has no upstream, vefkit prints the `git remote add` or `git push -u` line to run; the commit stays local. Without installing: `npx @vefkhq/vefkit archive --dry-run`.
+Add `--push` to push after the commit, or, on `main`, `--pull --push` to catch up with another machine first (see [Two machines](#two-machines)). If the push fails, for example because there is no remote or the branch has no upstream, vefkit prints the `git remote add` or `git push -u` line to run; the commit stays local. Without installing: `npx @vefkhq/vefkit archive --dry-run`.
 
 ## Browse the whole archive
 
@@ -598,7 +612,7 @@ anchored and simple, because a slow expression slows the whole run.
 The same rules run on their own, with no config file and no git repo:
 
 ```bash
-npx @vefkhq/vefkit scan .          # the current folder
+npx github:VefkHQ/vefkit scan .    # the current folder, without installing
 vefkit scan notes/ deploy.md       # folders and single files
 vefkit scan . --exclude "vendor/"  # can be repeated
 vefkit scan . --gitignore          # also skip what .gitignore ignores
@@ -619,8 +633,9 @@ many files were skipped and why. Symlinks are never followed. Binary files and f
 cannot be read are counted as skipped, not as scanned; a token stored as plain
 text in a binary file is still reported. A file that is not valid UTF-8 is
 counted the same way, with the reason `not text`. Gzip files are unpacked
-once and scanned like text; a gzip that is corrupt or over the size cap is not
-checked, and `scan` lists it by name under "Not checked for secrets". A run
+once and scanned like text. A file over 10 MB, a file or folder that cannot be
+read, and a gzip that is corrupt or over the size cap are not checked, and
+`scan` lists them by name under "Not checked for secrets". A run
 that did not check some file never prints "clean". The exit code is `1` when
 something is found, so it works in scripts.
 
@@ -1012,7 +1027,8 @@ vefkit scan . --format sarif > vefkit.sarif
 - Exit codes are the same as in text mode: `1` when there are findings.
 
 A workflow that uploads the report to GitHub code scanning with
-[`github/codeql-action/upload-sarif`](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github):
+[`github/codeql-action/upload-sarif`](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github).
+It needs the first npm release after 0.1.0, which has no `scan` command:
 
 ```yaml
 name: vefkit
@@ -1237,8 +1253,8 @@ and [Why archive?](#why-archive).
 Wondering whether gitleaks, chezmoi or gitwatch fits better? See
 [How vefkit compares](docs/comparison.md).
 
-`archive` is the first command of a growing toolkit: next is `vefkit lint` for
-`CLAUDE.md`, skills and `.mcp.json`. See [ROADMAP.md](ROADMAP.md) and the
+npm has `archive` and `init` (0.1.0). `scan`, `lint`, `doctor`, `index` and
+`rules` are on `main` and come with the next releases. See [ROADMAP.md](ROADMAP.md) and the
 live [public roadmap board](https://github.com/orgs/VefkHQ/projects/2).
 
 ## Contributing
