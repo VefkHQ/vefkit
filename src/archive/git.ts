@@ -40,6 +40,49 @@ export function remotes(repo: string): string[] {
   }
 }
 
+/** The upstream branch of HEAD (`origin/main`), or null when the current branch has none. */
+export function upstream(repo: string): string | null {
+  try {
+    return git(repo, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Porcelain lines for staged, unstaged or untracked changes under `paths`. */
+export function dirtyPaths(repo: string, paths: readonly string[]): string[] {
+  if (paths.length === 0) return [];
+  return git(repo, ["status", "--porcelain", "--", ...paths])
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/** Runs `git pull --rebase` in `repo`; throws GitError with git's message on failure. */
+export function pullRebase(repo: string): void {
+  git(repo, ["pull", "--rebase"]);
+}
+
+/** True while a rebase is in progress in `repo` (e.g. after a conflicted pull). */
+export function isRebasing(repo: string): boolean {
+  let dir: string;
+  try {
+    dir = git(repo, ["rev-parse", "--absolute-git-dir"]).trim();
+  } catch {
+    return false;
+  }
+  return existsSync(path.join(dir, "rebase-merge")) || existsSync(path.join(dir, "rebase-apply"));
+}
+
+/** Best-effort `git rebase --abort`, used to restore the repo after a failed pull. */
+export function abortRebase(repo: string): void {
+  try {
+    git(repo, ["rebase", "--abort"]);
+  } catch {
+    // no rebase was in progress (the pull failed before one began)
+  }
+}
+
 export function isGitRepo(dir: string): boolean {
   if (!existsSync(dir)) return false;
   try {
@@ -47,6 +90,38 @@ export function isGitRepo(dir: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** One history walk, newest first. The last addition seen for a path is its first. */
+export function firstAdded(repo: string, targets: string[]): Map<string, number> {
+  const dates = new Map<string, number>();
+  if (!git(repo, ["rev-parse", "--revs-only", "HEAD"]).trim()) return dates;
+  // An empty field introduces each author timestamp. -z keeps pathnames
+  // literal, including spaces, tabs and newlines. Git adds one LF before
+  // the first path of each commit, which is separate from the name.
+  const fields = git(repo, [
+    "log", "--topo-order", "--no-show-signature", "--no-notes", "--relative",
+    "--diff-filter=A", "--no-renames", "--format=%x00%at", "--name-only", "-z",
+    "--", ...targets.map((t) => ":(literal)" + t),
+  ]).split("\0");
+  let time = 0;
+  for (let i = 0; i < fields.length - 1; i++) {
+    let file = fields[i]!;
+    if (!file) {
+      time = Number(fields[++i]) * 1000;
+      file = fields[++i]!.slice(1);
+    }
+    dates.set(file, time);
+  }
+  return dates;
+}
+
+/** Use the same instant for new entries and their first commit, even across midnight. */
+export function authorTime(repo: string): number {
+  if (!process.env.GIT_AUTHOR_DATE) return Math.floor(Date.now() / 1000) * 1000;
+  const match = / (\d+) [+-]\d{4}$/.exec(git(repo, ["var", "GIT_AUTHOR_IDENT"]).trim());
+  if (!match) throw new GitError("Cannot determine the author date for the archive index");
+  return Number(match[1]) * 1000;
 }
 
 export interface StagedChange {
@@ -97,8 +172,9 @@ export function unstage(repo: string, paths: readonly string[]): void {
 }
 
 /** Commits only the given paths and returns the short hash. */
-export function commit(repo: string, message: string, paths: readonly string[]): string {
-  git(repo, ["commit", "-q", "-m", message, "--", ...paths]);
+export function commit(repo: string, message: string, paths: readonly string[], time?: number): string {
+  const date = time === undefined || process.env.GIT_AUTHOR_DATE ? [] : ["--date=" + new Date(time).toISOString()];
+  git(repo, ["commit", "-q", ...date, "-m", message, "--", ...paths]);
   return git(repo, ["log", "-1", "--format=%h"]).trim();
 }
 

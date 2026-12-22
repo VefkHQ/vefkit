@@ -1,5 +1,7 @@
+import { existsSync, lstatSync } from "node:fs";
 import path from "node:path";
-import { ConfigError, type ArchiveConfig } from "../config.js";
+import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
+import { ArchiveIndex, INDEX, reportIndex } from "./catalog.js";
 import * as git from "./git.js";
 import { scanFile } from "./secrets.js";
 import {
@@ -14,7 +16,10 @@ import {
 
 export interface ArchiveOptions {
   dryRun?: boolean;
+  index?: boolean;
   push?: boolean;
+  /** run `git pull --rebase` in the archive repo before planning (a dry run only announces it) */
+  pull?: boolean;
   /** overrides the generated commit message */
   message?: string;
   verbose?: boolean;
@@ -79,10 +84,14 @@ function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean)
       log(`- ${plan.source.from} → ${plan.source.to}/  skipped (source folder missing)`);
       continue;
     }
+    // Source-side symlinks are counted next to the ordinary excludes so a
+    // skipped link is visible even without --verbose (see walkSource).
+    const symlinks = plan.skipped.filter((s) => s.reason === "symlink").length;
     log(
       `✓ ${plan.source.from} → ${plan.source.to}/  ` +
         `+${plan.add.length} ~${plan.modify.length} -${plan.remove.length}, ` +
-        `${plan.unchanged} unchanged, ${plan.skipped.length} excluded`,
+        `${plan.unchanged} unchanged, ${plan.skipped.length} excluded, ` +
+        `${plural(symlinks, "symlink")} skipped`,
     );
     printList(log, "+", plan.add.map((f) => f.rel), verbose);
     printList(log, "~", plan.modify.map((f) => f.rel), verbose);
@@ -94,15 +103,30 @@ function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean)
   }
 }
 
-function printSecrets(log: Logger, secrets: readonly FileFindings[], afterCopy: boolean): void {
+function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): void {
+  const { secrets } = result;
   const total = secrets.reduce((n, f) => n + f.findings.length, 0);
   log("");
   log(`✗ Secret scan blocked the commit: ${plural(total, "finding")} in ${plural(secrets.length, "file")}.`);
+  const seenRotate = new Set<string>();
   for (const file of secrets) {
     log(`  ${file.file}`);
     for (const f of file.findings) log(`    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`);
   }
+  for (const file of secrets) {
+    for (const f of file.findings) {
+      if (f.rotate && !seenRotate.has(f.rule)) {
+        seenRotate.add(f.rule);
+        log(`    rotate ${f.description}: ${f.rotate}`);
+      }
+    }
+  }
   log("");
+  if (secrets.some((s) => s.rel === INDEX)) {
+    log(afterCopy ? "  Nothing was committed." : "  Nothing was copied or committed.");
+    log("  Remove the sensitive text from the indexed heading or file name.");
+    return;
+  }
   if (afterCopy) {
     log("  Nothing was committed. These files changed between the scan and the copy, and the");
     log("  copies already written to the working tree stay there, unstaged. To fix it:");
@@ -111,7 +135,9 @@ function printSecrets(log: Logger, secrets: readonly FileFindings[], afterCopy: 
   }
   log("    - remove or rotate the secret in the source file, or");
   log(`    - add the file to "archive.exclude" in your config, or`);
-  log(`    - to archive it anyway, add the file to "archive.allowSecrets", or`);
+  if (!result.plans.some((p) => p.source.sessions)) {
+    log(`    - to archive it anyway, add the file to "archive.allowSecrets", or`);
+  }
   log(`    - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.`);
 }
 
@@ -124,6 +150,8 @@ export function buildCommitMessage(
   const areas: string[] = [];
   for (const change of changes) {
     counts[change.status]++;
+    // The root page belongs to the areas being archived.
+    if (change.path === INDEX && changes.length > 1) continue;
     const source = config.sources.find((s) => change.path.startsWith(`${s.to}/`));
     const area = source?.area ?? "archive";
     if (!areas.includes(area)) areas.push(area);
@@ -131,6 +159,11 @@ export function buildCommitMessage(
   const stats = `(+${counts.A} ~${counts.M} -${counts.D})`;
   if (areas.length === 1) return `${areas[0]}: sync ${plural(changes.length, "file")} ${stats}`;
   return `archive: sync ${areas.join(", ")} ${stats}`;
+}
+
+/** Same missing-source test planArchive uses, available before any git command runs. */
+function missingSource(source: ArchiveSource): boolean {
+  return !existsSync(source.from) || !lstatSync(source.from).isDirectory();
 }
 
 function noSourcesMessage(config: ArchiveConfig, options: ArchiveOptions): string {
@@ -152,9 +185,8 @@ export function runArchive(
   options: ArchiveOptions = {},
   log: Logger = console.log,
 ): ArchiveResult {
-  const plans = planArchive(config);
   // Nothing to archive is a configuration problem: say what to edit, before any git command runs.
-  if (plans.every((p) => p.missing)) throw new ConfigError(noSourcesMessage(config, options));
+  if (config.sources.every(missingSource)) throw new ConfigError(noSourcesMessage(config, options));
 
   if (!git.isGitRepo(config.repo)) {
     throw new git.GitError(
@@ -162,13 +194,55 @@ export function runArchive(
     );
   }
 
+  // Pull before planning: the plan, including mirror deletions, must see the
+  // files another machine pushed. A dry run only announces the pull.
+  let pulled = false;
+  if (options.pull) {
+    if (options.dryRun) {
+      log(`Dry run: would run git pull --rebase in ${config.repo} (nothing pulled).`);
+      pulled = true;
+    } else {
+      const targets = config.sources.map((s) => s.to);
+      const dirty = git.dirtyPaths(config.repo, targets);
+      if (dirty.length) {
+        throw new git.GitError(
+          `archive repo ${config.repo} has uncommitted changes in the folders vefkit archives (${targets.join(", ")}):\n` +
+            dirty.map((line) => `    ${line}`).join("\n") +
+            "\n  commit or stash them, then retry: vefkit archive --pull",
+        );
+      }
+      if (!git.upstream(config.repo)) {
+        log(`! archive repo ${config.repo} has no upstream; skipping git pull --rebase.`);
+      } else {
+        try {
+          git.pullRebase(config.repo);
+          pulled = true;
+          log(`✓ pulled in ${config.repo}`);
+        } catch (err) {
+          const stopped = git.isRebasing(config.repo);
+          if (stopped) git.abortRebase(config.repo);
+          throw new git.GitError(
+            `git pull --rebase failed in ${config.repo}: ${(err as Error).message}\n` +
+              `  ${stopped ? "The rebase was aborted and nothing was changed." : "Nothing was changed."} ` +
+              `Resolve or stash your local changes, or run "git pull --rebase" by hand in that repo, then retry: vefkit archive --pull`,
+          );
+        }
+      }
+    }
+  }
+
+  const plans = planArchive(config);
   const result: ArchiveResult = { status: "no-changes", plans, secrets: [], allowed: [], unscanned: [], pushed: false };
   if (options.dryRun) log("Dry run: nothing will be copied, committed or pushed.");
+  if (pulled && config.mirror) {
+    log('! "mirror": true removes files that exist only on the other machine; use "mirror": false or per-machine "to" folders (see README "Two machines").');
+  }
   printPlans(log, plans, options.verbose ?? false);
 
   // 1. Scan what is about to enter the archive, before a single byte is written.
   const isAllowed = createAllowMatcher(config);
-  const scan = scanPlan(plans, isAllowed, config.maxFileSize);
+  const index = options.index ? new ArchiveIndex(config, plans) : undefined;
+  const scan = scanPlan(plans, isAllowed, config.maxFileSize, index?.capture);
   result.secrets = scan.secrets;
   result.allowed = scan.allowed;
   result.unscanned = scan.unscanned;
@@ -180,14 +254,17 @@ export function runArchive(
     log(`! ${plural(result.unscanned.length, "file")} archived without a secret scan (binary, or gzip that is corrupt or too large once unpacked):`);
     printList(log, "!", result.unscanned.map((u) => u.rel), options.verbose ?? false);
   }
+  const preview = result.secrets.length ? undefined : index?.render(true);
+  if (preview?.findings.length) result.secrets.push({ rel: INDEX, file: INDEX, findings: preview.findings });
   if (result.secrets.length) {
-    printSecrets(log, result.secrets, false);
+    printSecrets(log, result, false);
     result.status = "blocked";
     return result;
   }
 
   if (options.dryRun) {
-    const pending = plans.reduce((n, p) => n + p.add.length + p.modify.length + p.remove.length, 0);
+    if (preview) reportIndex(preview, log);
+    const pending = plans.reduce((n, p) => n + p.add.length + p.modify.length + p.remove.length, preview?.changed ? 1 : 0);
     log(pending ? `Secret scan: clean. ${plural(pending, "change")} would be committed.` : "Secret scan: clean. No changes.");
     result.status = "dry-run";
     return result;
@@ -197,6 +274,19 @@ export function runArchive(
   options.beforeCopy?.();
   applyPlan(config, plans);
   const targets = plans.filter((p) => !p.missing).map((p) => p.source.to);
+  if (index) {
+    // A source may have changed since the preview. Index the actual copies.
+    const page = index.render();
+    if (page.findings.length) {
+      result.secrets.push({ rel: INDEX, file: INDEX, findings: page.findings });
+      printSecrets(log, result, true);
+      result.status = "blocked";
+      return result;
+    }
+    index.write(page);
+    reportIndex(page, log);
+    targets.push(INDEX);
+  }
   const staged = git.stage(config.repo, targets);
 
   // 3. Scan the bytes that will be committed: the index, not the working tree, and
@@ -211,7 +301,7 @@ export function runArchive(
   }
   if (result.secrets.length) {
     git.unstage(config.repo, targets);
-    printSecrets(log, result.secrets, true);
+    printSecrets(log, result, true);
     result.status = "blocked";
     return result;
   }
@@ -220,7 +310,7 @@ export function runArchive(
     log("No changes to commit.");
   } else {
     const message = options.message?.trim() || buildCommitMessage(config, staged);
-    const hash = git.commit(config.repo, message, targets);
+    const hash = git.commit(config.repo, message, targets, index?.commitTime);
     result.commit = { hash, message };
     result.status = "committed";
     log(`✓ commit ${hash}  ${message}`);
