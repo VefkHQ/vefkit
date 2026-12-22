@@ -1006,6 +1006,18 @@ the workflow as a starting point. Code scanning is free for public
 repositories; a private repository needs
 [GitHub Code Security](https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security).
 
+## Use it as a Claude Code skill
+
+The repo ships a skill that tells the agent to dry run first and to never push
+unless you ask. Install it from inside Claude Code:
+
+```
+/plugin marketplace add VefkHQ/vefkit
+/plugin install vefkit --marketplace VefkHQ/vefkit
+```
+
+The skill lives in `skills/vefkit-archive/`. It is not part of the npm package.
+
 ## Commands and options
 
 ```text
