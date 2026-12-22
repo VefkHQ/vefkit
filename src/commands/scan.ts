@@ -24,7 +24,17 @@ import { ConfigError, expandHome, loadConfig } from "../config.js";
 import { parseFormat, scanReport, toJson } from "../output.js";
 import { printable, printablePath } from "../printable.js";
 import { scanSarif } from "../sarif.js";
-import type { Command } from "./types.js";
+import type { Command, OptionSpec } from "./types.js";
+
+const options = {
+  exclude: { type: "string", short: "e", multiple: true },
+  "as-archive": { type: "boolean" },
+  gitignore: { type: "boolean" },
+  verbose: { type: "boolean", short: "v" },
+  format: { type: "string", value: ["text", "json", "sarif"] },
+  config: { type: "string", short: "c", value: "file" },
+  help: { type: "boolean", short: "h" },
+} as const satisfies Readonly<Record<string, OptionSpec>>;
 
 const MAX_FILE_SIZE = parseSize("10MB");
 /** An ignore file is configuration, not content: bound how much of it is read. */
@@ -355,19 +365,13 @@ Options:
 
 Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
 
+  options,
+
   async run({ argv, cwd, log }) {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: {
-        exclude: { type: "string", short: "e", multiple: true },
-        "as-archive": { type: "boolean" },
-        gitignore: { type: "boolean" },
-        verbose: { type: "boolean", short: "v" },
-        format: { type: "string" },
-        config: { type: "string", short: "c" },
-        help: { type: "boolean", short: "h" },
-      },
+      options,
     });
     if (values.help) {
       log(this.usage);

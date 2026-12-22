@@ -3,7 +3,13 @@ import { ArchiveIndex, INDEX, reportIndex } from "../archive/catalog.js";
 import { GitError, isGitRepo } from "../archive/git.js";
 import { buildSecretRules, disabledRulesNotice } from "../archive/secrets.js";
 import { ConfigError, loadConfig } from "../config.js";
-import type { Command } from "./types.js";
+import type { Command, OptionSpec } from "./types.js";
+
+const options = {
+  "dry-run": { type: "boolean", short: "n" },
+  config: { type: "string", short: "c", value: "file" },
+  help: { type: "boolean", short: "h" },
+} as const satisfies Readonly<Record<string, OptionSpec>>;
 
 export const indexCommand: Command = {
   name: "index",
@@ -21,14 +27,12 @@ Options:
 Exit codes: 0 ok, 1 secret scan blocked the index, 2 usage or config error,
             3 git or file system error`,
 
+  options,
+
   async run({ argv, cwd, log }) {
     const { values } = parseArgs({
       args: argv,
-      options: {
-        "dry-run": { type: "boolean", short: "n" },
-        config: { type: "string", short: "c" },
-        help: { type: "boolean", short: "h" },
-      },
+      options,
     });
     if (values.help) {
       log(this.usage);

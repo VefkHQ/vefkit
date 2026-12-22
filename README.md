@@ -1010,6 +1010,9 @@ vefkit doctor [options]  check Node, git, the config, the archive repo and
   -c, --config <path>    config file (default: ./vefkit.config.json)
 vefkit doctor --sessions [--home <folder>]
                          locate session files in the current or a saved home
+
+vefkit completion <bash|zsh|fish>
+                         print a completion script (see "Shell completion")
 ```
 
 If the only config is `vefkit.config.mjs` or `vefkit.config.js`, `init` refuses
@@ -1041,6 +1044,28 @@ it works as a check in scripts.
 
 `vefkit archive` stages and commits the configured targets and, with `--index`,
 the root `INDEX.md`. Other uncommitted work in the archive repo is left alone.
+
+## Shell completion
+
+`vefkit completion <bash|zsh|fish>` prints a completion script on standard
+output. vefkit never writes to your shell files; you load the output yourself.
+The commands and flags in it come from vefkit's own command list, so they match
+the version you installed.
+
+```bash
+# bash (add to ~/.bashrc)
+eval "$(vefkit completion bash)"
+
+# zsh (add to ~/.zshrc, after compinit)
+source <(vefkit completion zsh)
+
+# fish
+vefkit completion fish > ~/.config/fish/completions/vefkit.fish
+```
+
+Then `vefkit ar<TAB>` completes to `archive`, `vefkit archive --<TAB>` lists
+its flags, and `--config <TAB>` completes file paths. An unknown shell name
+exits `2`. PowerShell is not supported yet.
 
 ## Two machines
 

@@ -11,6 +11,11 @@ release notes can credit its author.
 
 ### Added
 
+- `vefkit completion <bash|zsh|fish>` prints a tab-completion script for
+  commands, flags, `--config` paths and `--format` values. Each command now
+  describes its options as data (`Command.options`), and that same data feeds
+  both `parseArgs` and the generated script, so a new flag shows up in the
+  completions without another edit. By @mehmetalikaner in #PR.
 - CONTRIBUTING.md: "Add a secret rule in 15 minutes", a step-by-step
   walk-through with the lines to copy, linked from the README (#52).
 - `docs/recipes.md`: a Claude Code `SessionEnd` hook that runs `vefkit archive`

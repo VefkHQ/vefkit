@@ -5,7 +5,21 @@ import { isStarterSources } from "./init.js";
 import { buildSecretRules } from "../archive/secrets.js";
 import { archiveReport, parseFormat, toJson } from "../output.js";
 import { archiveSarif } from "../sarif.js";
-import type { Command } from "./types.js";
+import type { Command, OptionSpec } from "./types.js";
+
+const options = {
+  "dry-run": { type: "boolean", short: "n" },
+  message: { type: "string", short: "m" },
+  index: { type: "boolean" },
+  push: { type: "boolean" },
+  pull: { type: "boolean" },
+  config: { type: "string", short: "c", value: "file" },
+  verbose: { type: "boolean", short: "v" },
+  quiet: { type: "boolean", short: "q" },
+  only: { type: "string", multiple: true },
+  format: { type: "string", value: ["text", "json", "sarif"] },
+  help: { type: "boolean", short: "h" },
+} as const satisfies Readonly<Record<string, OptionSpec>>;
 
 export const archiveCommand: Command = {
   name: "archive",
@@ -35,23 +49,13 @@ Options:
 Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
             3 git or file system error`,
 
+  options,
+
   async run({ argv, cwd, log }) {
     const { values } = parseArgs({
       args: argv,
       allowPositionals: false,
-      options: {
-        "dry-run": { type: "boolean", short: "n" },
-        message: { type: "string", short: "m" },
-        index: { type: "boolean" },
-        push: { type: "boolean" },
-        pull: { type: "boolean" },
-        config: { type: "string", short: "c" },
-        verbose: { type: "boolean", short: "v" },
-        quiet: { type: "boolean", short: "q" },
-        only: { type: "string", multiple: true },
-        format: { type: "string" },
-        help: { type: "boolean", short: "h" },
-      },
+      options,
     });
     if (values.help) {
       log(this.usage);
