@@ -5,6 +5,9 @@ or [after every Claude Code session](#run-after-every-claude-code-session).
 They assume the archive repo is `~/archive`; change that one path if yours is
 elsewhere.
 
+`--quiet` is on `main` and not in the npm release 0.1.0 yet. With 0.1.0, leave
+it out of the commands on this page; the log then has a few more lines.
+
 ## Run every day
 
 Three ways to run `vefkit archive --quiet --push` once a day. All three were
