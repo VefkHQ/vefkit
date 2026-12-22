@@ -72,6 +72,7 @@ if the source file disappears or grows past the limit.
 npm install -g @vefkhq/vefkit
 
 mkdir my-archive && cd my-archive && git init
+# before the first push, make the remote private: see "Keep your archive private" below
 vefkit init ~/Documents/claude-exports   # writes vefkit.config.json with that folder as a source
 vefkit archive --dry-run                 # see what would happen
 vefkit archive                           # copy, scan, commit
@@ -427,7 +428,8 @@ credentials, add it to `archive.exclude`.
 
 This is a safety net, not a guarantee. It catches known token formats; it cannot
 know that a random-looking string in prose is your password. For repos that
-matter, also turn on your git host's push protection.
+matter, also turn on your git host's push protection
+(see [Keep your archive private](#keep-your-archive-private)).
 
 ### Scan any folder
 
@@ -475,6 +477,18 @@ explicit `-e` still wins. Only the first 1 MB of `.gitignore` is read; a larger
 or unreadable one is not applied and is reported in the output.
 
 To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
+
+## Keep your archive private
+
+Prompts, client names and file paths are sensitive even when no token is in
+them, and [the secret scan](#the-secret-scan) does not look for those.
+
+- Create the remote as a **private** repository, and [check its visibility](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility) before the first `--push`.
+- Turn on your host's push protection as a second net. On GitHub, private repositories need [a paid plan with Secret Protection](https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security) for [push protection](https://docs.github.com/en/code-security/concepts/secret-security/push-protection).
+- Use [two-factor authentication](https://docs.github.com/en/authentication/securing-your-account-with-two-factor-authentication-2fa/configuring-two-factor-authentication) on the account that owns the archive.
+- Keep `archive.allowSecrets` short: files listed there are copied without a scan.
+- Archive only what you would be comfortable keeping: session exports can contain other people's names and emails.
+- If a secret was pushed anyway, rotate it first, then [clean the history](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository). Deleting the file in a new commit is not enough.
 
 ## Commands and options
 
