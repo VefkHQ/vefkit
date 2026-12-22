@@ -203,3 +203,23 @@ test("more than one shell name is a usage error", async () => {
   errors.length = 0;
   assert.equal(await main(["completion", "bash"]), 0);
 });
+
+test("the fish script completes in a real fish: paths only where positionals are files", { skip: !hasShell("fish") }, () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-completion-fish-"));
+  writeFileSync(path.join(dir, "alpha.txt"), "");
+  writeFileSync(path.join(dir, "beta.json"), "");
+  const script = path.join(dir, "vefkit.fish");
+  writeFileSync(script, completionScript("fish", commands));
+  const probe = (line: string): string[] => {
+    const result = spawnSync("fish", ["--no-config", "-c", `source ${script}; complete -C '${line}'`], { cwd: dir, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.split("\n").filter(Boolean).map((l) => l.split("\t")[0] ?? "");
+  };
+  assert.deepEqual(probe("vefkit scan al"), ["alpha.txt"]);
+  assert.deepEqual(probe("vefkit lint be"), ["beta.json"]);
+  assert.deepEqual(probe("vefkit rules al"), []);
+  assert.deepEqual(probe("vefkit archive al"), []);
+  assert.ok(probe("vefkit completion ").includes("fish"));
+  assert.ok(probe("vefkit scan --").includes("--format"));
+  assert.ok(probe("vefkit archive --config al").includes("alpha.txt"));
+});

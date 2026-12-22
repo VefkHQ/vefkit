@@ -258,6 +258,9 @@ function fishScript(commands: readonly Command[]): string {
           ? `complete -c vefkit -n ${condition} -F`
           : `complete -c vefkit -n ${condition} -f -a ${fishQuote(positional.join(" "))}`,
       );
+    } else {
+      // no positional arguments: keep fish from falling back to file names
+      lines.push(`complete -c vefkit -n ${condition} -f`);
     }
   }
   return lines.join("\n") + "\n";
