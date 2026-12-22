@@ -1,6 +1,7 @@
 import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { ArchiveConfig } from "../config.js";
+import { generatedMarkdown } from "./markdown.js";
 import {
   MAX_SESSION_BYTES, renderIndex, renderSession, sessionEntry, sessionLines, type SessionEntry,
 } from "./claude.js";
@@ -50,8 +51,8 @@ export function planSessions(
     const stat = lstatSync(dest, { throwIfNoEntry: false });
     if (stat) {
       if (!stat.isFile() || !pending.delete(rel)) throw new Error("Session output conflict at " + dest);
-      const old = readFileSync(dest);
-      if (!old.subarray(0, header.length).equals(Buffer.from(header))) {
+      const old = generatedMarkdown(readFileSync(dest), header);
+      if (!old) {
         throw new Error("Refusing to overwrite an existing file at " + dest);
       }
       if (content.equals(old)) {
@@ -86,8 +87,8 @@ export function planSessions(
     if (!rel.endsWith(".session.md")) continue;
     const file = path.join(root, rel);
     if (!lstatSync(file).isFile()) continue;
-    const old = readFileSync(file);
-    if (!old.subarray(0, headers.page.length).equals(Buffer.from(headers.page))) continue;
+    const old = generatedMarkdown(readFileSync(file), headers.page);
+    if (!old) continue;
     if (!config.mirror || retain.has(rel)) addEntry(rel, old);
     else plan.remove.push(source.to + "/" + rel);
   }
@@ -101,7 +102,7 @@ export function planSessions(
     for (const rel of pending) {
       if (path.posix.basename(rel) !== "INDEX.md") continue;
       const file = path.join(root, rel);
-      if (lstatSync(file).isFile() && readFileSync(file, "utf8").startsWith(headers.index)) {
+      if (lstatSync(file).isFile() && generatedMarkdown(readFileSync(file), headers.index)) {
         plan.remove.push(source.to + "/" + rel);
       }
     }

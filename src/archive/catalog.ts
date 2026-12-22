@@ -3,7 +3,7 @@ import path from "node:path";
 import { ConfigError, type ArchiveConfig } from "../config.js";
 import { createExcludeMatcher, isProtectedPath } from "./exclude.js";
 import * as git from "./git.js";
-import { markdownLabel, relativeLink } from "./markdown.js";
+import { generatedMarkdown, markdownLabel, relativeLink } from "./markdown.js";
 import { decodeText, scanFile, type SecretFinding, type SecretRule } from "./secrets.js";
 import { walkSource, type SourcePlan } from "./sync.js";
 
@@ -68,8 +68,8 @@ function previousIndex(file: string): Buffer | undefined {
   const stat = lstatSync(file, { throwIfNoEntry: false });
   if (!stat) return undefined;
   if (stat.isFile() && stat.nlink === 1) {
-    const bytes = readFileSync(file);
-    if (bytes.subarray(0, HEADER.length).equals(Buffer.from(HEADER))) return bytes;
+    const previous = generatedMarkdown(readFileSync(file), HEADER);
+    if (previous) return previous;
   }
   throw new ConfigError("Refusing to overwrite " + file + ". Move it before generating the archive index.");
 }
