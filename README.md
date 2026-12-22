@@ -529,6 +529,9 @@ tokens), list it in `archive.allowSecrets`, with the same pattern syntax as
 Matching files are copied **without being scanned**, so keep the list narrow.
 Every run prints which files skipped the scan.
 
+How long the plan and scan take on large folders, and how to measure it on your
+machine, is in [docs/performance.md](docs/performance.md).
+
 Gzip files (`.gz`) are unpacked in memory and scanned like text. The unpacked
 output is capped at `archive.maxFileSize` (10 MB by default), which is also the
 limit against gzip bombs. Only one level is unpacked: a gzip inside a gzip is
