@@ -10,6 +10,44 @@ All notable changes to vefkit are listed here. The format follows
 
 - `vefkit rules` lists the built-in secret rules as aligned text, or as JSON
   with each rule's pattern (`--format json`).
+- `vefkit init --force` overwrites an existing JSON config and leaves
+  JavaScript configs alone. `init` now hints when the folder is not a git repo yet.
+- `vefkit index` writes a browsable `INDEX.md` at the archive root, grouped by
+  area with the newest entries first. Use `vefkit archive --index` to include
+  it in the same commit as the archived files (#110). By @okanerturan in #175.
+- `vefkit archive --pull` runs `git pull --rebase` in the archive repo before
+  planning, so a second machine sees the files the first one pushed. A repo
+  with no upstream is reported and skipped. Uncommitted changes in the target
+  folders or a rebase conflict abort the pull, change nothing and exit `3`
+  with a message naming the repo and what to do; `--dry-run --pull` only says
+  that it would pull. Mirror mode's caveat (a pulled file that is not in this
+  machine's sources is deleted) is documented under "Two machines" in the
+  README (#134).
+- `vefkit archive` converts Antigravity transcripts and selected OpenCode 2.x
+  and Meta Muse Code CLI exports to Markdown. Set `sessionFormat` on each
+  Markdown source. Existing Claude Code configs keep working. By @okanerturan in #176.
+- `vefkit doctor --sessions` locates Antigravity, OpenCode, Muse Code, Claude
+  Code, Codex, Cursor and Gemini CLI session files without reading their contents.
+  Use `--home <folder>` to check a mounted backup. By @okanerturan in #170.
+- Document Claude Code's transcript retention period and how to keep selected
+  JSONL sessions after cleanup (#37). By @okanerturan in #168.
+- Secret scan now includes official vendor rotation/revocation links (`rotate`)
+  on built-in provider rules, printed once per rule after findings in both
+  `vefkit archive` and `vefkit scan` (#139).
+- `vefkit scan --gitignore` adds each scanned folder's root `.gitignore`
+  patterns to that folder's excludes, counting those files as
+  `ignored by .gitignore` in the skipped summary. It is off by default, since
+  an ignored file can still hold a live secret. Only the root ignore file is
+  read (not nested or global ones), no git command runs and no git repo is
+  needed, a file named directly as a path is always scanned and an explicit
+  `-e` wins over a `.gitignore` line. Patterns reuse the `exclude` matcher
+  (`*`, `**`, trailing `/`, leading `/`, `!`, last match wins); character
+  classes and backslash escapes are unsupported, so those lines are ignored
+  and reported with `--verbose`. Protected credential files are always scanned,
+  whether a `.gitignore` line names them directly or ignores the folder holding
+  them, while `.git` metadata is never walked. Only 1 MB of `.gitignore` is read;
+  a larger or unreadable one is not applied and is reported in the output
+  (#140, #155).
 - Secret scan now detects Discord webhook URLs (`discord-webhook`), redacting
   only the token portion (#100).
 - `vefkit init <folder>...` writes a config with those folders as sources, so
@@ -25,6 +63,9 @@ All notable changes to vefkit are listed here. The format follows
   the config file, the archive repo and every source folder, one line per
   check with a hint for each problem. Exit code `1` when a check fails. It
   changes nothing and accepts `--config` (#30).
+- Set `sessions: "markdown"` on a source to archive Claude Code transcripts
+  as readable pages with a project index and configurable tool result excerpts
+  (#68). By @okanerturan in #169.
 - `vefkit` now suggests the closest command on a typo: `vefkit archvie` prints
   `Did you mean "archive"?` before the help, when the edit distance is at most
   2 or at most a third of the typed length (#101).
@@ -53,8 +94,18 @@ All notable changes to vefkit are listed here. The format follows
   lists the missing folders once, points out an unedited `vefkit init` starter
   config and says what to edit. No git command runs in that case.
 
+### Fixed
+
+- Unknown keys in `archive` and `archive.sources[]` are now a config error with
+  a `did you mean` hint, instead of being silently ignored.
+
 ### Security
 
+- Symlinks are never followed, on either side. Source-side symlinks stay skipped
+  and are now counted on the plan line beside excluded files. Before any copy or
+  mirror deletion, vefkit `lstat`s every existing path component below the
+  archive repo root and stops with exit code `3` if one is a symlink, naming the
+  link to remove; nothing is written or deleted through it (#77).
 - **Breaking:** `.npmrc`, `.netrc`, `*.keystore` and `.ssh` are now hard excludes,
   so a `!` pattern in `archive.exclude` can no longer re-include them. A source
   whose path contains a `.git` or `.ssh` folder at any depth is a config error,

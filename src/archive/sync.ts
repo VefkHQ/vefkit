@@ -9,19 +9,25 @@ import {
   rmSync,
   rmdirSync,
   utimesSync,
+  writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { createExcludeMatcher, formatSize, isProtectedPath, type ExcludeMatcher } from "./exclude.js";
 import { scanFile, type SecretFinding } from "./secrets.js";
+import { planSessions, type SessionInput } from "./session-plan.js";
 
-export interface PlannedFile {
+/** An archive destination passes through a symlink. Not a ConfigError: the CLI maps it to exit code 3. */
+export class SymlinkError extends Error {
+  override name = "SymlinkError";
+}
+
+export type PlannedFile = {
   /** path relative to the archive repo, `/`-separated */
   rel: string;
-  src: string;
   dest: string;
   size: number;
-}
+} & ({ src: string; content?: never } | { content: Buffer; src?: never });
 
 export interface SkippedEntry {
   /** path relative to the source root */
@@ -74,6 +80,20 @@ export function walkSource(
    * `*.pem` back into a folder walk.
    */
   enforceProtected = true,
+  /**
+   * Optional override for the skip reason of an ordinary exclude match. The
+   * default is `excluded by <pattern>`; callers that layer another source of
+   * patterns on top (such as scan's `--gitignore`) can label those matches
+   * differently, e.g. `ignored by .gitignore`.
+   */
+  reasonForExclude?: (pattern: string) => string,
+  /**
+   * Called for a directory left out by an ordinary exclude match, so a caller
+   * can inspect it without changing the walk. `scan --gitignore` uses this to
+   * look for protected credential files inside an ignored folder. The normal
+   * behaviour (prune it) is unchanged when this is not supplied.
+   */
+  onExcludedDir?: (rel: string, abs: string, pattern: string) => void,
 ): void {
   const visit = (dir: string, relDir: string) => {
     let entries;
@@ -105,7 +125,9 @@ export function walkSource(
       }
       const pattern = matcher.match(rel, isDir);
       if (pattern) {
-        skipped.push({ rel: isDir ? `${rel}/` : rel, reason: `excluded by ${pattern}` });
+        const reason = reasonForExclude ? reasonForExclude(pattern) : `excluded by ${pattern}`;
+        skipped.push({ rel: isDir ? `${rel}/` : rel, reason });
+        if (isDir) onExcludedDir?.(rel, abs, pattern);
         continue;
       }
       if (isDir) {
@@ -170,6 +192,49 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
       );
     }
 
+    if (source.sessions === "markdown") {
+      let target = config.repo;
+      for (const segment of source.to.split("/")) {
+        target = path.join(target, segment);
+        const stat = lstatSync(target, { throwIfNoEntry: false });
+        if (stat && !stat.isDirectory()) throw new Error("Expected a session directory at " + target);
+      }
+      const inputs: SessionInput[] = [];
+      // Opt in before applying user exclusions. Only the rendered size is
+      // subject to maxFileSize. The session reader bounds raw input separately.
+      const format = source.sessionFormat ?? "claude-code";
+      const exports = format === "muse" || format === "opencode";
+      const rules = createExcludeMatcher(exports ? config.exclude : ["!*.jsonl", ...config.exclude]);
+      // Prune everything except the fixed Antigravity log path. A brain
+      // folder also contains artifacts, media and nested agent transcripts.
+      const sessions: ExcludeMatcher = {
+        ...rules,
+        match(rel, directory) {
+          if (directory && format === "antigravity" &&
+              !/^[^/]+(?:\/\.system_generated(?:\/logs)?)?$/.test(rel)) return "outside the transcript path";
+          if (directory && exports && rel.includes("/")) return "outside the export folder";
+          return rules.match(rel, directory);
+        },
+      };
+      walkSource(source.from, sessions, Infinity, (rel, abs, size) => {
+        if (format === "antigravity") {
+          if (/^[^/]+\/\.system_generated\/logs\/transcript\.jsonl$/.test(rel)) inputs.push({ rel, abs, size });
+          else plan.skipped.push({ rel, reason: "not an Antigravity transcript" });
+        } else if (exports) {
+          if (rel.endsWith(".json")) inputs.push({ rel, abs, size });
+          else plan.skipped.push({ rel, reason: "not a session export" });
+        } else if (rel.split("/").includes("subagents") || /^agent-[^/]+\.jsonl$/.test(path.posix.basename(rel))) {
+          plan.skipped.push({ rel, reason: rel.endsWith("/journal.jsonl") ? "workflow journal" : "subagent file" });
+        } else if (/^(?:[^/]+\/)?[^/]+\.jsonl$/.test(rel)) {
+          inputs.push({ rel, abs, size });
+        } else {
+          plan.skipped.push({ rel, reason: "not a top-level session" });
+        }
+      }, plan.skipped);
+      planSessions(config, plan, destRoot, inputs, listFiles(destRoot));
+      return plan;
+    }
+
     const kept = new Set<string>();
     walkSource(
       source.from,
@@ -223,7 +288,7 @@ export function createAllowMatcher(config: ArchiveConfig): (repoRel: string) => 
   const matcher = createExcludeMatcher(config.allowSecrets, []);
   return (repoRel) => {
     const source = config.sources.find((s) => repoRel.startsWith(`${s.to}/`));
-    return source !== undefined && matcher.match(repoRel.slice(source.to.length + 1), false) !== null;
+    return source !== undefined && !source.sessions && matcher.match(repoRel.slice(source.to.length + 1), false) !== null;
   };
 }
 
@@ -232,17 +297,21 @@ export function scanPlan(
   plans: readonly SourcePlan[],
   isAllowed: (repoRel: string) => boolean = () => false,
   maxBytes: number,
+  /** Let an index preview use the same bytes without opening sources again. */
+  onFile?: (rel: string, content: Buffer) => void,
 ): ScanResult {
   const result: ScanResult = { secrets: [], allowed: [], unscanned: [] };
   for (const plan of plans) {
     for (const file of [...plan.add, ...plan.modify]) {
-      if (isAllowed(file.rel)) {
-        result.allowed.push(file.rel);
-        continue;
-      }
-      const scan = scanFile(readFileSync(file.src), maxBytes);
+      const allowed = isAllowed(file.rel);
+      if (allowed) result.allowed.push(file.rel);
+      if (allowed && !onFile) continue;
+      const content = file.content ?? readFileSync(file.src);
+      onFile?.(file.rel, content);
+      if (allowed) continue;
+      const scan = scanFile(content, maxBytes);
       if (scan.unscanned) result.unscanned.push({ rel: file.rel, reason: scan.unscanned });
-      if (scan.findings.length) result.secrets.push({ rel: file.rel, file: file.src, findings: scan.findings });
+      if (scan.findings.length) result.secrets.push({ rel: file.rel, file: file.src ?? file.rel, findings: scan.findings });
     }
   }
   return result;
@@ -260,8 +329,52 @@ function pruneEmptyDirs(dir: string, stopAt: string): void {
   }
 }
 
+/**
+ * First existing path component of `target` below `repo` that is a symlink.
+ * The repo root itself is not checked: it may legitimately be reached through a
+ * symlinked home directory, and only paths *inside* the repo are ours to guard.
+ */
+function firstSymlinkBelow(repo: string, target: string): string | undefined {
+  const rel = path.relative(repo, target);
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) return undefined;
+  let current = repo;
+  for (const segment of rel.split(path.sep)) {
+    if (!segment) continue;
+    current = path.join(current, segment);
+    if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) return current;
+  }
+  return undefined;
+}
+
+/**
+ * Refuse to write or delete through a symlink inside the archive repo. Called
+ * at the start of applyPlan, before any mkdir/copy/rm, so a link left behind by
+ * an earlier manual setup cannot redirect a write or a mirror deletion outside
+ * the repo. Both the target folders and every planned file/removal are checked.
+ */
+export function assertNoDestSymlinks(config: ArchiveConfig, plans: readonly SourcePlan[]): void {
+  for (const plan of plans) {
+    if (plan.missing) continue;
+    const destRoot = path.join(config.repo, plan.source.to);
+    const targets = [destRoot, ...plan.remove.map((rel) => path.join(config.repo, rel))];
+    targets.push(...[...plan.add, ...plan.modify].map((file) => file.dest));
+    for (const target of targets) {
+      const symlink = firstSymlinkBelow(config.repo, target);
+      if (symlink) {
+        throw new SymlinkError(
+          `archive destination passes through a symlink: ${symlink}\n` +
+            `  remove that symlink and run vefkit archive again; ` +
+            `vefkit never writes or deletes through a symlink inside the archive repo`,
+        );
+      }
+    }
+  }
+}
+
 /** Copies and deletes files according to the plan. */
 export function applyPlan(config: ArchiveConfig, plans: readonly SourcePlan[]): void {
+  // Whole-run pre-flight: one bad link aborts before a single byte is written.
+  assertNoDestSymlinks(config, plans);
   for (const plan of plans) {
     if (plan.missing) continue;
     const destRoot = path.join(config.repo, plan.source.to);
@@ -276,6 +389,11 @@ export function applyPlan(config: ArchiveConfig, plans: readonly SourcePlan[]): 
       const destStat = lstatSync(file.dest, { throwIfNoEntry: false });
       if (destStat && !destStat.isFile()) rmSync(file.dest, { recursive: true, force: true });
       mkdirSync(path.dirname(file.dest), { recursive: true });
+      if (file.content) {
+        // Use exactly the bytes that passed the scan, even if a live session grew.
+        writeFileSync(file.dest, file.content, { mode: 0o600 });
+        continue;
+      }
       copyFileSync(file.src, file.dest);
       const srcStat = lstatSync(file.src);
       if (process.platform !== "win32") {

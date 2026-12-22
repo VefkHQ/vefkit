@@ -2,6 +2,7 @@ import { existsSync, lstatSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { isGitRepo } from "../archive/git.js";
 import { CONFIG_FILENAMES, ConfigError, expandHome, type ArchiveSource } from "../config.js";
 import type { Command } from "./types.js";
 
@@ -89,20 +90,31 @@ With folders, each one becomes a source and the config is ready to use:
 Without, the file has two placeholder sources; edit "archive.sources".
 
 Options:
+  -f, --force  overwrite an existing vefkit.config.json
   -h, --help   show this help`,
 
   async run({ argv, cwd, log }) {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { help: { type: "boolean", short: "h" } },
+      options: {
+        force: { type: "boolean", short: "f" },
+        help: { type: "boolean", short: "h" },
+      },
     });
     if (values.help) {
       log(this.usage);
       return 0;
     }
-    const existing = CONFIG_FILENAMES.find((name) => existsSync(path.join(cwd, name)));
-    if (existing) throw new ConfigError(`${existing} already exists in ${cwd}`);
+    const existing = CONFIG_FILENAMES.find((name) => lstatSync(path.join(cwd, name), { throwIfNoEntry: false }));
+    if (existing && (existing !== CONFIG_FILENAMES[0] || !values.force)) {
+      const hint = existing === CONFIG_FILENAMES[0] ? " (use --force to overwrite)" : "";
+      throw new ConfigError(`${existing} already exists in ${cwd}${hint}`);
+    }
+    if (existing) {
+      const stat = lstatSync(path.join(cwd, existing));
+      if (!stat.isFile() || stat.nlink !== 1) throw new ConfigError(`cannot overwrite linked or non-file config: ${existing}`);
+    }
 
     const sources = sourcesFromArgs(positionals, cwd);
     const config = {
@@ -111,8 +123,9 @@ Options:
     };
 
     const file = path.join(cwd, CONFIG_FILENAMES[0]);
-    writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx" });
-    log(`✓ created ${file}`);
+    writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { flag: existing ? "w" : "wx" });
+    log(`✓ ${existing ? "overwrote" : "created"} ${file}`);
+    if (!isGitRepo(cwd)) log("  this folder is not a git repo yet; run: git init");
     if (sources.length) {
       for (const source of sources) log(`    ${source.from} → ${source.to}/`);
       log(`  next: vefkit archive --dry-run`);

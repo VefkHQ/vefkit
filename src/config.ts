@@ -10,6 +10,8 @@ export class ConfigError extends Error {
   override name = "ConfigError";
 }
 
+export type SessionFormat = "claude-code" | "antigravity" | "opencode" | "muse";
+
 export interface ArchiveSource {
   /** absolute path of the folder to copy from */
   from: string;
@@ -17,6 +19,10 @@ export interface ArchiveSource {
   to: string;
   /** commit-message area, defaults to the first segment of `to` */
   area: string;
+  /** Convert transcripts instead of copying this source. */
+  sessions?: "markdown";
+  sessionFormat?: SessionFormat;
+  toolResultLines?: number;
 }
 
 export interface ArchiveConfig {
@@ -49,6 +55,66 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      current[j] = Math.min(
+        previous[j]! + 1,
+        current[j - 1]! + 1,
+        previous[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    previous = current;
+  }
+  return previous[b.length]!;
+}
+
+function closestKey(key: string, known: readonly string[]): string | undefined {
+  let best: string | undefined;
+  const normalized = key.toLowerCase();
+  const maxDistance = 2;
+  let bestDistance = maxDistance + 1;
+  for (const candidate of known) {
+    if (Math.abs(normalized.length - candidate.length) >= bestDistance) continue;
+    const distance = editDistance(normalized, candidate.toLowerCase());
+    if (distance < bestDistance) {
+      best = candidate;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+function rejectUnknownKeys(raw: Record<string, unknown>, known: readonly string[], where: string): void {
+  for (const key of Object.keys(raw)) {
+    if (known.includes(key)) continue;
+    const suggestion = closestKey(key, known);
+    throw new ConfigError(
+      `${where}.${key} is not a known option${suggestion ? ` (did you mean "${suggestion}"?)` : ""}`,
+    );
+  }
+}
+
+const ARCHIVE_KEYS = Object.keys({
+  repo: true,
+  sources: true,
+  exclude: true,
+  maxFileSize: true,
+  mirror: true,
+  allowSecrets: true,
+} satisfies Record<keyof ArchiveConfig, true>);
+
+const SOURCE_KEYS = Object.keys({
+  from: true,
+  to: true,
+  area: true,
+  sessions: true,
+  sessionFormat: true,
+  toolResultLines: true,
+} satisfies Record<keyof ArchiveSource, true>);
+
 function normalizeTarget(to: string, where: string): string {
   const cleaned = to.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
   const segments = cleaned.split("/");
@@ -74,6 +140,7 @@ function stringArray(v: unknown, where: string): string[] {
 
 export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string): ArchiveConfig {
   if (!isRecord(raw)) throw new ConfigError(`"archive" must be an object`);
+  rejectUnknownKeys(raw, ARCHIVE_KEYS, "archive");
 
   const resolve = (p: string) => path.resolve(baseDir, expandHome(p, home));
 
@@ -88,6 +155,7 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
   const sources = raw.sources.map((s, i): ArchiveSource => {
     const where = `archive.sources[${i}]`;
     if (!isRecord(s)) throw new ConfigError(`${where} must be an object with "from" and "to"`);
+    rejectUnknownKeys(s, SOURCE_KEYS, where);
     if (typeof s.from !== "string" || !s.from.trim()) throw new ConfigError(`${where}.from must be a path string`);
     if (typeof s.to !== "string") throw new ConfigError(`${where}.to must be a string`);
     if (s.area !== undefined && (typeof s.area !== "string" || !/^[\w.-]+$/.test(s.area))) {
@@ -101,7 +169,29 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
     if (isProtectedPath(from)) {
       throw new ConfigError(`${where}.from must not contain a .git or .ssh folder (got "${s.from}")`);
     }
-    return { from, to, area: s.area ?? to.split("/")[0]! };
+    const source: ArchiveSource = { from, to, area: s.area ?? to.split("/")[0]! };
+    if (s.sessions !== undefined && s.sessions !== "markdown") {
+      throw new ConfigError(`${where}.sessions must be "markdown"`);
+    }
+    if (s.sessions === "markdown") {
+      source.sessions = s.sessions;
+      const format = s.sessionFormat === undefined ? "claude-code" : s.sessionFormat;
+      if (format !== "claude-code" && format !== "antigravity" && format !== "opencode" && format !== "muse") {
+        throw new ConfigError(`${where}.sessionFormat must be "claude-code", "antigravity", "opencode" or "muse"`);
+      }
+      source.sessionFormat = format;
+      const lines = s.toolResultLines === undefined ? 20 : s.toolResultLines;
+      if (typeof lines !== "number" || !Number.isSafeInteger(lines) || lines < 0) {
+        throw new ConfigError(`${where}.toolResultLines must be a non-negative integer`);
+      }
+      if (format === "claude-code") source.toolResultLines = lines;
+      else if (s.toolResultLines !== undefined) throw new ConfigError(`${where}.toolResultLines requires Claude Code`);
+    } else if (s.sessionFormat !== undefined) {
+      throw new ConfigError(`${where}.sessionFormat requires sessions: "markdown"`);
+    } else if (s.toolResultLines !== undefined) {
+      throw new ConfigError(`${where}.toolResultLines requires sessions: "markdown"`);
+    }
+    return source;
   });
 
   for (let i = 0; i < sources.length; i++) {

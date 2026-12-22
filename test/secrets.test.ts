@@ -125,6 +125,21 @@ test("vefkit-allow-next-line does not allow its own line", () => {
   );
 });
 
+test("built-in rotate links are https URLs on official vendor domains", () => {
+  const withRotate = SECRET_RULES.filter((r) => r.rotate !== undefined);
+  assert.ok(withRotate.length >= 10);
+  for (const rule of withRotate) {
+    assert.match(rule.rotate!, /^https:\/\//, `${rule.id}: ${rule.rotate}`);
+  }
+  for (const id of ["private-key", "jwt", "url-credentials", "generic-secret"]) {
+    const rule = SECRET_RULES.find((r) => r.id === id);
+    assert.ok(rule);
+    assert.equal(rule.rotate, undefined, `${id} should not define a rotate URL`);
+  }
+  const [ghFinding] = scanText(samples["github-token"]!);
+  assert.equal(ghFinding?.rotate, "https://github.com/settings/tokens");
+});
+
 test("vefkit-allow-next-line on the last line is harmless", () => {
   assert.deepEqual(scanText("clean line\n# vefkit-allow-next-line"), []);
 });

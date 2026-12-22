@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { commands } from "../src/commands/index.js";
-import { scanCommand, scanPaths } from "../src/commands/scan.js";
+import { MAX_GITIGNORE_SIZE, parseGitignore, scanCommand, scanPaths } from "../src/commands/scan.js";
+import { formatSize } from "../src/archive/exclude.js";
 import { ConfigError } from "../src/config.js";
 
 // assembled at runtime so no token-shaped string sits in the repository
@@ -255,4 +256,304 @@ test("gzip is scanned inside, and a corrupt gzip is listed by name, not reported
   assert.equal(broken.code, 0);
   assert.match(broken.lines[0]!, /^! Secret scan: no secrets in the files it could check, but 1 file not checked\./);
   assert.ok(broken.lines.some((l) => l.includes("notes/broken.md.gz") || l.includes("notes\\broken.md.gz")));
+});
+
+// --- #140 / #155: `vefkit scan --gitignore` ----------------------------------
+
+test("parseGitignore keeps supported patterns and lists unsupported ones", () => {
+  assert.deepEqual(parseGitignore("# comment\n\n   \n*.log\n!keep.log\ndata/\n/src\n[ab].txt\n\\#lit\n"), {
+    patterns: ["*.log", "!keep.log", "data/", "/src"],
+    unsupported: ["[ab].txt", "\\#lit"],
+  });
+});
+
+test("gitignore is off by default: an ignored file is still scanned", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, ".gitignore"), "local.txt\n");
+  writeFileSync(path.join(dir, "local.txt"), `token: ${FAKE_TOKEN}\n`);
+
+  const plain = await run(dir);
+  assert.equal(plain.code, 1);
+  assert.ok(plain.lines.includes("  local.txt"));
+  assert.ok(!plain.lines.join("\n").includes("ignored by .gitignore"));
+  assert.deepEqual(scanPaths(["."], dir).secrets.map((s) => s.file), ["local.txt"]);
+});
+
+test("--gitignore skips a file matched by the root .gitignore, with the reason", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, ".gitignore"), "local.txt\n");
+  writeFileSync(path.join(dir, "local.txt"), `token: ${FAKE_TOKEN}\n`);
+
+  const result = scanPaths(["."], dir, [], false, true);
+  assert.equal(result.secrets.length, 0);
+  assert.ok(result.skipped.some((s) => s.rel === "local.txt" && s.reason === "ignored by .gitignore"));
+
+  const { code, lines } = await run(dir, ["--gitignore", "--verbose"]);
+  assert.equal(code, 0);
+  assert.ok(lines.some((l) => l.includes("local.txt") && l.includes("ignored by .gitignore")));
+});
+
+test("the skipped summary counts .gitignore skips with that reason", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, ".gitignore"), "a.txt\nb.txt\n");
+  writeFileSync(path.join(dir, "a.txt"), "clean\n");
+  writeFileSync(path.join(dir, "b.txt"), "clean\n");
+  const { lines } = await run(dir, ["--gitignore"]);
+  assert.ok(lines.some((l) => /2 ignored by \.gitignore/.test(l)), lines.join("\n"));
+});
+
+test("a ! line in .gitignore re-includes a file and the last match wins", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, ".gitignore"), "*.log\n!important.log\n");
+  writeFileSync(path.join(dir, "debug.log"), `token: ${FAKE_TOKEN}\n`);
+  writeFileSync(path.join(dir, "important.log"), `token: ${FAKE_TOKEN}\n`);
+
+  let result = scanPaths(["."], dir, [], false, true);
+  assert.deepEqual(result.secrets.map((s) => s.file), ["important.log"]);
+  assert.ok(result.skipped.some((s) => s.rel === "debug.log" && s.reason === "ignored by .gitignore"));
+  assert.equal((await run(dir, ["--gitignore"])).code, 1);
+
+  // flipping the order makes the exclusion win instead
+  writeFileSync(path.join(dir, ".gitignore"), "!important.log\n*.log\n");
+  result = scanPaths(["."], dir, [], false, true);
+  assert.deepEqual(result.secrets.map((s) => s.file), []);
+  assert.equal((await run(dir, ["--gitignore"])).code, 0);
+});
+
+test("a file given directly is scanned even when .gitignore matches it", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, ".gitignore"), "secret.txt\n");
+  writeFileSync(path.join(dir, "secret.txt"), `token: ${FAKE_TOKEN}\n`);
+
+  assert.equal(scanPaths(["."], dir, [], false, true).secrets.length, 0, "a folder walk skips it");
+  const named = scanPaths(["secret.txt"], dir, [], false, true);
+  assert.deepEqual(named.secrets.map((s) => s.file), ["secret.txt"]);
+  assert.equal((await run(dir, ["--gitignore", "secret.txt"])).code, 1);
+});
+
+test("comments and blank lines in .gitignore are ignored", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, ".gitignore"), "# secret.txt\n\n   \n");
+  writeFileSync(path.join(dir, "secret.txt"), `token: ${FAKE_TOKEN}\n`);
+  assert.deepEqual(scanPaths(["."], dir, [], false, true).secrets.map((s) => s.file), ["secret.txt"]);
+});
+
+test("unsupported .gitignore patterns are ignored, not applied, and do not crash", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, ".gitignore"), "[ab].txt\n\\#lit\n");
+  writeFileSync(path.join(dir, "a.txt"), `token: ${FAKE_TOKEN}\n`);
+  writeFileSync(path.join(dir, "#lit"), `token: ${FAKE_TOKEN}\n`);
+  const result = scanPaths(["."], dir, [], false, true);
+  assert.deepEqual(result.secrets.map((s) => s.file).sort(), ["#lit", "a.txt"].sort());
+});
+
+test("--verbose reports unsupported .gitignore patterns", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, ".gitignore"), "[ab].txt\n\\#lit\n");
+  const plain = await run(dir, ["--gitignore"]);
+  assert.ok(!plain.lines.join("\n").includes("unsupported by vefkit"));
+
+  const verbose = await run(dir, ["--gitignore", "--verbose"]);
+  const out = verbose.lines.join("\n");
+  assert.match(out, /\.gitignore patterns not applied \(unsupported by vefkit\)/);
+  assert.ok(out.includes("[ab].txt"));
+  assert.ok(out.includes("\\#lit"));
+});
+
+test(".gitignore uses the exclude matcher's *, **, trailing / and leading /", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, ".gitignore"), ["*.tmp", "/root.txt", "generated/", "logs/**/*.log"].join("\n"));
+  for (const rel of ["deep/a.tmp", "root.txt", "deep/root.txt", "generated/x.txt", "logs/nested/app.log"]) {
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    writeFileSync(path.join(dir, rel), `token: ${FAKE_TOKEN}\n`);
+  }
+  const result = scanPaths(["."], dir, [], false, true);
+  // only the unanchored root.txt at depth is scanned; the anchored pattern does not reach it
+  assert.deepEqual(result.secrets.map((s) => s.file), [path.join("deep", "root.txt")]);
+});
+
+test("only each scanned folder's root .gitignore applies, not nested ones", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, ".gitignore"), "root-only.txt\n");
+  writeFileSync(path.join(dir, "root-only.txt"), `token: ${FAKE_TOKEN}\n`);
+  mkdirSync(path.join(dir, "sub"), { recursive: true });
+  writeFileSync(path.join(dir, "sub", ".gitignore"), "nested-only.txt\n");
+  writeFileSync(path.join(dir, "sub", "nested-only.txt"), `token: ${FAKE_TOKEN}\n`);
+
+  const result = scanPaths(["."], dir, [], false, true);
+  assert.deepEqual(result.secrets.map((s) => s.file), [path.join("sub", "nested-only.txt")]);
+});
+
+test("each scanned folder uses its own root .gitignore", async () => {
+  const dir = fixture();
+  for (const folder of ["a", "b"]) {
+    mkdirSync(path.join(dir, folder), { recursive: true });
+    writeFileSync(path.join(dir, folder, ".gitignore"), folder === "a" ? "skip.txt\n" : "keep.txt\n");
+    for (const name of ["skip.txt", "keep.txt"]) {
+      writeFileSync(path.join(dir, folder, name), `token: ${FAKE_TOKEN}\n`);
+    }
+  }
+  const result = scanPaths(["a", "b"], dir, [], false, true);
+  assert.deepEqual(result.secrets.map((s) => s.file).sort(), [
+    path.join("a", "keep.txt"),
+    path.join("b", "skip.txt"),
+  ].sort());
+});
+
+test("SCAN_ALWAYS is gone: a ! line in .gitignore cannot override an explicit -e .env", async () => {
+  const dir = fixture();
+  // SCAN_ALWAYS used to append !.env after the user's -e, so the user's own
+  // exclude lost. A .gitignore re-include must not do the same (#155).
+  writeFileSync(path.join(dir, ".gitignore"), "!.env\n");
+  writeFileSync(path.join(dir, ".env"), `TOKEN=${FAKE_TOKEN}\n`);
+  writeFileSync(path.join(dir, "notes.md"), `token: ${FAKE_TOKEN}\n`);
+
+  const found = scanPaths(["."], dir, [".env"], false, true).secrets.map((s) => s.file);
+  assert.ok(!found.includes(".env"), "the explicit -e .env wins over the .gitignore re-include");
+  assert.ok(found.includes("notes.md"), "the scan still runs on other files");
+
+  const { code } = await run(dir, ["--gitignore", "-e", ".env"]);
+  assert.equal(code, 1, "only the unrelated file with a secret is found");
+});
+
+test("an explicit -e also wins for a credential inside a .gitignore-ignored folder", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, ".gitignore"), "secrets/\n");
+  mkdirSync(path.join(dir, "secrets"), { recursive: true });
+  writeFileSync(path.join(dir, "secrets", ".env"), `TOKEN=${FAKE_TOKEN}\n`);
+  const found = scanPaths(["."], dir, [".env"], false, true).secrets.map((s) => s.file);
+  assert.ok(!found.includes(path.join("secrets", ".env")), "the explicit -e is honoured in the ignored folder too");
+});
+
+test("--gitignore still scans protected names listed directly (.env, *.pem)", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, ".gitignore"), ".env\n*.pem\nlocal.txt\n");
+  const protectedFiles = [".env", "deploy.pem", path.join("certs", "deploy.pem")];
+  for (const rel of protectedFiles) {
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    writeFileSync(path.join(dir, rel), `token: ${FAKE_TOKEN}\n`);
+  }
+  // an ordinary directly-listed file is still skipped, with the gitignore reason
+  writeFileSync(path.join(dir, "local.txt"), `token: ${FAKE_TOKEN}\n`);
+
+  // Without the flag, #161 reads every one of these names by default.
+  assert.deepEqual(
+    scanPaths(["."], dir).secrets.map((s) => s.file).sort(),
+    [...protectedFiles, "local.txt"].sort(),
+  );
+
+  // With the flag a .gitignore line cannot hide a protected name at any level:
+  // the root `.env` and both `*.pem` files are still scanned, not skipped.
+  const result = scanPaths(["."], dir, [], false, true);
+  assert.deepEqual(result.secrets.map((s) => s.file).sort(), [...protectedFiles].sort());
+  for (const rel of protectedFiles) {
+    assert.ok(!result.skipped.some((s) => s.rel === rel), `${rel} is not listed as skipped`);
+  }
+  assert.ok(
+    result.skipped.some((s) => s.rel === "local.txt" && s.reason === "ignored by .gitignore"),
+    "an ordinary listed file is still skipped with the gitignore reason",
+  );
+
+  const { code, lines } = await run(dir, ["--gitignore"]);
+  assert.equal(code, 1);
+  for (const rel of protectedFiles) assert.ok(lines.some((l) => l.includes(rel)), `${rel} is reported`);
+});
+
+test("an explicit -e still wins for a protected name listed in .gitignore", async () => {
+  const dir = fixture();
+  // `!.env` cannot bring back a name the caller excluded themselves (#155).
+  writeFileSync(path.join(dir, ".gitignore"), ".env\n");
+  writeFileSync(path.join(dir, ".env"), `TOKEN=${FAKE_TOKEN}\n`);
+  writeFileSync(path.join(dir, "notes.md"), `token: ${FAKE_TOKEN}\n`);
+
+  const found = scanPaths(["."], dir, [".env"], false, true).secrets.map((s) => s.file);
+  assert.deepEqual(found, ["notes.md"], "the explicit -e .env is honoured");
+});
+
+test("protected credentials inside a .gitignore-ignored directory are scanned", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, ".gitignore"), "secrets/\nsub/\n");
+  const files = [path.join("secrets", ".env"), path.join("sub", "id_rsa"), path.join("sub", "deploy.pem")];
+  for (const rel of files) {
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    writeFileSync(path.join(dir, rel), `token: ${FAKE_TOKEN}\n`);
+  }
+  // ordinary non-credential files in the same ignored folders stay ignored
+  writeFileSync(path.join(dir, "secrets", "notes.txt"), `token: ${FAKE_TOKEN}\n`);
+  writeFileSync(path.join(dir, "sub", "readme.txt"), `token: ${FAKE_TOKEN}\n`);
+
+  const result = scanPaths(["."], dir, [], false, true);
+  const found = result.secrets.map((s) => s.file);
+  for (const rel of files) assert.ok(found.includes(rel), `${rel} is scanned despite its ignored folder`);
+  assert.ok(!found.includes(path.join("secrets", "notes.txt")), "ordinary files stay ignored");
+  assert.ok(!found.includes(path.join("sub", "readme.txt")), "ordinary files stay ignored");
+  assert.ok(
+    result.skipped.some((s) => ["secrets", "secrets/"].includes(s.rel) && s.reason === "ignored by .gitignore"),
+    "the ignored folder itself is still reported as skipped",
+  );
+
+  const { code, lines } = await run(dir, ["--gitignore"]);
+  assert.equal(code, 1);
+  for (const rel of files) assert.ok(lines.some((l) => l.includes(rel)), `${rel} is reported`);
+});
+
+test("--gitignore never walks .git, even when the ignore file re-includes it", async () => {
+  const dir = fixture();
+  const gitDir = path.join(dir, ".git");
+  mkdirSync(gitDir, { recursive: true });
+  writeFileSync(path.join(gitDir, "config"), `token: ${FAKE_TOKEN}\n`);
+  writeFileSync(path.join(gitDir, "description"), `token: ${FAKE_TOKEN}\n`);
+  // A negated protected-name list used to re-include .git and its config (#155).
+  writeFileSync(path.join(dir, ".gitignore"), ".git/\n!.git/\n!.env\n");
+
+  const result = scanPaths(["."], dir, [], false, true);
+  assert.ok(!result.secrets.some((s) => s.file.split(/[\\/]/).some((p) => p === ".git")), "git metadata is never scanned");
+  assert.ok(!result.skipped.some((s) => s.rel.split(/[\\/]/).some((p) => p === ".git")), "nor listed as skipped");
+
+  const { code, lines } = await run(dir, ["--gitignore", "--verbose"]);
+  assert.equal(code, 0);
+  assert.ok(!lines.join("\n").includes(".git/config"), lines.join("\n"));
+});
+
+test("an oversized .gitignore is reported and not applied", async () => {
+  const dir = fixture();
+  const ignored = "local.txt\n";
+  // One byte over the cap; if it were read, local.txt would be ignored.
+  writeFileSync(path.join(dir, ".gitignore"), Buffer.concat([
+    Buffer.alloc(MAX_GITIGNORE_SIZE - ignored.length + 1, 0x61),
+    Buffer.from(ignored),
+  ]));
+  writeFileSync(path.join(dir, "local.txt"), `token: ${FAKE_TOKEN}\n`);
+
+  const result = scanPaths(["."], dir, [], false, true);
+  assert.deepEqual(result.secrets.map((s) => s.file), ["local.txt"]);
+
+  const { code, lines } = await run(dir, ["--gitignore"]);
+  assert.equal(code, 1);
+  assert.match(lines[0]!, /^✗ Secret scan:/, "the summary is still the first line");
+  assert.ok(
+    lines.some((l) => l.includes(".gitignore") && l.includes(`larger than ${formatSize(MAX_GITIGNORE_SIZE)}`)),
+    lines.join("\n"),
+  );
+});
+
+test("an unreadable .gitignore is reported and not treated as empty", { skip: noChmod }, async () => {
+  const dir = fixture();
+  const gitignore = path.join(dir, ".gitignore");
+  writeFileSync(gitignore, "local.txt\n");
+  writeFileSync(path.join(dir, "local.txt"), `token: ${FAKE_TOKEN}\n`);
+  chmodSync(gitignore, 0o000);
+  try {
+    const result = scanPaths(["."], dir, [], false, true);
+    assert.deepEqual(result.secrets.map((s) => s.file), ["local.txt"]);
+
+    const { code, lines } = await run(dir, ["--gitignore"]);
+    assert.equal(code, 1);
+    assert.ok(
+      lines.some((l) => l.includes(".gitignore") && l.includes("could not read (EACCES)")),
+      lines.join("\n"),
+    );
+  } finally {
+    chmodSync(gitignore, 0o644);
+  }
 });
