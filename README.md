@@ -4,6 +4,7 @@ Archive your AI sessions into git, and block any secret before a single file is 
 
 [![npm version](https://img.shields.io/npm/v/%40vefkhq%2Fvefkit)](https://www.npmjs.com/package/@vefkhq/vefkit)
 [![CI](https://github.com/VefkHQ/vefkit/actions/workflows/ci.yml/badge.svg)](https://github.com/VefkHQ/vefkit/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/VefkHQ/vefkit/badge)](https://scorecard.dev/viewer/?uri=github.com/VefkHQ/vefkit)
 [![Install smoke](https://github.com/VefkHQ/vefkit/actions/workflows/install-smoke.yml/badge.svg)](https://github.com/VefkHQ/vefkit/actions/workflows/install-smoke.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Node 20+](https://img.shields.io/badge/node-20%2B-brightgreen)](package.json)
