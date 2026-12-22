@@ -39,6 +39,49 @@ test("detects a password inside a URL", () => {
   assert.deepEqual(findings.map((f) => f.rule), ["url-credentials"]);
 });
 
+test("detects unquoted secrets in env-style assignments", () => {
+  const text = [
+    `export STRIPE_WEBHOOK_SECRET=whsec_${rep(MIXED, 20)}`,
+    `DB_PASSWORD=${rep(MIXED, 12)}&xyz`,
+  ].join("\n");
+  assert.deepEqual(
+    scanText(text).map((f) => [f.rule, f.line]),
+    [
+      ["env-secret", 1],
+      ["env-secret", 2],
+    ],
+  );
+});
+
+test("ignores env-style assignments that are not secrets", () => {
+  const clean = [
+    `TOKEN=$GITHUB_TOKEN`,
+    `PASSWORD=\${DB_PASSWORD}`,
+    `API_KEY=<your-api-key>`,
+    `SECRET_FILE=/run/secrets/db`,
+    `TOKEN_PATH=~/.config/vefkit/token`,
+    `API_KEY_URL=https://example.com/api-key`,
+    `TOKEN_LIMIT=200000`,
+    `PASSWORD=your_password_here`,
+    `SECRET_DIR=secrets/openai.key`,
+    `TOKENIZER_MODEL=cl100k_base`,
+    `export GITHUB_TOKEN=process.env.GITHUB_TOKEN`,
+    `const token = getToken();`,
+    `sort_key=created_at_desc`,
+    `cache_key=user_profile_v2`,
+    `password=getPassword()`,
+    `cache_key=user.profile.name`,
+    `TOKENIZER_MODEL=baseModelV123`,
+  ].join("\n");
+  assert.deepEqual(scanText(clean), []);
+});
+
+test("reports an env secret once, by the most specific rule", () => {
+  const github = samples["github-token"]!;
+  assert.deepEqual(scanText(`export GITHUB_TOKEN=${github}`).map((f) => f.rule), ["github-token"]);
+  assert.deepEqual(scanText(`PASSWORD="${rep(MIXED, 24)}"`).map((f) => f.rule), ["generic-secret"]);
+});
+
 test("detects a hard-coded secret assignment", () => {
   for (const line of [
     `const apiKey = "${rep(MIXED, 32)}";`,

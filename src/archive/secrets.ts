@@ -15,6 +15,7 @@ export interface SecretRule {
   regex: RegExp;
   /** capture group that holds the secret itself (default: whole match) */
   group?: number;
+  ignore?: (value: string) => boolean;
   /** official vendor page for revoking or rotating this credential */
   rotate?: string;
 }
@@ -135,6 +136,14 @@ export const SECRET_RULES: readonly SecretRule[] = [
       /\b[A-Za-z0-9_.-]{0,64}(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]{0,64}["']?\s*[:=]\s*["']([^"'\s]{16,})["']/gi,
     group: 1,
   },
+  {
+    id: "env-secret",
+    description: "Hard-coded secret in an env assignment",
+    regex:
+      /\b(?=(?:\w+_)?(?:key|secret|token|password|passwd)(?:_|=))\w+=([^\s"'`]{12,})/gi,
+    group: 1,
+    ignore: isEnvReference,
+  },
 ];
 
 const PLACEHOLDER =
@@ -144,6 +153,14 @@ function looksLikePlaceholder(value: string): boolean {
   if (PLACEHOLDER.test(value)) return true;
   // a single repeated character or a plain word is not a secret
   return new Set(value).size < 6;
+}
+
+function isEnvReference(value: string): boolean {
+  if (value.startsWith("$") || value.endsWith("()")) return true;
+  if (/^\d+$/.test(value) || /^[a-z_.]+(?:_v\d+)?$/.test(value)) return true;
+  if (/^(?:[.~\\/]|[A-Za-z]:[\\/])/.test(value)) return true;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return !value.includes("@");
+  return !value.includes("@") && /[\\/]/.test(value) && /\.[A-Za-z0-9]{1,6}$/.test(value);
 }
 
 function redact(secret: string): string {
@@ -173,6 +190,7 @@ export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RUL
       for (const m of line.matchAll(rule.regex)) {
         const secret = m[rule.group ?? 0] ?? m[0];
         if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
+        if (rule.ignore?.(secret)) continue;
         // report each secret once per line, by the most specific rule
         if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) continue;
         seen.add(secret);

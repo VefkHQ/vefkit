@@ -63,6 +63,7 @@ function buildSamples(): Record<string, Sample> {
       text: "postgres" + "://" + "admin:" + urlPassword + "@" + "db.internal:5432/app",
       secret: urlPassword,
     },
+    "env-secret": { text: `APP_TOKEN=${genericValue}`, secret: genericValue },
     "generic-secret": { text: `const apiKey = "${genericValue}";`, secret: genericValue },
   };
   const out: Record<string, Sample> = {};
