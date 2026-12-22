@@ -4,6 +4,7 @@ import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.j
 import { ArchiveIndex, INDEX, reportIndex } from "./catalog.js";
 import * as git from "./git.js";
 import { printablePath } from "../printable.js";
+import { acquireLock } from "./lock.js";
 import { buildSecretRules, disabledRulesNotice, scanFile, type SecretsConfig } from "./secrets.js";
 import { sessionNames } from "./session-page.js";
 import {
@@ -250,44 +251,60 @@ export function runArchive(
     );
   }
 
-  // Pull before planning: the plan, including mirror deletions, must see the
-  // files another machine pushed. A dry run only announces the pull.
-  let pulled = false;
-  if (options.pull) {
-    if (options.dryRun) {
-      log(`Dry run: would run git pull --rebase in ${config.repo} (nothing pulled).`);
-      pulled = true;
-    } else {
-      const targets = config.sources.map((s) => s.to);
-      const dirty = git.dirtyPaths(config.repo, targets);
-      if (dirty.length) {
-        throw new git.GitError(
-          `archive repo ${config.repo} has uncommitted changes in the folders vefkit archives (${targets.join(", ")}):\n` +
-            dirty.map((line) => `    ${line}`).join("\n") +
-            "\n  commit or stash them, then retry: vefkit archive --pull",
-        );
-      }
-      if (!git.upstream(config.repo)) {
-        log(`! archive repo ${config.repo} has no upstream; skipping git pull --rebase.`);
+  // Two runs must not pull, copy, stage or commit in the same repo at once. Dry runs only read.
+  const lock = options.dryRun ? null : acquireLock(config.repo, log);
+  try {
+    // Pull before planning: the plan, including mirror deletions, must see the
+    // files another machine pushed. A dry run only announces the pull.
+    let pulled = false;
+    if (options.pull) {
+      if (options.dryRun) {
+        log(`Dry run: would run git pull --rebase in ${config.repo} (nothing pulled).`);
+        pulled = true;
       } else {
-        try {
-          git.pullRebase(config.repo);
-          pulled = true;
-          log(`✓ pulled in ${config.repo}`);
-        } catch (err) {
-          const stopped = git.isRebasing(config.repo);
-          if (stopped) git.abortRebase(config.repo);
+        const targets = config.sources.map((s) => s.to);
+        const dirty = git.dirtyPaths(config.repo, targets);
+        if (dirty.length) {
           throw new git.GitError(
-            `git pull --rebase failed in ${config.repo}: ${(err as Error).message}\n` +
-              `  ${stopped ? "The rebase was aborted and nothing was changed." : "Nothing was changed."} ` +
-              `Resolve or stash your local changes, or run "git pull --rebase" by hand in that repo, then retry: vefkit archive --pull`,
+            `archive repo ${config.repo} has uncommitted changes in the folders vefkit archives (${targets.join(", ")}):\n` +
+              dirty.map((line) => `    ${line}`).join("\n") +
+              "\n  commit or stash them, then retry: vefkit archive --pull",
           );
+        }
+        if (!git.upstream(config.repo)) {
+          log(`! archive repo ${config.repo} has no upstream; skipping git pull --rebase.`);
+        } else {
+          try {
+            git.pullRebase(config.repo);
+            pulled = true;
+            log(`✓ pulled in ${config.repo}`);
+          } catch (err) {
+            const stopped = git.isRebasing(config.repo);
+            if (stopped) git.abortRebase(config.repo);
+            throw new git.GitError(
+              `git pull --rebase failed in ${config.repo}: ${(err as Error).message}\n` +
+                `  ${stopped ? "The rebase was aborted and nothing was changed." : "Nothing was changed."} ` +
+                `Resolve or stash your local changes, or run "git pull --rebase" by hand in that repo, then retry: vefkit archive --pull`,
+            );
+          }
         }
       }
     }
+    const plans = planArchive(config);
+    return archiveRepo(config, options, log, plans, pulled, report);
+  } finally {
+    lock?.release();
   }
+}
 
-  const plans = planArchive(config);
+function archiveRepo(
+  config: ArchiveConfig,
+  options: ArchiveOptions,
+  log: Logger,
+  plans: SourcePlan[],
+  pulled: boolean,
+  report: Logger,
+): ArchiveResult {
   const result: ArchiveResult = { status: "no-changes", plans, secrets: [], allowed: [], unscanned: [], pushed: false };
   if (options.dryRun) log("Dry run: nothing will be copied, committed or pushed.");
   if (pulled && config.mirror) {

@@ -178,6 +178,9 @@ release notes can credit its author.
   them, while `.git` metadata is never walked. Only 1 MB of `.gitignore` is read;
   a larger or unreadable one is not applied and is reported in the output
   (#140, #155). By @OussamaBouali88 in #155.
+- `vefkit archive` takes a lock in the archive repo's git directory, so two
+  runs never copy or commit in the same repo at once. A second run exits `3`
+  with "another vefkit archive is running"; a dead or day-old lock is replaced (#109).
 - `archive --push` names the fix when there is no remote or no upstream, and says the commit is saved locally (#102).
 
 - Secret scan now detects Discord webhook URLs (`discord-webhook`), redacting

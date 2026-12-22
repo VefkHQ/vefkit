@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  utimesSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -13,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { tmpdir } from "node:os";
+import { tmpdir, hostname } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -25,6 +26,7 @@ import { main } from "../src/cli.js";
 import { archiveCommand } from "../src/commands/archive.js";
 import { isStarterSources, STARTER_CONFIG } from "../src/commands/init.js";
 import { ConfigError, parseArchiveConfig, type ArchiveConfig } from "../src/config.js";
+import { LockError } from "../src/archive/lock.js";
 
 // git needs an identity to commit; keep the tests independent of the machine's config
 Object.assign(process.env, {
@@ -1028,6 +1030,103 @@ test("a conflicted --pull exits 3 through the CLI, naming the repo", () => {
   assert.equal(gitIn(b, "status", "--porcelain", "--", "notes"), "", "no conflict left in the target");
   assert.equal(existsSync(path.join(b, ".git", "rebase-merge")), false);
   assert.equal(existsSync(path.join(b, ".git", "rebase-apply")), false);
+});
+
+// --- archive lock (#109) ---
+
+const lockFile = () => path.join(repo, ".git", "vefkit.lock");
+const holdLock = (info: { pid: number; host?: string; started?: string }) =>
+  writeFileSync(
+    lockFile(),
+    JSON.stringify({ host: hostname(), started: "2026-12-20T14:02:00.000Z", ...info }) + "\n",
+  );
+const deadPid = () => spawnSync(process.execPath, ["-e", ""]).pid as number;
+
+test("two runs: a live lock in this repo blocks the second run and is left alone", () => {
+  holdLock({ pid: process.pid });
+  assert.throws(
+    () => runArchive(config, {}, log),
+    (err: unknown) =>
+      err instanceof LockError &&
+      err.message ===
+        `another vefkit archive is running in this repo (pid ${process.pid}, started 2026-12-20T14:02:00.000Z); if none is, remove the lock file ${lockFile()}`,
+  );
+  assert.ok(existsSync(lockFile()), "the blocked run must not remove the other run's lock");
+  assert.equal(git("rev-list", "--count", "HEAD"), "1", "the blocked run commits nothing");
+});
+
+test("a blocked run from the command exits as a git or file error (3), not a usage error", async () => {
+  holdLock({ pid: process.pid });
+  const cfgFile = path.join(root, "vefkit.config.json");
+  writeFileSync(cfgFile, JSON.stringify({ archive: { repo, sources: [{ from: notes, to: "notes" }] } }));
+  await assert.rejects(
+    archiveCommand.run({ argv: ["-c", cfgFile], cwd: root, log }),
+    (err: unknown) => err instanceof LockError && !(err instanceof ConfigError),
+  );
+});
+
+test("a stale lock (dead pid) is reported in one line, replaced, and removed after the run", () => {
+  holdLock({ pid: deadPid() });
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.ok(lines.some((l) => l.startsWith("! removing stale archive lock: pid")));
+  assert.ok(!existsSync(lockFile()));
+});
+
+test("a lock older than a day is replaced even when its pid is alive", () => {
+  const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  holdLock({ pid: process.pid });
+  utimesSync(lockFile(), old, old);
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.ok(!existsSync(lockFile()));
+});
+
+test("a lock from another host blocks while it is young (its pid cannot be checked here)", () => {
+  holdLock({ pid: 1, host: "some-other-machine" });
+  assert.throws(() => runArchive(config, {}, log), LockError);
+  assert.ok(existsSync(lockFile()));
+});
+
+test("the lock is released after a successful run", () => {
+  assert.equal(runArchive(config, {}, log).status, "committed");
+  assert.ok(!existsSync(lockFile()));
+});
+
+test("the lock is released after a blocked scan", () => {
+  write(path.join(notes, "deploy.md"), `token: ${FAKE_TOKEN}\n`);
+  assert.equal(runArchive(config, {}, log).status, "blocked");
+  assert.ok(!existsSync(lockFile()));
+});
+
+test("the lock is released when the run throws", () => {
+  assert.throws(
+    () =>
+      runArchive(config, {
+        beforeCopy: () => {
+          throw new Error("disk full");
+        },
+      }, log),
+    /disk full/,
+  );
+  assert.ok(!existsSync(lockFile()));
+});
+
+test("dry run takes no lock and works while another run holds it", () => {
+  holdLock({ pid: process.pid });
+  const result = runArchive(config, { dryRun: true }, log);
+  assert.equal(result.status, "dry-run");
+  assert.ok(existsSync(lockFile()));
+});
+
+test("a repo that is a git worktree keeps its lock in the worktree's own git directory", () => {
+  const wt = path.join(root, "archive-wt");
+  git("worktree", "add", "-q", "-b", "wt-branch", wt);
+  const wtConfig = { ...config, repo: wt };
+  assert.equal(runArchive(wtConfig, {}, log).status, "committed");
+  const gitdir = execFileSync("git", ["rev-parse", "--git-dir"], { cwd: wt, encoding: "utf8" }).trim();
+  assert.ok(path.resolve(wt, gitdir).includes(path.join(".git", "worktrees")));
+  assert.ok(!existsSync(path.join(path.resolve(wt, gitdir), "vefkit.lock")));
 });
 
 test("--push with no remote stops before pushing and says what to type; the commit stays", () => {

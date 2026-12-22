@@ -1101,8 +1101,10 @@ A mistyped command gets a hint: `vefkit archvie` prints `Did you mean "archive"?
 before the help.
 
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
-error, `3` git or file system error. `--dry-run` also exits `1` on a secret, so
-it works as a check in scripts.
+error, `3` git or file system error, or another `vefkit archive` already running
+in this repo (it holds `vefkit.lock` in the repo's git directory; a lock from a
+dead process or older than a day is replaced). `--dry-run` also exits `1` on a
+secret, so it works as a check in scripts.
 
 `vefkit archive` stages and commits the configured targets and, with `--index`,
 the root `INDEX.md`. Other uncommitted work in the archive repo is left alone.
