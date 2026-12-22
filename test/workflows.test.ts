@@ -10,7 +10,7 @@ const workflows = readdirSync(DIR)
 
 test("the welcome workflow has write access, so it never checks out or runs pull request code", () => {
   const welcome = workflows.find((w) => w.name === "welcome.yml")!.text;
-  assert.match(welcome, /\n {2}pull_request_target:\n {4}types: \[opened\]\n/);
+  assert.match(welcome, /\non:\n {2}issues:\n {4}types: \[opened\]\n\npermissions/);
   assert.match(welcome, /\npermissions: \{\}\n/);
   assert.match(welcome, /\n {4}permissions:\n {6}issues: write\n {6}pull-requests: write\n {4}steps:/);
   // exactly one step: the pinned GitHub action. No checkout, no shell.
@@ -23,10 +23,8 @@ test("the welcome workflow has write access, so it never checks out or runs pull
   assert.doesNotMatch(welcome, /within \d+|hours|days/i, "no promise about response times");
 });
 
-test("only the welcome workflow uses pull_request_target", () => {
-  for (const { name, text } of workflows) {
-    if (name !== "welcome.yml") assert.doesNotMatch(text, /^\s*pull_request_target:/m, name);
-  }
+test("no workflow uses pull_request_target: the Actions policy of the repository refuses it", () => {
+  for (const { name, text } of workflows) assert.doesNotMatch(text, /^\s*pull_request_target:/m, name);
 });
 
 test("the dev container is the official Node 22 image with npm ci, and is not published", () => {

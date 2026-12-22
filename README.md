@@ -98,6 +98,10 @@ To locate existing sessions before choosing a source, run
 
 Just want to check a folder for secrets? `npx @vefkhq/vefkit scan .` needs no setup.
 
+To run it every day without thinking about it, copy a cron, launchd or systemd
+recipe from [docs/recipes.md](docs/recipes.md). The same page has a hook that
+[runs it after every Claude Code session](docs/recipes.md#run-after-every-claude-code-session).
+
 Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first
 (see [Two machines](#two-machines)). Without installing: `npx @vefkhq/vefkit archive --dry-run`.
 

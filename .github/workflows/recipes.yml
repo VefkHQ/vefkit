@@ -1,0 +1,44 @@
+name: Recipes
+
+# Runs the scheduling recipes of docs/recipes.md on real machines: the recipe
+# text is installed as it is printed and the scheduler has to run it.
+on:
+  pull_request:
+    paths: &paths
+      - docs/recipes.md
+      - scripts/recipes-smoke.sh
+      - .github/workflows/recipes.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recipe:
+    name: ${{ matrix.recipe }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, recipe: cron }
+          - { os: ubuntu-24.04, recipe: systemd }
+          - { os: macos-15, recipe: cron }
+          - { os: macos-15, recipe: launchd }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: bash scripts/recipes-smoke.sh "$RECIPE"
+        env:
+          RECIPE: ${{ matrix.recipe }}
