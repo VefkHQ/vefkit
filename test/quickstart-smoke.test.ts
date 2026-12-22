@@ -32,7 +32,7 @@ test("quickstart-smoke: a wrong package name or an unknown command fails", { ski
   const longerName = check(readme.replaceAll("npm install -g @vefkhq/vefkit", "npm install -g @vefkhq/vefkit-cli"));
   assert.equal(longerName.code, 1);
 
-  const renamed = check(readme.replace("vefkit archive --dry-run                 # see", "vefkit backup --dry-run                 # see"));
+  const renamed = check(readme.replace(/^vefkit archive --dry-run +# see/m, "vefkit backup --dry-run # see"));
   assert.equal(renamed.code, 1);
   assert.match(renamed.err, /"vefkit backup", which is not a command/);
 

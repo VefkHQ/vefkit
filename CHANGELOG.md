@@ -11,6 +11,7 @@ release notes can credit its author.
 
 ### Added
 
+- `vefkit-scan` pre-commit hook (`.pre-commit-hooks.yaml`): blocks a commit that stages a secret, scanning only the staged files, with a README section for the pre-commit framework and a plain git hook. By @viftode4 in #202.
 - Claude Code skill `skills/vefkit-archive` and a plugin marketplace manifest, so Claude Code can install it with `/plugin marketplace add VefkHQ/vefkit` (#22).
 - `docs/threat-model.md`: what vefkit protects, assumes and does not handle,
   with the code and test behind each claim and a table of the open `security`
@@ -254,7 +255,7 @@ release notes can credit its author.
   the reason `not text` in the scan summary instead of passing as scanned; a
   token in it is still reported. `vefkit archive` lists such a file with the
   ones archived without a full scan (#74).
-- Package metadata: expanded the npm `keywords` for discoverability (adding
+- Package metadata: expanded the npm `keywords` (adding
   `claude-code`, `ai-agents`, `secret-scanning`, `secrets`, `session-archive`,
   `developer-tools`, `agents` and `zero-dependency`) and pointed `homepage` at
   the repository instead of the README anchor. By @OussamaBouali88 in #151.
@@ -306,10 +307,14 @@ release notes can credit its author.
 - A `vefkit.config.json` saved as UTF-8 with a BOM (Windows Notepad, PowerShell
   redirects) loads instead of failing with "is not valid JSON".
 - Unknown keys in `archive` and `archive.sources[]` are now a config error with
-  a `did you mean` hint, instead of being silently ignored.
+  a `did you mean` hint, instead of being silently ignored. By @mydd7 in #62.
 
-### Security By @mydd7 in #62.
+### Security
 
+- `vefkit scan` no longer says "clean" when it did not look inside a file: a
+  file over 10 MB and a file or folder it cannot read are listed under "Not
+  checked for secrets", and the JSON `status` is `unchecked`. The exit code is
+  unchanged.
 - The secret scan finds more spellings of a token: with invisible characters in
   it, with JSON, URL or HTML escapes, broken over up to four lines, or in a
   backtick string (`` apiKey = `…` ``). The `vefkit-allow` markers count only as

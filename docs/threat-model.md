@@ -89,7 +89,7 @@ the source of truth.
 | Issue | What |
 | --- | --- |
 | [#79](https://github.com/VefkHQ/vefkit/issues/79) | Prove that no output ever prints a secret, and show less of it |
-| [#86](https://github.com/VefkHQ/vefkit/issues/86) | OpenSSF Scorecard workflow and README badge |
+| [#86](https://github.com/VefkHQ/vefkit/issues/86) | OpenSSF Scorecard workflow |
 | [#89](https://github.com/VefkHQ/vefkit/issues/89) | CI guard for the zero-runtime-dependency promise |
 | [#108](https://github.com/VefkHQ/vefkit/issues/108) | This page |
 | [#171](https://github.com/VefkHQ/vefkit/issues/171) | Scan permission allow entries in `.claude/settings.local.json` |

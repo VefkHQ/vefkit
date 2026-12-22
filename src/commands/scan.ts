@@ -117,7 +117,7 @@ export interface ScanResult {
   skipped: SkippedEntry[];
   /** files with at least one finding; `file` is the path as it is printed */
   secrets: { file: string; findings: SecretFinding[] }[];
-  /** files that were read but could not be checked, such as a gzip that is corrupt or too large once unpacked; also in `skipped` */
+  /** paths nobody looked inside: over the size cap, unreadable, or a gzip that is corrupt or too large once unpacked; also in `skipped` */
   unscanned: { file: string; reason: string }[];
 }
 
@@ -307,6 +307,14 @@ export function scanPaths(
       scanFile(abs);
     }
   }
+  // Too large or unreadable means nobody looked inside: list those by name, so
+  // the run cannot call itself clean. Excludes and symlinks are choices, not gaps.
+  const listed = new Set(result.unscanned.map((entry) => entry.file));
+  for (const { rel, reason } of result.skipped) {
+    if (listed.has(rel) || !/^(?:larger than|could not read) /.test(reason)) continue;
+    listed.add(rel);
+    result.unscanned.push({ file: rel, reason });
+  }
   return result;
 }
 
@@ -320,11 +328,13 @@ and reports file, line and rule with the value redacted. Nothing is written.
 Without a path the current folder is scanned.
 
 Folders are walked with the noise excludes (.git, node_modules, build output,
-media, archives) and files over 10 MB are skipped. .env files, key files,
+media, archives) and files over 10 MB are not checked. .env files, key files,
 .npmrc, .netrc and raw .jsonl transcripts are scanned. Use --as-archive to skip
 them the way "vefkit archive" does, e.g. to preview what archive would block.
 A file named directly is always scanned. Symlinks are never followed. Binary
 files and files that cannot be read are counted as skipped, not as scanned.
+Files over 10 MB and paths that cannot be read are listed by name, and the
+run is then not reported as clean.
 A vefkit.config.json in the folder is not read.
 
 --gitignore adds each scanned folder's root .gitignore patterns to that
@@ -424,7 +434,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       }
     } else if (result.unscanned.length) {
       // "clean" would hide the files that were never checked
-      log(`! Secret scan: no secrets in the files it could check, but ${plural(result.unscanned.length, "file")} not checked. ${counts}.`);
+      log(`! Secret scan: no secrets in the files it could check, but ${plural(result.unscanned.length, "path")} not checked. ${counts}.`);
     } else {
       log(`✓ Secret scan: clean. ${counts}.`);
     }
