@@ -98,6 +98,10 @@ To locate existing sessions before choosing a source, run
 
 Just want to check a folder for secrets? `npx @vefkhq/vefkit scan .` needs no setup.
 
+To run it every day without thinking about it, copy a cron, launchd or systemd
+recipe from [docs/recipes.md](docs/recipes.md). The same page has a hook that
+[runs it after every Claude Code session](docs/recipes.md#run-after-every-claude-code-session).
+
 Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first
 (see [Two machines](#two-machines)). Without installing: `npx @vefkhq/vefkit archive --dry-run`.
 
@@ -120,6 +124,9 @@ To update the page and commit it with the next batch of files, run
 `vefkit archive --index`. Add `--dry-run` to preview additions and removals
 without writing anything. The root page links to any per-project session
 indexes. A hand-written root `INDEX.md` must be moved before the first run.
+Vefkit recognizes its generated pages and indexes with either LF or CRLF
+line endings. A Git checkout that changes only line endings leaves them
+unchanged on the next run.
 
 - Each date is the UTC day of the first Git commit that added the path. Files
   without history use their modification time. New files in `archive --index`
@@ -242,7 +249,8 @@ This example keeps past sessions in the index after the original files disappear
 Run `vefkit archive --dry-run --verbose` to review the plan. Each
 `project/id.jsonl` becomes `sessions/project/id.session.md`. Files directly in
 the source folder work too. Each folder gets an `INDEX.md` with the UTC start,
-first prompt and size in bytes. Unchanged pages keep their modification times.
+first prompt and size in bytes. Sizes use the generated LF form, even when
+Git checks out CRLF files. Unchanged pages keep their modification times.
 
 This mode reads JSONL without a `!*.jsonl` rule. Explicit exclusions still
 apply. It writes only Markdown. It keeps conversation text, tool names and
@@ -336,6 +344,12 @@ for these folders. Ordinary copy mode can commit the raw JSON.
   under the selected `brain` folder. For the app or IDE, use its own `brain`
   folder from [Find saved sessions](#find-saved-sessions). Each conversation
   becomes `<id>.session.md`. The Claude Code JSONL size limits also apply here.
+  Vefkit replaces a message with a note if it contains `<ADDITIONAL_METADATA>`
+  or if the request boundary is ambiguous, for example when the user quotes
+  `</USER_REQUEST>`. Other messages stay on the page, including a readable
+  reply to an omitted request. A complete request survives a cut in the
+  following metadata. A broken JSON record, an incomplete request or a page
+  with only notes leaves the last good page and index entry intact.
 - **[OpenCode 2.x](https://opencode.ai/docs/cli/commands/)** writes JSON to
   standard output with `opencode session export <id>`. Save that output as
   `<id>.json`. Exports with `[redacted:text:…]` placeholders from `--sanitize`
@@ -1146,13 +1160,16 @@ First-time contributors are welcome, and you will get help in the issue thread.
   [`good first issue`](https://github.com/VefkHQ/vefkit/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee),
   or browse the [roadmap board](https://github.com/orgs/VefkHQ/projects/2).
 - To claim an issue, comment on it and mention the maintainer; you get assigned.
+- The smallest useful change is a new secret rule:
+  [Add a secret rule in 15 minutes](CONTRIBUTING.md#add-a-secret-rule-in-15-minutes).
 - Setup, commit style and the PR flow are in [CONTRIBUTING.md](CONTRIBUTING.md);
   questions go to [Discussions](https://github.com/VefkHQ/vefkit/discussions).
 
 ```bash
 npm install
-npm test        # type-checks, then runs the node:test suite
-npm run build   # emits dist/
+npm test         # type-checks, then runs the node:test suite
+npm run coverage # runs the suite and prints the coverage summary
+npm run build    # emits dist/
 ```
 
 ## Contributors
