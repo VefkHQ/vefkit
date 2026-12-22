@@ -1,4 +1,4 @@
-import { closeSync, openSync, readFileSync, rmSync, statSync, writeSync } from "node:fs";
+import { closeSync, linkSync, openSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import * as git from "./git.js";
@@ -24,14 +24,50 @@ export interface ArchiveLock {
   release(): void;
 }
 
-function readLock(file: string): LockInfo | null {
+function readRaw(file: string): string | null {
   try {
-    const info = JSON.parse(readFileSync(file, "utf8")) as Partial<LockInfo>;
+    return readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function parseLock(raw: string | null): LockInfo | null {
+  if (raw === null) return null;
+  try {
+    const info = JSON.parse(raw) as Partial<LockInfo>;
     if (typeof info.pid !== "number" || typeof info.host !== "string") return null;
     return { pid: info.pid, host: info.host, started: String(info.started ?? "unknown time") };
   } catch {
     return null;
   }
+}
+
+/** Create the lock file with `wx`; if the write fails, close the handle and remove the empty file. */
+function createLockFile(file: string, info: LockInfo): boolean {
+  let fd: number;
+  try {
+    fd = openSync(file, "wx");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw err;
+  }
+  let written = false;
+  try {
+    writeSync(fd, `${JSON.stringify(info)}\n`);
+    closeSync(fd);
+    written = true;
+  } finally {
+    if (!written) {
+      try {
+        closeSync(fd);
+      } catch {
+        // already closed by the failed call
+      }
+      rmSync(file, { force: true });
+    }
+  }
+  return true;
 }
 
 function pidAlive(pid: number): boolean {
@@ -59,16 +95,10 @@ export function acquireLock(
   const info: LockInfo = { pid: process.pid, host, started: now.toISOString() };
 
   for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const fd = openSync(file, "wx");
-      writeSync(fd, `${JSON.stringify(info)}\n`);
-      closeSync(fd);
-      return makeLock(file, info.pid);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-    }
+    if (createLockFile(file, info)) return makeLock(file, info.pid);
 
-    const held = readLock(file);
+    const raw = readRaw(file);
+    const held = parseLock(raw);
     const now_ms = now.getTime();
     const mtime = statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? now_ms;
     if (held === null && now_ms - mtime < WRITING_GRACE_MS) {
@@ -80,12 +110,30 @@ export function acquireLock(
     if (held && !tooOld && (held_here || held.host !== host)) {
       throw new LockError(`another vefkit archive is running in this repo (pid ${held.pid}, started ${held.started})`);
     }
+    // Move the judged file away by name first. If it is no longer the same content, another run
+    // created a live lock in between: put it back and do not remove it.
+    const parked = `${file}.stale-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    try {
+      renameSync(file, parked);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw err;
+    }
+    if (readRaw(parked) !== raw) {
+      try {
+        linkSync(parked, file);
+      } catch {
+        // the name was taken again; the other run's lock stays where it is
+      }
+      rmSync(parked, { force: true });
+      throw new LockError("another vefkit archive is starting in this repo, try again");
+    }
     log(
       held
         ? `! removing stale archive lock: pid ${held.pid} on ${held.host} ${tooOld ? "is over a day old" : "is not running"} (started ${held.started})`
         : "! removing an unreadable archive lock",
     );
-    rmSync(file, { force: true });
+    rmSync(parked, { force: true });
   }
   throw new LockError("could not take the archive lock; another run keeps taking it, try again");
 }
@@ -103,7 +151,7 @@ function makeLock(file: string, pid: number): ArchiveLock {
     process.off("SIGINT", onSignal);
     process.off("SIGTERM", onSignal);
     process.off("exit", release);
-    if (readLock(file)?.pid === pid) rmSync(file, { force: true });
+    if (parseLock(readRaw(file))?.pid === pid) rmSync(file, { force: true });
   };
   process.once("SIGINT", onSignal);
   process.once("SIGTERM", onSignal);
