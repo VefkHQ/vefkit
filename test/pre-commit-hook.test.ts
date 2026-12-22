@@ -13,7 +13,7 @@ test("the pre-commit manifest declares one vefkit-scan hook that gets the staged
   assert.equal(hooks.length, 1, "exactly one hook");
   const hook = hooks[0]!;
   assert.match(hook, /^ *id: vefkit-scan$/m);
-  assert.match(hook, /^ *entry: vefkit scan$/m);
+  assert.match(hook, /^ *entry: vefkit scan --$/m);
   assert.match(hook, /^ *language: node$/m);
   assert.match(hook, /^ *pass_filenames: true$/m);
 });
