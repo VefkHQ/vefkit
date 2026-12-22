@@ -11,6 +11,7 @@ release notes can credit its author.
 
 ### Added
 
+- `vefkit-scan` pre-commit hook (`.pre-commit-hooks.yaml`): blocks a commit that stages a secret, scanning only the staged files, with a README section for the pre-commit framework and a plain git hook. By @viftode4 in #202.
 - Claude Code skill `skills/vefkit-archive` and a plugin marketplace manifest, so Claude Code can install it with `/plugin marketplace add VefkHQ/vefkit` (#22).
 - `docs/threat-model.md`: what vefkit protects, assumes and does not handle,
   with the code and test behind each claim and a table of the open `security`
