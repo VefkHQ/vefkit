@@ -182,10 +182,35 @@ export function commit(repo: string, message: string, paths: readonly string[], 
   return git(repo, ["log", "-1", "--format=%h"]).trim();
 }
 
+const SAVED = "Any commit from this run is saved locally; only the push did not happen.";
+
+/** The one remote's name when there is exactly one; otherwise "origin". */
+function remoteForHint(repo: string): string {
+  const remotes = git(repo, ["remote"]).trim().split("\n").filter((r) => r !== "");
+  return remotes.length === 1 ? (remotes[0] ?? "origin") : "origin";
+}
+
+/** Runs only after a failed push. Says what to type; never runs git remote add or push -u itself. */
+function explainPushFailure(repo: string): string {
+  if (git(repo, ["remote"]).trim() === "") {
+    return `no remote is configured. Add one with: git remote add origin <url>. ${SAVED}`;
+  }
+  try {
+    git(repo, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+  } catch {
+    const branch = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+    if (branch === "HEAD") {
+      return `HEAD is detached, so there is no branch to push. Check out a branch first (git switch <name>), then run: git push -u ${remoteForHint(repo)} <name>. ${SAVED}`;
+    }
+    return `the current branch has no upstream. Run once: git push -u ${remoteForHint(repo)} ${branch}. ${SAVED}`;
+  }
+  return `git push failed (see the output above). ${SAVED}`;
+}
+
 export function push(repo: string): void {
   try {
     execFileSync("git", ["push"], { cwd: repo, stdio: "inherit" });
   } catch {
-    throw new GitError(`git push failed (see the output above)`);
+    throw new GitError(explainPushFailure(repo));
   }
 }

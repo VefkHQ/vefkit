@@ -44,7 +44,7 @@ test("the secret rule issue form carries its labels, the warning and the require
   for (const id of ["service", "format", "source", "example", "lookalikes", "confirm"]) assert.ok(form.includes(`id: ${id}\n`), id);
   // every `type:` is one GitHub's form schema knows
   for (const type of form.match(/- type: \w+/g) ?? []) assert.match(type, /- type: (markdown|input|textarea|checkboxes|dropdown)$/);
-  assert.match(readFileSync("CONTRIBUTING.md", "utf8"), /## Adding a secret rule[\s\S]*npm-token[\s\S]*built from pieces/);
+  assert.match(readFileSync("CONTRIBUTING.md", "utf8"), /## Add a secret rule in 15 minutes[\s\S]*npm-token[\s\S]*put together when the test runs/);
 });
 
 test("release notes are grouped by label, without bot accounts, and CHANGELOG states the credit convention", () => {
@@ -86,4 +86,15 @@ test("every FAQ answer is short and links to a README section that exists", () =
     for (const link of links) assert.ok(anchors.has(link), `#${link} is not a README heading`);
   }
   assert.match(faq, /"!\*\.jsonl"/);
+});
+
+test("Dependabot does not propose a major @types/node: the types must match the oldest supported Node", () => {
+  const config = readFileSync(".github/dependabot.yml", "utf8");
+  const npm = config.slice(config.indexOf('package-ecosystem: "npm"'));
+  assert.match(npm, /\n {4}ignore:\n(?: {6}#.*\n)* {6}- dependency-name: "@types\/node"\n {8}update-types: \["version-update:semver-major"\]\n/);
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { engines: { node: string }; devDependencies: Record<string, string> };
+  // the installed types are not newer than two majors above the minimum, and never below it
+  const minimum = Number(/\d+/.exec(pkg.engines.node)![0]);
+  const types = Number(/\d+/.exec(pkg.devDependencies["@types/node"]!)![0]);
+  assert.ok(types >= minimum && types <= minimum + 2, `@types/node ${types} against Node >=${minimum}`);
 });

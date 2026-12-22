@@ -25,8 +25,8 @@ Options:
       --only <name>      run only the source with this "area" or "to"; repeatable
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
-  -q, --quiet            print only the commit and push lines, and the secret
-                         report of a blocked run (for cron and launchd)
+  -q, --quiet            print only the commit and push lines, session rewrite
+                         warnings and the secret report of a blocked run
       --format <text|json|sarif>
                          report for people (default), one JSON document,
                          or SARIF 2.1.0 for code scanning

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { LINT_RULES } from "../src/lint/rules/index.js";
 // @ts-expect-error a plain .mjs script without type declarations
 import { report, staleRules } from "../../scripts/stale-rules.mjs";
 
@@ -23,9 +24,13 @@ test("stale-rules lists the sourced rules checked more than 90 days ago, oldest 
 });
 
 test("the script exits 0 whatever it finds, and the workflow only prints", () => {
-  // 0 days makes every rule stale as soon as it is a day old; the exit code stays 0
-  const out = execFileSync(process.execPath, ["scripts/stale-rules.mjs", "0"], { encoding: "utf8" });
-  assert.match(out, /sourced lint rules/);
+  // the script reads the rules from dist/, which a fresh clone does not have before a build
+  if (existsSync("dist/lint/rules/index.js")) {
+    // 0 days makes every rule stale as soon as it is a day old; the exit code stays 0
+    const out = execFileSync(process.execPath, ["scripts/stale-rules.mjs", "0"], { encoding: "utf8" });
+    assert.match(out, /sourced lint rules/);
+  }
+  assert.match((report(LINT_RULES, 0) as string[])[0]!, /sourced lint rules/);
   const workflow = readFileSync(".github/workflows/stale-rules.yml", "utf8");
   assert.match(workflow, /schedule:\n\s+- cron:/);
   assert.match(workflow, /permissions:\n  contents: read\n/);

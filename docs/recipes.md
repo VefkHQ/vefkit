@@ -19,8 +19,8 @@ Before you pick one:
   itself and `node` on it. Run `dirname "$(command -v vefkit)"` and
   `dirname "$(command -v node)"` and put what they print at the front of the
   `PATH` in the recipe.
-- **`--quiet`** prints only the commit and push lines, and the secret report
-  of a blocked run, so the log stays short.
+- **`--quiet`** keeps the commit and push lines, session rewrite warnings
+  with the affected paths, and the secret report of a blocked run.
 - **`--push`** runs a plain `git push` with the credentials git already has on
   this machine (an SSH key or a credential helper). No recipe stores a token.
   Push once by hand first (`git push -u origin main`) so the branch has an

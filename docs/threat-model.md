@@ -11,8 +11,8 @@ claim links to the code that does it and to a test that checks it.
   recognises, through `vefkit archive` (the scan is described in
   [The secret scan](../README.md#the-secret-scan)).
 - **The source folders** from being changed. `archive` reads them and writes
-  only to the archive repo ([`walkSource`](../src/archive/sync.ts#L67),
-  [`applyPlan`](../src/archive/sync.ts#L378)). Test: ["copies, respects excludes
+  only to the archive repo ([`walkSource`](../src/archive/sync.ts#L72),
+  [`applyPlan`](../src/archive/sync.ts#L383)). Test: ["copies, respects excludes
   and commits"](../test/archive.test.ts#L92) checks that sources are untouched,
   and ["normalises archived file modes"](../test/archive.test.ts#L221) checks
   that a source file keeps its mode.
@@ -29,13 +29,13 @@ claim links to the code that does it and to a test that checks it.
 
 | Threat | Mechanism and code | Test |
 | --- | --- | --- |
-| A known-format token in a new or changed file | Every file to be added or changed is scanned before anything is copied; one finding blocks the run ([`scanPlan`](../src/archive/sync.ts#L296), [`scanText`](../src/archive/secrets.ts#L226), called from [`runArchive`](../src/archive/run.ts#L299)). The same check runs on the bytes git staged ([`run.ts#L344`](../src/archive/run.ts#L344)), so a file that changed after the first scan is still caught. | ["allowSecrets archives a matching file…"](../test/archive.test.ts#L313) (a token in `deploy.md` blocks the run); ["a source file changed after the scan"](../test/archive.test.ts#L406); ["a sample from every rule is found"](../test/scanner-properties.test.ts#L262) |
-| A secret in a leftover staged or hand-placed file in a target folder | `git add` of the target folders picks it up, and the staged bytes are scanned; on a finding the targets are unstaged ([`run.ts#L344-L360`](../src/archive/run.ts#L344)). Other paths in the repo are never staged or committed. | ["a secret that reached a target folder by hand"](../test/archive.test.ts#L396); ["only the configured targets are committed"](../test/archive.test.ts#L428) |
-| A secret in a file or folder name | A name is committed too, so [`scanNames`](../src/archive/sync.ts#L419) runs the same rules on it before the plan is printed. The name is shown masked. | ["a secret in a file or folder name blocks the run"](../test/archive.test.ts#L374) |
+| A known-format token in a new or changed file | Every file to be added or changed is scanned before anything is copied; one finding blocks the run ([`scanPlan`](../src/archive/sync.ts#L301), [`scanText`](../src/archive/secrets.ts#L226), called from [`runArchive`](../src/archive/run.ts#L323)). The same check runs on the bytes git staged ([`run.ts#L368`](../src/archive/run.ts#L368)), so a file that changed after the first scan is still caught. | ["allowSecrets archives a matching file…"](../test/archive.test.ts#L313) (a token in `deploy.md` blocks the run); ["a source file changed after the scan"](../test/archive.test.ts#L406); ["a sample from every rule is found"](../test/scanner-properties.test.ts#L262) |
+| A secret in a leftover staged or hand-placed file in a target folder | `git add` of the target folders picks it up, and the staged bytes are scanned; on a finding the targets are unstaged ([`run.ts#L368-L384`](../src/archive/run.ts#L368)). Other paths in the repo are never staged or committed. | ["a secret that reached a target folder by hand"](../test/archive.test.ts#L396); ["only the configured targets are committed"](../test/archive.test.ts#L428) |
+| A secret in a file or folder name | A name is committed too, so [`scanNames`](../src/archive/sync.ts#L424) runs the same rules on it before the plan is printed. The name is shown masked. | ["a secret in a file or folder name blocks the run"](../test/archive.test.ts#L374) |
 | Credential files by name (`.env`, `*.pem`, `*.key`, `id_rsa*`, `.npmrc`, `.netrc`, `.ssh`, `.git`) | [`HARD_EXCLUDES`](../src/archive/exclude.ts#L93) are never copied, and a `!` pattern in the config cannot bring them back ([`findProtectedReinclude`](../src/archive/exclude.ts#L297)). `.env.example` is the one exception. | [`exclude.test.ts`](../test/exclude.test.ts#L83) ("hard excludes win over user re-include patterns"); ["archive never plans a protected file"](../test/archive.test.ts#L134); ["walkSource protects files by default"](../test/archive.test.ts#L199) |
-| Symlinks in a source | A symlink is skipped, never followed, so a link to a file or folder outside the source copies nothing ([`walkSource`](../src/archive/sync.ts#L110)). | ["a symlink to a file outside the source is skipped"](../test/archive.test.ts#L511); ["a symlink to a folder holding secrets is never walked"](../test/archive.test.ts#L535) |
-| A symlink inside the archive repo | The run stops before writing or deleting through one ([`assertNoDestSymlinks`](../src/archive/sync.ts#L358)), so a mirror deletion cannot reach outside the repo. | ["an archive target that is a symlink stops the run"](../test/archive.test.ts#L611) |
-| Oversized files | A file over `archive.maxFileSize` is left out of the archive and listed as skipped ([`walkSource`](../src/archive/sync.ts#L138)). Gzip output is capped at the same size when scanned ([`scanFile`](../src/archive/secrets.ts#L286)). | ["copies, respects excludes…"](../test/archive.test.ts#L92) (`big.bin` is not copied); ["a gzip file too large once unpacked"](../test/archive.test.ts#L341) |
+| Symlinks in a source | A symlink is skipped, never followed, so a link to a file or folder outside the source copies nothing ([`walkSource`](../src/archive/sync.ts#L115)). | ["a symlink to a file outside the source is skipped"](../test/archive.test.ts#L511); ["a symlink to a folder holding secrets is never walked"](../test/archive.test.ts#L535) |
+| A symlink inside the archive repo | The run stops before writing or deleting through one ([`assertNoDestSymlinks`](../src/archive/sync.ts#L363)), so a mirror deletion cannot reach outside the repo. | ["an archive target that is a symlink stops the run"](../test/archive.test.ts#L611) |
+| Oversized files | A file over `archive.maxFileSize` is left out of the archive and listed as skipped ([`walkSource`](../src/archive/sync.ts#L143)). Gzip output is capped at the same size when scanned ([`scanFile`](../src/archive/secrets.ts#L286)). | ["copies, respects excludes…"](../test/archive.test.ts#L92) (`big.bin` is not copied); ["a gzip file too large once unpacked"](../test/archive.test.ts#L341) |
 | Binary files | A binary file is archived, and its readable bytes are still scanned; the run lists it as "archived without a secret scan" ([`scanFile`](../src/archive/secrets.ts#L286)). Compressed or encoded content is not opened. | ["binary files are archived with a notice"](../test/archive.test.ts#L350); ["a NUL byte in a note does not switch the scan off"](../test/archive.test.ts#L366) |
 
 ## Threats it does not handle
@@ -51,11 +51,11 @@ Each item says what to do about it.
   copies now, not old commits. Scan old commits with a history scanner such as
   gitleaks ([comparison](comparison.md)).
 - **Commits you made yourself.** `--push` runs a plain `git push`
-  ([`git.push`](../src/archive/git.ts#L185)), which sends every unpushed commit
+  ([`git.push`](../src/archive/git.ts#L210)), which sends every unpushed commit
   on the branch, not only vefkit's. Keep the archive repo for vefkit commits, or
   turn on your host's push protection.
 - **Files listed in `allowSecrets`, and lines marked `vefkit-allow`.** Listed
-  files are copied without a scan on purpose ([`createAllowMatcher`](../src/archive/sync.ts#L286)),
+  files are copied without a scan on purpose ([`createAllowMatcher`](../src/archive/sync.ts#L291)),
   and each run lists them; a marked line is skipped by the scan
   ([`scanText`](../src/archive/secrets.ts#L226)). Keep both rare. Tests:
   ["allowSecrets archives a matching file without scanning it"](../test/archive.test.ts#L313),
@@ -73,7 +73,7 @@ Each item says what to do about it.
 - **A malicious config.** `vefkit.config.mjs` and `.js` run code when loaded.
   vefkit never loads one it only found in a folder; you must pass `--config`
   ([`findConfigFile`](../src/config.ts#L398)). Test: ["a JavaScript config that
-  was only discovered is never run"](../test/config.test.ts#L199). Read a config
+  was only discovered is never run"](../test/config.test.ts#L200). Read a config
   from someone else before you pass it.
 - **A compromised dependency of your own tooling.** vefkit has no runtime
   dependencies ([`package.json`](../package.json)), but git, Node and your

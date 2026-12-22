@@ -211,3 +211,63 @@ test("a heading that changes after the preview cannot put a secret in the index"
   assert.ok(!lines.join("\n").includes(token));
   assert.equal(git("ls-files"), "");
 });
+
+test("a CRLF checkout keeps generated pages and indexes unchanged, even after a failed conversion", async t => {
+  const { repo, config, write, git, log, index, lines } = setup(t);
+  config.sources[0]!.sessions = "markdown";
+  const file = "source/garden/id.jsonl";
+  const prompt = "Plant café au lait dahlias";
+  write(file, JSON.stringify({ type: "user", timestamp: "2026-01-01T00:00:00Z", message: { content: prompt } }));
+  git("config", "core.autocrlf", "true");
+  const archive = () => runArchive(config, { index: true }, log);
+  assert.equal(archive().status, "committed");
+  const paths = git("ls-files").split("\n");
+  assert.equal(paths.length, 3);
+  const snapshot = () => paths.map(rel => readFileSync(path.join(repo, rel), "utf8"));
+  const lf = snapshot();
+  for (const rel of paths) rmSync(path.join(repo, rel));
+  git("checkout-index", "--all");
+  const crlf = lf.map(text => text.replaceAll("\n", "\r\n"));
+  assert.deepEqual(snapshot(), crlf);
+
+  assert.equal(await index("--dry-run"), 0);
+  assert.equal(await index(), 0);
+  assert.ok(lines.includes("INDEX.md (unchanged)"));
+  assert.equal(archive().status, "no-changes");
+  write(file, "{");
+  const retained = archive();
+  assert.equal(retained.status, "no-changes");
+  assert.equal(retained.plans[0]!.modify.length, 0);
+  assert.deepEqual(snapshot(), crlf);
+  assert.equal(git("status", "--porcelain"), "");
+
+  write(file, JSON.stringify({ type: "user", message: { content: "Plant roses" } }));
+  assert.equal(archive().status, "committed");
+  assert.ok(snapshot().some(text => text.includes("[Plant roses]")));
+});
+
+test("CRLF recognition still requires the complete generated header", async t => {
+  const { write, index, config, log } = setup(t);
+  write("archive/INDEX.md", "<!-- vefkit:archive-index -->\r\n# My own archive\r\n");
+  await assert.rejects(index(), /Refusing to overwrite/);
+  config.sources[0]!.sessions = "markdown";
+  write("source/id.jsonl", JSON.stringify({ type: "user", message: { content: "Plant roses" } }));
+  write("archive/work/design/id.session.md", "<!-- vefkit:muse-session -->\r\n# Muse Code session\r\n\r\n");
+  assert.throws(() => runArchive(config, {}, log), /Refusing to overwrite/);
+});
+
+test("mirror removes only this reader's generated pages and indexes after CRLF checkout", t => {
+  const { repo, config, write, git, log } = setup(t);
+  config.sources[0]!.sessions = "markdown";
+  const file = write("source/id.jsonl", JSON.stringify({ type: "user", message: { content: "Plant roses" } }));
+  assert.equal(runArchive(config, {}, log).status, "committed");
+  for (const rel of git("ls-files").split("\n")) {
+    const file = path.join(repo, rel);
+    writeFileSync(file, readFileSync(file, "utf8").replaceAll("\n", "\r\n"));
+  }
+  const manual = write("archive/work/design/mine.session.md", "# Journal\r\n");
+  rmSync(file);
+  const plan = runArchive(config, { dryRun: true }, log).plans[0]!;
+  assert.deepEqual(plan.remove, ["work/design/INDEX.md", "work/design/id.session.md"]);
+  assert.equal(readFileSync(manual, "utf8"), "# Journal\r\n");
+});
