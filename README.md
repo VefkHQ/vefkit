@@ -4,7 +4,6 @@ Archive your AI sessions into git, and block any secret before a single file is 
 
 [![npm version](https://img.shields.io/npm/v/%40vefkhq%2Fvefkit)](https://www.npmjs.com/package/@vefkhq/vefkit)
 [![CI](https://github.com/VefkHQ/vefkit/actions/workflows/ci.yml/badge.svg)](https://github.com/VefkHQ/vefkit/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/VefkHQ/vefkit/badge)](https://scorecard.dev/viewer/?uri=github.com/VefkHQ/vefkit)
 [![Install smoke](https://github.com/VefkHQ/vefkit/actions/workflows/install-smoke.yml/badge.svg)](https://github.com/VefkHQ/vefkit/actions/workflows/install-smoke.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Node 20+](https://img.shields.io/badge/node-20%2B-brightgreen)](package.json)
@@ -640,6 +639,36 @@ with the flag too — whether a `.gitignore` line names them directly or ignores
 the folder holding them — though git metadata (`.git/`) is never walked and an
 explicit `-e` still wins. Only the first 1 MB of `.gitignore` is read; a larger
 or unreadable one is not applied and is reported in the output.
+
+### Block secrets at commit time
+
+The same rules can stop a commit. With the [pre-commit](https://pre-commit.com)
+framework, add this to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/VefkHQ/vefkit
+    rev: main              # the hook ships after v0.1.0; use the release that has it
+    hooks:
+      - id: vefkit-scan
+```
+
+The hook receives the staged file names, so it scans only what the commit
+touches, not the whole tree. Without the framework, a plain git hook in
+`.git/hooks/pre-commit` does the same (make it executable):
+
+```sh
+#!/bin/sh
+git diff --cached --name-only -z --diff-filter=ACMR | xargs -0 -r vefkit scan --
+```
+
+`-z` keeps unusual file names (such as `çay.md`) unquoted, `-r` does nothing
+when no file is staged, and `--` stops a name that starts with `-` being read
+as an option. The plain hook exits non-zero (`123`, from `xargs`) when it finds a secret.
+
+The hook exits `1` when it finds a secret, which stops the commit. The
+framework passes only files that exist in the commit, so deleted paths are not
+scanned.
 
 To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 

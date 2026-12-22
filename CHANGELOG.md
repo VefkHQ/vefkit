@@ -11,7 +11,8 @@ release notes can credit its author.
 
 ### Added
 
-- `.github/workflows/scorecard.yml` runs OpenSSF Scorecard weekly and on pushes to `main`, publishes the result and shows it as a README badge (#86). By @mehmetalikaner in #204.
+- `.github/workflows/scorecard.yml` runs OpenSSF Scorecard weekly and on pushes to `main`; results appear under Security → Code scanning (#86). By @mehmetalikaner in #204.
+- `vefkit-scan` pre-commit hook (`.pre-commit-hooks.yaml`): blocks a commit that stages a secret, scanning only the staged files, with a README section for the pre-commit framework and a plain git hook. By @viftode4 in #202.
 - Claude Code skill `skills/vefkit-archive` and a plugin marketplace manifest, so Claude Code can install it with `/plugin marketplace add VefkHQ/vefkit` (#22).
 - `docs/threat-model.md`: what vefkit protects, assumes and does not handle,
   with the code and test behind each claim and a table of the open `security`
@@ -255,7 +256,7 @@ release notes can credit its author.
   the reason `not text` in the scan summary instead of passing as scanned; a
   token in it is still reported. `vefkit archive` lists such a file with the
   ones archived without a full scan (#74).
-- Package metadata: expanded the npm `keywords` for discoverability (adding
+- Package metadata: expanded the npm `keywords` (adding
   `claude-code`, `ai-agents`, `secret-scanning`, `secrets`, `session-archive`,
   `developer-tools`, `agents` and `zero-dependency`) and pointed `homepage` at
   the repository instead of the README anchor. By @OussamaBouali88 in #151.
