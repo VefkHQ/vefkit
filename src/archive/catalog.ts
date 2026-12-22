@@ -25,7 +25,7 @@ interface Kept {
   entry: Entry;
 }
 
-const ENTRY_LINE = /^- (\d{4}-\d{2}-\d{2}) \[(.*)\]\(\.\/((?:[^()\s]|%28|%29)+)\)$/;
+const ENTRY_LINE = /^- (\d{4}-\d{2}-\d{2}) \[(.*)\]\(\.\/([^()\s]+)\)$/;
 
 /**
  * Entries from an earlier run that name files still in the repo but outside

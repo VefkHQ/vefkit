@@ -80,10 +80,55 @@ function pidAlive(pid: number): boolean {
   }
 }
 
+const TAKEOVER_FILE = "vefkit.lock.takeover";
+
+/** Remove a lock file only if it still holds this pid. */
+function removeOwn(file: string, pid: number): void {
+  if (parseLock(readRaw(file))?.pid === pid) rmSync(file, { force: true });
+}
+
+/**
+ * Hold the takeover lock while the main lock is judged, removed or created. It is a second file,
+ * created with `wx`, so at most one run is inside that step. Without it, a run that judged a lock
+ * stale could rename away a live lock another run had just taken in the gap, and both runs would
+ * hold the archive. A takeover file older than WRITING_GRACE_MS can only come from a run that
+ * crashed inside the step; it is moved aside by name and removed only if it still has that content.
+ */
+function claimTakeover(dir: string, info: LockInfo, now: Date): () => void {
+  const file = path.join(dir, TAKEOVER_FILE);
+  const busy = () => new LockError("another vefkit archive is starting in this repo, try again");
+  if (!createLockFile(file, info)) {
+    const raw = readRaw(file);
+    const mtime = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+    if (mtime === undefined || now.getTime() - mtime < WRITING_GRACE_MS) throw busy();
+    const parked = `${file}.abandoned-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    try {
+      renameSync(file, parked);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") throw busy();
+      throw err;
+    }
+    if (readRaw(parked) !== raw) {
+      // another run created a live takeover in the gap: put it back, and keep the parked copy if that fails
+      try {
+        linkSync(parked, file);
+        rmSync(parked, { force: true });
+      } catch {
+        // the name was taken again; the other run's takeover stays where it is
+      }
+      throw busy();
+    }
+    rmSync(parked, { force: true });
+    if (!createLockFile(file, info)) throw busy();
+  }
+  return () => removeOwn(file, info.pid);
+}
+
 /**
  * Take the archive lock for a repo: a file in its git directory, created with the `wx` flag,
  * so two runs can never both create it. A live run on this host blocks with LockError.
  * A dead pid, or a lock older than STALE_AFTER_MS, is logged, removed and replaced.
+ * The judging and removing happen under the takeover lock (see claimTakeover).
  */
 export function acquireLock(
   repo: string,
@@ -91,53 +136,39 @@ export function acquireLock(
   now: Date = new Date(),
   host: string = os.hostname(),
 ): ArchiveLock {
-  const file = path.join(git.gitDir(repo), LOCK_FILE);
+  const dir = git.gitDir(repo);
+  const file = path.join(dir, LOCK_FILE);
   const info: LockInfo = { pid: process.pid, host, started: now.toISOString() };
 
   for (let attempt = 0; attempt < 2; attempt++) {
-    if (createLockFile(file, info)) return makeLock(file, info.pid);
-
-    const raw = readRaw(file);
-    const held = parseLock(raw);
-    const now_ms = now.getTime();
-    const mtime = statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? now_ms;
-    if (held === null && now_ms - mtime < WRITING_GRACE_MS) {
-      throw new LockError("another vefkit archive is starting in this repo, try again");
-    }
-    // Known limit: three runs can still race here. If run B pauses between its rename and its restore,
-    // run C can take the lock in that gap; B then deletes its parked copy, which is C's live lock, and
-    // A and C both hold it. The gap is microseconds, so this is rare. The fix under consideration is a
-    // second lock, created with wx, that serializes the takeover itself.
-    const tooOld = now_ms - mtime >= STALE_AFTER_MS;
-    // A pid can only be checked on the host that wrote it; elsewhere a young lock is treated as held.
-    const held_here = held !== null && held.host === host && pidAlive(held.pid);
-    if (held && !tooOld && (held_here || held.host !== host)) {
-      throw new LockError(`another vefkit archive is running in this repo (pid ${held.pid}, started ${held.started}); if none is, remove the lock file ${file}`);
-    }
-    // Move the judged file away by name first. If it is no longer the same content, another run
-    // created a live lock in between: put it back and do not remove it.
-    const parked = `${file}.stale-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const releaseTakeover = claimTakeover(dir, info, now);
     try {
-      renameSync(file, parked);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
-      throw err;
-    }
-    if (readRaw(parked) !== raw) {
-      try {
-        linkSync(parked, file);
-      } catch {
-        // the name was taken again; the other run's lock stays where it is
+      if (createLockFile(file, info)) return makeLock(file, info.pid);
+
+      const raw = readRaw(file);
+      const held = parseLock(raw);
+      const now_ms = now.getTime();
+      const mtime = statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? now_ms;
+      if (held === null && now_ms - mtime < WRITING_GRACE_MS) {
+        throw new LockError("another vefkit archive is starting in this repo, try again");
       }
-      rmSync(parked, { force: true });
-      throw new LockError("another vefkit archive is starting in this repo, try again");
+      const tooOld = now_ms - mtime >= STALE_AFTER_MS;
+      // A pid can only be checked on the host that wrote it; elsewhere a young lock is treated as held.
+      const held_here = held !== null && held.host === host && pidAlive(held.pid);
+      if (held && !tooOld && (held_here || held.host !== host)) {
+        throw new LockError(`another vefkit archive is running in this repo (pid ${held.pid}, started ${held.started}); if none is, remove the lock file ${file}`);
+      }
+      // Only a takeover can remove the lock, and only a takeover can create one, so the file is the
+      // one judged above unless its owner released it meanwhile.
+      log(
+        held
+          ? `! removing stale archive lock: pid ${held.pid} on ${held.host} ${tooOld ? "is over a day old" : "is not running"} (started ${held.started})`
+          : "! removing an unreadable archive lock",
+      );
+      rmSync(file, { force: true });
+    } finally {
+      releaseTakeover();
     }
-    log(
-      held
-        ? `! removing stale archive lock: pid ${held.pid} on ${held.host} ${tooOld ? "is over a day old" : "is not running"} (started ${held.started})`
-        : "! removing an unreadable archive lock",
-    );
-    rmSync(parked, { force: true });
   }
   throw new LockError("could not take the archive lock; another run keeps taking it, try again");
 }

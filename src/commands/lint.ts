@@ -10,7 +10,17 @@ import { closest } from "../closest.js";
 import { LINT_RULES } from "../lint/rules/index.js";
 import { parseFormat } from "../output.js";
 import { lintSarif } from "../sarif.js";
-import type { Command } from "./types.js";
+import type { Command, OptionSpec } from "./types.js";
+
+const options = {
+  format: { type: "string", value: ["text", "json", "sarif"] },
+  "max-warnings": { type: "string" },
+  fix: { type: "boolean" },
+  "dry-run": { type: "boolean", short: "n" },
+  config: { type: "string", short: "c", value: "file" },
+  explain: { type: "string" },
+  help: { type: "boolean", short: "h" },
+} as const satisfies Readonly<Record<string, OptionSpec>>;
 
 function usageError(message: string): Error {
   return Object.assign(new Error(message), { code: "ERR_PARSE_ARGS_INVALID_OPTION_VALUE" });
@@ -82,19 +92,14 @@ Options:
 Exit codes: 0 no errors, 1 an error finding or too many warnings,
             2 usage or config error.`,
 
+  options,
+  positionals: "file",
+
   async run({ argv, cwd, log }) {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: {
-        format: { type: "string" },
-        "max-warnings": { type: "string" },
-        fix: { type: "boolean" },
-        "dry-run": { type: "boolean", short: "n" },
-        config: { type: "string", short: "c" },
-        explain: { type: "string" },
-        help: { type: "boolean", short: "h" },
-      },
+      options,
     });
     if (values.help) {
       log(this.usage);

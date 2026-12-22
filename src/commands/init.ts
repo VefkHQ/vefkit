@@ -4,7 +4,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { isGitRepo } from "../archive/git.js";
 import { CONFIG_FILENAMES, ConfigError, expandHome, type ArchiveSource } from "../config.js";
-import type { Command } from "./types.js";
+import type { Command, OptionSpec } from "./types.js";
 
 /** Written as `$schema` into a new config, so editors offer completion and inline errors. */
 export const CONFIG_SCHEMA_URL =
@@ -77,6 +77,11 @@ export function isStarterSources(sources: readonly ArchiveSource[], home?: strin
   );
 }
 
+const options = {
+  force: { type: "boolean", short: "f" },
+  help: { type: "boolean", short: "h" },
+} as const satisfies Readonly<Record<string, OptionSpec>>;
+
 export const initCommand: Command = {
   name: "init",
   summary: "Create a starter vefkit.config.json in the current folder",
@@ -93,14 +98,14 @@ Options:
   -f, --force  overwrite an existing vefkit.config.json
   -h, --help   show this help`,
 
+  options,
+  positionals: "file",
+
   async run({ argv, cwd, log }) {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: {
-        force: { type: "boolean", short: "f" },
-        help: { type: "boolean", short: "h" },
-      },
+      options,
     });
     if (values.help) {
       log(this.usage);
