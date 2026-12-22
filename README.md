@@ -369,6 +369,48 @@ the prompt if no supported reply was recorded. Missing prompts and invalid
 exports leave the previous page and index entry intact. The secret scan and
 `maxFileSize` apply to both pages and indexes. Keep the archive private.
 
+### Check session coverage
+
+Run `vefkit archive --dry-run` before updating your archive. Each Markdown
+source gets a separate report, including sessions whose pages did not change.
+
+```text
+    Antigravity: 5 candidates, 2 with replies, 1 prompt only, 0 without a prompt, 2 skipped
+    1 partial session with shortened or omitted messages
+    skipped sessions: 1 invalid or incomplete session JSONL, 1 no supported session content
+    keeping 1 previous page for skipped inputs
+! Earlier messages changed or disappeared in 1 Antigravity session. Check Git history for earlier committed versions.
+    ! agy/example.session.md
+```
+
+Each selected input counts once. A page with replies has at least one user
+message followed by assistant text. A prompt-only page has no such reply.
+Claude Code can also produce pages without a prompt, such as a tool-only
+session. Skipped inputs count even when an earlier page stays in the index.
+Excluded files, indexes and pages kept after source removal are outside the
+count. Use `--verbose` for individual skip reasons.
+
+A partial session has at least one reader note about a shortened or omitted
+user or assistant message. It still counts once in the four outcomes above.
+A note alone cannot count as a message. A reply to an omitted prompt does
+not count as a reply to an earlier question. Tool excerpts are ignored.
+
+The warning means that previous user or assistant messages no longer appear
+in the same order at the start of the new page. An edit or a compacted log
+can cause this, even if the file grew. A newly omitted request that separates
+a question from its earlier answer also triggers the warning. Dates, tool
+sections and changes to note wording are ignored.
+An ordinary archive run still replaces the page if the scan passes, even
+with `"mirror": false`. Previous commits remain in Git history.
+
+The text report describes the plan before the content scan. Use `--only`
+to limit the sources. With `--quiet`, the counts stay hidden, but the rewrite
+warning and affected paths still appear. Check scheduled logs for this warning.
+Once the page is replaced, an unchanged run will no longer show it.
+
+A count cannot prove that the original log was complete or that a commit
+succeeded.
+
 ### What is never copied
 
 Built in, no configuration needed:
@@ -861,7 +903,12 @@ vefkit archive --dry-run --format json | jq '.status'
 
 - `status` is `"committed"`, `"no-changes"`, `"dry-run"` or `"blocked"`.
 - `sources` has one entry per configured source, with file counts. `missing`
-  is `true` when the source folder does not exist.
+  is `true` when the source folder does not exist. Each visited Markdown
+  source also has a [session coverage](#check-session-coverage) object named
+  `coverage`. It contains `candidates`, `withReplies`, `promptOnly`,
+  `withoutPrompt`, `skipped`, `skipReasons` (counts by reason), `partial`,
+  `retained` and `rewritten` (a count of pages). Skipped conversions count
+  under `coverage.skipped` and are excluded from `sources[].excluded`.
 - `secrets` lists every finding. `file` is the source file to fix and
   `archivePath` is where it would land in the archive. `line` is 1-based, and
   `0` when the secret is in a file or folder name (the name is masked).
@@ -969,8 +1016,8 @@ vefkit archive [options]
       --only <name>      run only the source with this "area" or "to"; repeatable
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
-  -q, --quiet            print only the commit and push lines, and the secret
-                         report of a blocked run (for cron and launchd)
+  -q, --quiet            print only the commit and push lines, session rewrite
+                         warnings and the secret report of a blocked run
       --format <text|json|sarif>
                          report for people (default), one JSON document,
                          or SARIF 2.1.0 for code scanning
