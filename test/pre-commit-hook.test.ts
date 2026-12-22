@@ -42,5 +42,6 @@ test("the plain git hook passes clean files with unusual names and blocks a secr
   assert.equal(run({ "çay.md": "tea\n", "-dash.txt": "ok\n" }, ["çay.md", "-dash.txt"]).status, 0);
   // A secret in a file with a leading dash: block.
   const leak = run({ "-leak.txt": `token ${FAKE_TOKEN}\n` }, ["-leak.txt"]);
-  assert.equal(leak.status, 1, leak.stderr || leak.stdout);
+  // xargs reports 123 when the scan fails; any non-zero status stops the commit.
+  assert.notEqual(leak.status, 0, leak.stderr || leak.stdout);
 });

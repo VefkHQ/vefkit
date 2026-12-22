@@ -653,7 +653,7 @@ git diff --cached --name-only -z --diff-filter=ACMR | xargs -0 -r vefkit scan --
 
 `-z` keeps unusual file names (such as `çay.md`) unquoted, `-r` does nothing
 when no file is staged, and `--` stops a name that starts with `-` being read
-as an option.
+as an option. The plain hook exits non-zero (`123`, from `xargs`) when it finds a secret.
 
 The hook exits `1` when it finds a secret, which stops the commit. The
 framework passes only files that exist in the commit, so deleted paths are not
