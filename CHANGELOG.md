@@ -254,6 +254,9 @@ release notes can credit its author.
   `token_endpoint` or `private_key_path` in agent settings files no longer fail
   `vefkit scan` or block an archive run; a real quoted secret next to the same
   key is still found (#179).
+- Antigravity session pages keep the surrounding conversation when a message
+  may contain editor context. A note marks each omitted message (#178).
+  By @okanerturan.
 - Claude Code session pages leave out the `<system-reminder>` blocks the
   harness injects into user messages (instruction files, memory, environment
   notes). They were archived as user text and became the "First prompt" in

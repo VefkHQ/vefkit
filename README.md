@@ -336,6 +336,11 @@ for these folders. Ordinary copy mode can commit the raw JSON.
   under the selected `brain` folder. For the app or IDE, use its own `brain`
   folder from [Find saved sessions](#find-saved-sessions). Each conversation
   becomes `<id>.session.md`. The Claude Code JSONL size limits also apply here.
+  If a request or reply contains `<ADDITIONAL_METADATA>`, or an unexpected
+  tag follows the request, vefkit replaces that message with a note. This
+  also applies when a reply just mentions the tag. The other messages stay
+  on the page. A broken JSON record, an incomplete request or a session
+  with no readable prompt leaves the last good page and index entry intact.
 - **[OpenCode 2.x](https://opencode.ai/docs/cli/commands/)** writes JSON to
   standard output with `opencode session export <id>`. Save that output as
   `<id>.json`. Exports with `[redacted:text:…]` placeholders from `--sanitize`
