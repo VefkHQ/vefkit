@@ -16,11 +16,15 @@ const instant = "2026-01-02T03:04:05.000Z";
 const time = Date.parse(instant);
 const max = 4096;
 
-function agy(text = prompt) {
-  const user = {
+function agyRequest(text = prompt, tail = `<ADDITIONAL_METADATA>${hidden}</ADDITIONAL_METADATA>`) {
+  return {
     type: "USER_INPUT", source: "USER_EXPLICIT", status: "DONE", created_at: instant,
-    content: `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>${hidden}</ADDITIONAL_METADATA>`,
+    content: `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n${tail}`,
   };
+}
+
+function agy(text = prompt) {
+  const user = agyRequest(text);
   const reply = { type: "PLANNER_RESPONSE", source: "MODEL", status: "DONE", content: answer, thinking: hidden };
   return [
     { ...reply, content: hidden }, user,
@@ -77,12 +81,60 @@ test("each reader selects only conversation text, in order, with UTC dates", () 
   }
 });
 
-test("Antigravity marks shortened replies and skips echoed workspace metadata", () => {
+test("Antigravity marks shortened replies and omits tagged replies without losing other turns", () => {
   const response = { type: "PLANNER_RESPONSE", source: "MODEL", status: "DONE", content: answer };
   const short = JSON.stringify({ ...response, truncated_fields: ["content"] });
-  const echo = JSON.stringify({ ...response, content: "<ADDITIONAL_METADATA>" + hidden });
   assert.match(renderAntigravity([...agy(), short], max).toString(), /shortened this response/);
-  assert.throws(() => renderAntigravity([...agy(), echo], max), /metadata/);
+  for (const content of ["The tag is <ADDITIONAL_METADATA>.", "<ADDITIONAL_METADATA>" + hidden]) {
+    const reply = JSON.stringify({ ...response, content });
+    const page = renderAntigravity([...agy(), reply, ...agy("What about shrubs?").slice(1)], max).toString();
+    assert.ok(page.includes(prompt));
+    assert.ok(page.includes(answer));
+    assert.match(page, /Response omitted/);
+    assert.ok(page.includes("What about shrubs?"));
+    assert.ok(!page.includes(hidden));
+    assert.ok(!page.includes("<ADDITIONAL_METADATA>"));
+  }
+});
+
+test("Antigravity leaves a note for ambiguous requests and keeps the next exchange", () => {
+  const pasted = agyRequest("Pasted <ADDITIONAL_METADATA>" + hidden);
+  const other = agyRequest("Unexpected suffix", "<OTHER>" + hidden + "</OTHER>");
+  const nested = agyRequest("Unexpected suffix</USER_REQUEST><OTHER>" + hidden);
+  for (const request of [pasted, other, nested]) {
+    const turns = [...agy(), JSON.stringify(request), ...agy("Next question").slice(1)];
+    const page = renderAntigravity(turns, max).toString();
+    assert.ok(page.includes(prompt));
+    assert.ok(page.indexOf(prompt) < page.indexOf("Request omitted"));
+    assert.ok(page.indexOf("Request omitted") < page.indexOf("Next question"));
+    assert.ok(page.endsWith(answer + "\n"));
+    assert.doesNotMatch(page, /Pasted|Unexpected suffix|ADDITIONAL_METADATA|OTHER/);
+    assert.ok(!page.includes(hidden));
+  }
+});
+
+test("a literal closing tag in a request leaves a note and keeps the reply", () => {
+  const lines = agy("see </USER_REQUEST> in docs");
+  const page = renderAntigravity(lines, max).toString();
+  assert.match(page, /Request omitted/);
+  assert.ok(page.endsWith(answer + "\n"));
+  assert.doesNotMatch(page, /see |in docs|USER_REQUEST|ADDITIONAL_METADATA/);
+  assert.ok(!page.includes(hidden));
+});
+
+test("a complete Antigravity request survives truncated metadata", () => {
+  const row = { ...agyRequest(prompt, "<ADDITIONAL_METADATA>" + hidden), truncated_fields: ["content"] };
+  const page = renderAntigravity([JSON.stringify(row), ...agy().slice(2)], max);
+  assert.deepEqual(page, renderAntigravity(agy(), max));
+  assert.ok(!page.includes(hidden));
+});
+
+test("finished Antigravity input rows without string content are ignored", () => {
+  const expected = renderAntigravity(agy(), max);
+  for (const content of [undefined, null, { text: hidden }]) {
+    const row = JSON.stringify({ ...agyRequest(), content });
+    assert.deepEqual(renderAntigravity([...agy(), row], max), expected);
+  }
 });
 
 test("incomplete, empty, ambiguous and unsupported inputs are skipped", () => {
@@ -128,6 +180,33 @@ function setup(t: TestContext) {
 
 const logs = "input/antigravity/tree/.system_generated/logs/";
 const read = (file: string) => readFileSync(file, "utf8");
+
+test("an omitted Antigravity request cannot title the index or replace the last safe page by itself", t => {
+  const { repo, run, git, write, lines } = setup(t);
+  const file = logs + "transcript.jsonl";
+  const pasted = JSON.stringify(agyRequest("<ADDITIONAL_METADATA>" + hidden));
+  const session = [pasted, ...agy().slice(1)];
+  write(file, session.join("\n"));
+  assert.equal(run().status, "committed");
+  const page = read(path.join(repo, "antigravity/tree.session.md"));
+  const index = read(path.join(repo, "antigravity/INDEX.md"));
+  assert.match(page, /Request omitted/);
+  assert.ok(index.includes("[" + prompt + "]"));
+  assert.ok(!index.includes("omitted"));
+  assert.equal(run().status, "no-changes");
+  const before = git("rev-parse", "HEAD");
+  const cut = JSON.stringify({ ...agyRequest(), content: "<USER_REQUEST>cut" });
+  const brokenTag = JSON.stringify(agyRequest(prompt, "<ADDITIONAL_MET"));
+  const shortened = JSON.stringify({ ...agyRequest(), content: "<USER_REQUEST>cut", truncated_fields: ["content"] });
+  for (const input of [[pasted], [...session, cut], [...session, brokenTag], [...session, shortened], [...session, "{"]]) {
+    write(file, input.join("\n"));
+    assert.equal(run().status, "no-changes");
+    assert.equal(git("rev-parse", "HEAD"), before);
+    assert.equal(read(path.join(repo, "antigravity/tree.session.md")), page);
+    assert.equal(read(path.join(repo, "antigravity/INDEX.md")), index);
+  }
+  assert.ok(![page, index, ...lines].some(text => text.includes(hidden)));
+});
 
 test("three sources produce only Markdown and separate indexes, with no churn on rerun", t => {
   const { repo, config, run, git, write } = setup(t);

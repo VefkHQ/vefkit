@@ -1,17 +1,15 @@
 name: Welcome
 
-# One comment on a person's first issue and on their first pull request.
+# One comment on a person's first issue.
 #
-# pull_request_target is used so that a pull request from a fork gets the
-# comment too (the token of a plain pull_request run from a fork is read-only).
-# That event runs with write access, so this workflow must never check out or
-# run anything from the pull request: it has one step, a pinned action that
-# only reads the event and posts a fixed text. Do not add a checkout or a
-# `run:` step here.
+# First pull requests are not greeted. A pull request from a fork would need
+# pull_request_target to get a token that can comment, and the Actions policy
+# of this repository does not allow that event: a run with it stops with a
+# startup failure. The pr_message below is kept for the day the policy allows
+# it; if that trigger is ever added, this workflow must still never check out
+# or run anything from the pull request.
 on:
   issues:
-    types: [opened]
-  pull_request_target:
     types: [opened]
 
 permissions: {}

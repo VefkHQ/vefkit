@@ -199,6 +199,9 @@ function explainPushFailure(repo: string): string {
     git(repo, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
   } catch {
     const branch = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+    if (branch === "HEAD") {
+      return `HEAD is detached, so there is no branch to push. Check out a branch first (git switch <name>), then run: git push -u ${remoteForHint(repo)} <name>. ${SAVED}`;
+    }
     return `the current branch has no upstream. Run once: git push -u ${remoteForHint(repo)} ${branch}. ${SAVED}`;
   }
   return `git push failed (see the output above). ${SAVED}`;

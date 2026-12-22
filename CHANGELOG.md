@@ -11,6 +11,15 @@ release notes can credit its author.
 
 ### Added
 
+- CONTRIBUTING.md: "Add a secret rule in 15 minutes", a step-by-step
+  walk-through with the lines to copy, linked from the README (#52).
+- `docs/recipes.md`: a Claude Code `SessionEnd` hook that runs `vefkit archive`
+  after every session, with a dry-run variant and what a blocked scan looks
+  like (#106).
+- `docs/recipes.md`: daily runs with cron, launchd and a systemd user timer,
+  and what a blocked secret scan looks like in an unattended run. A workflow
+  installs each recipe on Ubuntu and macOS runners and waits for the scheduler
+  to run it (#5).
 - Every lint rule names the document it enforces (`source`), the day it was
   last compared with it (`checkedAt`) and a one-sentence `rationale`; a rule
   without a source does not compile unless it is marked `advisory`. `vefkit
@@ -188,6 +197,8 @@ release notes can credit its author.
 
 ### Changed
 
+- Dependabot no longer proposes major updates of `@types/node`: vefkit supports
+  Node 20, and newer types describe APIs that Node 20 does not have.
 - `memory/duplicate-heading` and `skill/frontmatter-whitespace` are advisory
   (no vendor document behind them) and now off by default; give them a severity
   under `lint.rules` to keep them (#72).
@@ -199,9 +210,11 @@ release notes can credit its author.
 - A dev container (`.devcontainer/devcontainer.json`, official Node 22 image,
   `npm ci` on create) and a "Develop in a Codespace" note in CONTRIBUTING.md
   (#60).
-- A first issue and a first pull request each get one short welcome comment
+- A first issue gets one short welcome comment
   (`.github/workflows/welcome.yml`, `actions/first-interaction` pinned to a
-  commit) (#59).
+  commit). First pull requests are not greeted: that needs
+  `pull_request_target`, which the Actions policy of the repository refuses
+  (#59).
 - A new workflow installs the packed tarball into an empty folder on Debian 12,
   Ubuntu 22.04, Alpine, macOS and Windows (Node 20 to 24) and through `npx`,
   runs `vefkit --version` and a dry run, and fails if the install pulls in any
@@ -245,6 +258,11 @@ release notes can credit its author.
 
 ### Fixed
 
+- `vefkit archive` and `vefkit index` recognize their generated Markdown
+  after Git checks it out with CRLF line endings. A change of line endings
+  alone leaves the files untouched. By @okanerturan in #194.
+- `npm test` passes on a fresh clone again: the test of
+  `scripts/stale-rules.mjs` no longer needs a build first.
 - Claude Code session pages no longer show slash-command wrappers, local
   command output and background task notices as things the user typed. A slash
   command is one line under `## Command` (for example `/clear`), the rest is
@@ -256,6 +274,9 @@ release notes can credit its author.
   `token_endpoint` or `private_key_path` in agent settings files no longer fail
   `vefkit scan` or block an archive run; a real quoted secret next to the same
   key is still found (#179).
+- Antigravity session pages keep the surrounding conversation when a message
+  may contain editor context. A note marks each omitted message (#178).
+  By @okanerturan in #193.
 - Claude Code session pages leave out the `<system-reminder>` blocks the
   harness injects into user messages (instruction files, memory, environment
   notes). They were archived as user text and became the "First prompt" in
