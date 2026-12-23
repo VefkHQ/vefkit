@@ -1414,6 +1414,8 @@ First-time contributors are welcome, and you will get help in the issue thread.
 - Start with [#115](https://github.com/VefkHQ/vefkit/issues/115), pick a free
   [`good first issue`](https://github.com/VefkHQ/vefkit/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee),
   or browse the [roadmap board](https://github.com/orgs/VefkHQ/projects/2).
+- Short on time? These are
+  [small, free and scoped for a first contribution](https://github.com/VefkHQ/vefkit/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3A%22size%3A+S%22+-label%3Aclaimed).
 - To claim an issue, comment on it and mention the maintainer; you get assigned.
 - The smallest useful change is a new secret rule:
   [Add a secret rule in 15 minutes](CONTRIBUTING.md#add-a-secret-rule-in-15-minutes).

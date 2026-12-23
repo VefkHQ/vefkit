@@ -11,6 +11,9 @@ release notes can credit its author.
 
 ### Changed
 
+- Issues carry `size: S`, `size: M` or `size: L`, assigned ones `claimed`, and
+  the secret rule form adds `secret-rule`. README and CONTRIBUTING link the
+  list of small issues nobody has claimed (#57).
 - CONTRIBUTING.md: the secret rule walk-through is shorter and a test keeps its
   sample snippet equal to the real one (#52).
 

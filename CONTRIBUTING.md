@@ -3,7 +3,12 @@
 Thanks for helping. vefkit is small on purpose, so most contributions are an
 afternoon of work: a secret rule, a flag, a doc recipe. Issues labelled
 [`good first issue`](https://github.com/VefkHQ/vefkit/labels/good%20first%20issue)
-are scoped for that, with acceptance criteria and pointers into the code. You
+are scoped for that, with acceptance criteria and pointers into the code.
+Every issue has a size label: `size: S` is about an hour, `size: M` an
+afternoon, `size: L` several days (talk to the maintainer first). The list of
+[small issues nobody has claimed](https://github.com/VefkHQ/vefkit/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+label%3A%22size%3A+S%22+-label%3Aclaimed)
+is the quickest way in. When you are assigned to an issue the maintainer adds
+the `claimed` label, and removes it again if you hand the issue back. You
 can also browse the [public roadmap board](https://github.com/orgs/VefkHQ/projects/2)
 and filter by **Priority** and **Size** to find something to work on.
 

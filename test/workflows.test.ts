@@ -39,7 +39,7 @@ test("the dev container is the official Node 22 image with npm ci, and is not pu
 test("the secret rule issue form carries its labels, the warning and the required fields", () => {
   const form = readFileSync(".github/ISSUE_TEMPLATE/secret-rule.yml", "utf8");
   assert.match(form, /^name: Add a secret rule\n/);
-  assert.match(form, /\nlabels: \[enhancement, good first issue\]\n/);
+  assert.match(form, /\nlabels: \[enhancement, good first issue, secret-rule\]\n/);
   assert.match(form, /\*\*Never paste a real token/);
   for (const id of ["service", "format", "source", "example", "lookalikes", "confirm"]) assert.ok(form.includes(`id: ${id}\n`), id);
   // every `type:` is one GitHub's form schema knows
@@ -108,4 +108,11 @@ test("the secret rule walk-through stays under 60 lines and shows the current sa
   // the snippet is the real entry, so it cannot drift from the code
   const real = /  "npm-token": \{\n    match: .*\n    noMatch: .*\n  \},/.exec(readFileSync("test/helpers/secret-samples.ts", "utf8"))![0];
   assert.ok(section.includes(real.replace(/^  /gm, "   ")), "the npm-token snippet differs from test/helpers/secret-samples.ts");
+});
+
+test("README and CONTRIBUTING link the list of small unclaimed first issues, and CONTRIBUTING explains the labels", () => {
+  const query = "label%3A%22good+first+issue%22+label%3A%22size%3A+S%22+-label%3Aclaimed";
+  for (const file of ["README.md", "CONTRIBUTING.md"]) assert.ok(readFileSync(file, "utf8").includes(query), file);
+  const contributing = readFileSync("CONTRIBUTING.md", "utf8");
+  for (const label of ["`size: S`", "`size: M`", "`size: L`", "`claimed`"]) assert.ok(contributing.includes(label), label);
 });
