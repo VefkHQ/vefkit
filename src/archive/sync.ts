@@ -225,6 +225,10 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
         if (format === "antigravity") {
           if (/^[^/]+\/\.system_generated\/logs\/transcript\.jsonl$/.test(rel)) inputs.push({ rel, abs, size });
           else plan.skipped.push({ rel, reason: "not an Antigravity transcript" });
+        } else if (format === "codex") {
+          if (/^\d{4}\/\d\d\/\d\d\/rollout-[^/]+\.jsonl$/.test(rel)) inputs.push({ rel, abs, size });
+          else if (rel.endsWith(".jsonl.zst")) plan.skipped.push({ rel, reason: "compressed Codex session (.zst)" });
+          else plan.skipped.push({ rel, reason: "not a Codex session" });
         } else if (exports) {
           if (rel.endsWith(".json")) inputs.push({ rel, abs, size });
           else plan.skipped.push({ rel, reason: "not a session export" });

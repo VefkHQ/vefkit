@@ -14,7 +14,7 @@ export class ConfigError extends Error {
   override name = "ConfigError";
 }
 
-export type SessionFormat = "claude-code" | "antigravity" | "opencode" | "muse";
+export type SessionFormat = "claude-code" | "antigravity" | "opencode" | "muse" | "codex";
 
 export interface ArchiveSource {
   /** absolute path of the folder to copy from */
@@ -217,8 +217,8 @@ export function parseArchiveConfig(
     if (s.sessions === "markdown") {
       source.sessions = s.sessions;
       const format = s.sessionFormat === undefined ? "claude-code" : s.sessionFormat;
-      if (format !== "claude-code" && format !== "antigravity" && format !== "opencode" && format !== "muse") {
-        throw new ConfigError(`${where}.sessionFormat must be "claude-code", "antigravity", "opencode" or "muse"`);
+      if (format !== "claude-code" && format !== "antigravity" && format !== "opencode" && format !== "muse" && format !== "codex") {
+        throw new ConfigError(`${where}.sessionFormat must be "claude-code", "antigravity", "opencode", "muse" or "codex"`);
       }
       source.sessionFormat = format;
       const lines = s.toolResultLines === undefined ? 20 : s.toolResultLines;
@@ -301,7 +301,9 @@ export function parseArchiveConfig(
   };
 }
 
-const SECRETS_KEYS = ["disabledRules", "rules"];
+const SECRETS_KEYS = ["disabledRules", "allowPatterns", "rules"];
+/** A longer `allowPatterns` entry is refused: it keeps a slow expression out of the scan. */
+const ALLOW_PATTERN_MAX = 200;
 const SECRET_RULE_KEYS = ["id", "description", "pattern", "flags"];
 
 /**
@@ -328,6 +330,25 @@ export function parseSecretsConfig(raw: unknown): SecretsConfig {
       }
       if (!disabledRules.includes(id)) disabledRules.push(id);
     }
+  }
+
+  let allowPatterns: string[] | undefined;
+  if (raw.allowPatterns !== undefined) {
+    if (!Array.isArray(raw.allowPatterns)) throw new ConfigError(`secrets.allowPatterns must be an array of regular expressions`);
+    allowPatterns = [];
+    raw.allowPatterns.forEach((entry: unknown, i: number) => {
+      const where = `secrets.allowPatterns[${i}]`;
+      if (typeof entry !== "string" || !entry) throw new ConfigError(`${where} must be a non-empty string`);
+      if (entry.length > ALLOW_PATTERN_MAX) throw new ConfigError(`${where} is longer than ${ALLOW_PATTERN_MAX} characters`);
+      let regex: RegExp;
+      try {
+        regex = new RegExp(entry);
+      } catch (err) {
+        throw new ConfigError(`${where} is not a valid regular expression: ${(err as Error).message}`);
+      }
+      if (regex.test("")) throw new ConfigError(`${where} matches the empty string, so it would let every finding through`);
+      allowPatterns!.push(entry);
+    });
   }
 
   const rules: SecretsConfig["rules"] = [];
@@ -360,7 +381,7 @@ export function parseSecretsConfig(raw: unknown): SecretsConfig {
       rules.push({ id, description: (entry.description as string).trim(), pattern: entry.pattern as string, flags: flags as string });
     });
   }
-  return { disabledRules, rules };
+  return { disabledRules, ...(allowPatterns && { allowPatterns }), rules };
 }
 
 const LINT_KEYS = ["rules"];

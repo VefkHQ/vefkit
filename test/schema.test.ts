@@ -108,7 +108,8 @@ test("schema: has every key of ArchiveConfig, and no key the parser does not kno
   // "preset" stands in for "from"; a parsed source keeps it only when one was used
   assert.deepEqual(source, [...Object.keys(withOptions), "preset"].sort());
   assert.deepEqual(validate({ archive: { sources: [{ preset: "claude-code", to: "claude-code" }] } }, schema), []);
-  assert.ok(validate({ archive: { sources: [{ preset: "codex", to: "x" }] } }, schema).length > 0);
+  assert.deepEqual(validate({ archive: { sources: [{ preset: "codex", to: "codex" }] } }, schema), []);
+  assert.ok(validate({ archive: { sources: [{ preset: "cursor", to: "x" }] } }, schema).length > 0);
   const format = archiveSchema.properties!.sources!.items!.properties!.sessionFormat!;
   assert.equal(withOptions.sessionFormat, format.default);
   for (const sessionFormat of format.enum!) {

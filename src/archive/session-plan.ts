@@ -7,7 +7,7 @@ import {
 } from "./claude.js";
 import { recordSession, sessionCoverage } from "./session-coverage.js";
 import { sessionHeaders, SessionSkip } from "./session-page.js";
-import { readExport, renderAntigravity, renderMuse, renderOpenCode } from "./transcripts.js";
+import { readExport, renderAntigravity, renderCodex, renderMuse, renderOpenCode } from "./transcripts.js";
 import type { SourcePlan } from "./sync.js";
 
 export interface SessionInput {
@@ -34,6 +34,7 @@ export function planSessions(
       case "opencode": return renderOpenCode(readExport(abs, size), max);
       case "muse": return renderMuse(readExport(abs, size), max);
       case "antigravity": return renderAntigravity(sessionLines(abs), max);
+      case "codex": return renderCodex(sessionLines(abs), max);
       default: return renderSession(sessionLines(abs), max, source.toolResultLines);
     }
   };
