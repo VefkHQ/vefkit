@@ -20,9 +20,9 @@ npm install -g @vefkhq/vefkit
 | I want to | Command | Version |
 | --- | --- | --- |
 | Copy session exports and notes into a git repo, with a secret scan first | `npx @vefkhq/vefkit archive --dry-run` ([quickstart](#30-second-quickstart)) | npm 0.1.0 |
-| Check a folder for API keys and tokens | `npx github:VefkHQ/vefkit scan .` | `main` |
-| Keep Claude Code sessions as Markdown pages | [how](#archive-claude-code-sessions-as-markdown) | `main` |
-| Check `CLAUDE.md`, `AGENTS.md`, skills and `.mcp.json` | `npx github:VefkHQ/vefkit lint` | `main` |
+| Check a folder for API keys and tokens | `npx github:VefkHQ/vefkit scan .` ([guide](docs/guides/scan-ai-transcripts-for-api-keys.md)) | `main` |
+| Keep Claude Code sessions as Markdown pages | [guide](docs/guides/keep-claude-code-sessions.md) | `main` |
+| Check `CLAUDE.md`, `AGENTS.md`, skills and `.mcp.json` | `npx github:VefkHQ/vefkit lint` ([guide](docs/guides/lint-claude-md-and-agents-md.md)) | `main` |
 | Find where your agents store sessions | `npx github:VefkHQ/vefkit doctor --sessions` | `main` |
 
 **The npm release is 0.1.0 and has two commands: `archive` and `init`.** This
