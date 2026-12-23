@@ -21,12 +21,12 @@ choose GitHub Actions and enter exactly (the fields are case-sensitive):
 | Repository | `vefkit` |
 | Workflow filename | `release.yml` |
 | Environment name | `npm` |
+| Allowed actions | tick "Allow `npm publish`"; the workflow publishes directly |
 
 A new trusted publisher expires unless it publishes within two days, so add it
 shortly before the first release that uses it.
 
-The GitHub side is done: the `npm` environment is already set up, so this
-npmjs.com step is the only setup left.
+The GitHub side is done: the `npm` environment is already set up.
 
 After the first successful release, in the package's "Publishing access"
 settings choose "Require two-factor authentication and disallow tokens", and
