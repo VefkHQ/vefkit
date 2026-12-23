@@ -44,7 +44,7 @@ test("the secret rule issue form carries its labels, the warning and the require
   for (const id of ["service", "format", "source", "example", "lookalikes", "confirm"]) assert.ok(form.includes(`id: ${id}\n`), id);
   // every `type:` is one GitHub's form schema knows
   for (const type of form.match(/- type: \w+/g) ?? []) assert.match(type, /- type: (markdown|input|textarea|checkboxes|dropdown)$/);
-  assert.match(readFileSync("CONTRIBUTING.md", "utf8"), /## Add a secret rule in 15 minutes[\s\S]*npm-token[\s\S]*put together when the test runs/);
+  assert.match(readFileSync("CONTRIBUTING.md", "utf8"), /## Add a secret rule in 15 minutes[\s\S]*npm-token[\s\S]*put\s+together\s+when\s+the\s+test\s+runs/);
 });
 
 test("release notes are grouped by label, without bot accounts, and CHANGELOG states the credit convention", () => {
@@ -97,4 +97,15 @@ test("Dependabot does not propose a major @types/node: the types must match the 
   const minimum = Number(/\d+/.exec(pkg.engines.node)![0]);
   const types = Number(/\d+/.exec(pkg.devDependencies["@types/node"]!)![0]);
   assert.ok(types >= minimum && types <= minimum + 2, `@types/node ${types} against Node >=${minimum}`);
+});
+
+test("the secret rule walk-through stays under 60 lines and shows the current sample format", () => {
+  const contributing = readFileSync("CONTRIBUTING.md", "utf8");
+  const start = contributing.indexOf("## Add a secret rule in 15 minutes");
+  const section = contributing.slice(start, contributing.indexOf("\n## ", start + 1));
+  assert.ok(section.split("\n").length < 60, `${section.split("\n").length} lines`);
+  assert.match(section, /test\/helpers\/secret-samples\.ts[\s\S]*RULE_SAMPLES[\s\S]*match: \[[\s\S]*noMatch: \[/);
+  // the snippet is the real entry, so it cannot drift from the code
+  const real = /  "npm-token": \{\n    match: .*\n    noMatch: .*\n  \},/.exec(readFileSync("test/helpers/secret-samples.ts", "utf8"))![0];
+  assert.ok(section.includes(real.replace(/^  /gm, "   ")), "the npm-token snippet differs from test/helpers/secret-samples.ts");
 });

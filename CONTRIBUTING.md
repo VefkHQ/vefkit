@@ -128,43 +128,30 @@ rule; replace `npm` with your service in every step.
    Add `group: 1` only when the secret is one capture group of a longer match
    (see `aws-secret-key`). If the token can end in `-` or `_`, `\b` does not
    work at the end; use a lookahead such as `(?![A-Za-z0-9_-])`.
-3. **The samples**, in `test/helpers/secret-samples.ts`: add one entry to
-   `RULE_SAMPLES` keyed by the same id, shaped
-   `{ match: string[], noMatch: string[] }`:
+3. **The samples**, in `test/helpers/secret-samples.ts`: add an entry to
+   `RULE_SAMPLES` under the same id.
 
    ```ts
    "npm-token": {
      match: ["npm" + "_" + rep(MIXED, 36)],
-     noMatch: ["npm" + "_" + rep(MIXED, 12), "pypi-" + rep(MIXED, 36), UUID],
+     noMatch: ["npm" + "_" + rep(MIXED, 35), "pypi-" + rep(MIXED, 36), UUID],
    },
    ```
 
-   `samples[id]` (the first `match` sample) is exported from the same file for
-   tests that need one fake token. It is put together when the test runs, so no
-   file holds a string that looks like a live token. `rep(MIXED, 36)` gives 36
-   letters and digits. Add the same sample to `buildSamples` in
-   `test/scanner-properties.test.ts`:
-
-   ```ts
-   "npm-token": { text: "npm" + "_" + rep(MIXED, 36) },
-   ```
-
-4. **Look-alikes** that must not match, in the `noMatch` array of the same
-   entry: at least two of them, such as the right prefix with the wrong length,
-   a UUID, a git SHA, or a different vendor's prefix.
-
-   ```ts
-   "npm" + "_" + rep(MIXED, 12),
-   ```
-
+   `match` must give exactly one finding of your rule; `noMatch` needs at
+   least two look-alikes that give none: the right prefix with the wrong
+   length, another vendor's prefix, a UUID or a git SHA. Every sample is put
+   together when the test runs, so no file holds a string that looks like a
+   live token. `rep(MIXED, 36)` gives 36 letters and digits.
+4. **The property test**, in `test/scanner-properties.test.ts`: add the same
+   sample to `buildSamples`:
+   `"npm-token": { text: "npm" + "_" + rep(MIXED, 36) },`
 5. **The docs**: add the service to the "Detected:" sentence in `README.md`,
    and a line under "Unreleased", "Added" in `CHANGELOG.md`, with your handle
    and the pull request number once you have it:
    `- Secret scan detects npm access tokens. By @you in #123.`
-6. **Run `npm test`.** The generic check over `SECRET_RULES` fails with the
-   rule's id when its `RULE_SAMPLES` entry, `match` sample (must trigger exactly
-   one finding from that rule), or `noMatch` samples (at least two, must trigger
-   none from it) are missing. Title the pull request
+6. **Run `npm test`.** A test over `SECRET_RULES` names your rule's id when a
+   sample is missing or does not behave as claimed. Title the pull request
    `secrets: detect npm access tokens`.
 
 No real token appears anywhere: not in code, tests, the issue or the pull

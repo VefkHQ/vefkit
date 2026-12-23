@@ -9,6 +9,11 @@ release notes can credit its author.
 
 ## [Unreleased]
 
+### Changed
+
+- CONTRIBUTING.md: the secret rule walk-through is shorter and a test keeps its
+  sample snippet equal to the real one (#52).
+
 ## [0.2.0] - 2026-12-23
 
 `vefkit scan`, `lint`, `doctor`, `index`, `rules` and `completion` are new, and
