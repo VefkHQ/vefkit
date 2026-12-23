@@ -190,6 +190,7 @@ to copy, each checked by a test, are in [`examples/`](examples/).
 | `exclude` | `[]` | Extra patterns, added to the built-in list below. |
 | `allowSecrets` | `[]` | Patterns for files that are archived without a secret scan. See below. |
 | `maxFileSize` | `10MB` | Larger files are skipped. |
+| `decodeDepth` | `1` | Levels of base64 the secret scan decodes: `0` is off, `3` is the most. See [the secret scan](#the-secret-scan). |
 | `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). |
 
 Unknown keys inside `archive` or a `sources[]` entry are rejected with a
@@ -536,7 +537,7 @@ Detected: private key blocks, AWS access keys, AWS secret access keys, GitHub to
 OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, Stripe live keys, npm
 tokens, Twilio API key SIDs, Telegram bot tokens, OpenRouter keys, Replicate tokens, Hugging Face tokens, SendGrid keys, JWTs, passwords inside
 URLs, passwords in `curl -u user:password` commands, `Authorization: Bearer`
-headers, and hard-coded
+headers, GitLab access tokens, and hard-coded
 `api_key = "…"` style assignments. Obvious placeholders (`your_api_key`,
 `<token>`, `xxxx…`) are ignored, and so are vendor sample keys such as
 `AKIAIOSFODNN7EXAMPLE` (see [Allow patterns](#allow-patterns-and-the-sample-filter)). So are values of such assignments that point
@@ -546,6 +547,26 @@ The assignment rule reads at most 64 characters of a key name on each side of
 the keyword (`api_key`, `secret`, `token`, `password`, `private_key`), which
 keeps it fast on very long lines: a single unbroken name with more than that
 around the keyword is not matched. A `.` or `-` in the name starts the count again.
+
+Base64 is looked into too, because a secret pasted as `echo … | base64` or a
+Kubernetes `Secret` does not show its plain text. A run of 24 or more base64
+characters (standard or URL-safe alphabet, with or without `=` padding) is
+decoded, and the decoded text is scanned with the same rules. The finding stays
+on the line of the original value, and its description ends with
+`(inside base64)`. `archive.decodeDepth` sets how many levels are opened: `1` by
+default (one value decoded once), up to `3` for base64 inside base64, `0` to
+switch it off. Not decoded: the payload of a `data:image/…`, `data:audio/…` or
+`data:video/…` URL (a screenshot is a file, not text), and any value that does
+not decode to UTF-8 text without control characters (an image, a hash, an
+archive). Base64 that `base64` wrapped over several lines (full lines of 76
+or 64 characters and a shorter last one, also with CRLF) is joined before
+decoding, so a token that crosses a line break is found; the finding is
+reported on the first line of the block. The built-in sample filter and
+`allowPatterns` apply to decoded text as well. One file may produce at most
+8 MiB of decoded bytes over all its values and levels; the rest of the file is
+scanned as plain text only, and the file is listed as not fully checked (`scan`
+and `archive` never print "clean" for it). Size counts even when the value
+turns out to be binary, so a large blob cannot slow a run.
 
 When you cannot edit the file (generated exports, vendor docs full of example
 tokens), list it in `archive.allowSecrets`, with the same pattern syntax as

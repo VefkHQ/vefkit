@@ -227,6 +227,10 @@ release notes can credit its author.
   were let through, and both JSON documents carry it as `suppressed`
   (#70). By @mehmetalikaner in #207.
 - `archive` reads Codex sessions: `sessionFormat: "codex"` turns each `rollout-*.jsonl` into a Markdown page (prompts, replies, one line per tool call), and the `codex` preset archives `$CODEX_HOME/sessions` (default `~/.codex/sessions`). Unknown or broken lines are skipped, `.jsonl.zst` files are skipped and counted (#196). By @mehmetalikaner in #209.
+- Secret scan now detects GitLab access tokens (`gitlab-token`): personal,
+  project, group and impersonation tokens (#48).
+  By @ozgurdayanir in #184.
+- The secret scan looks inside base64: values of 24 or more characters are decoded (`archive.decodeDepth`, default 1, up to 3; 0 is off) and the decoded text is scanned with the same rules, reported on the original line as "inside base64". Payloads of `data:image/`, `data:audio/` and `data:video/` URLs and values that are not UTF-8 text are skipped, a value that `base64` wrapped over several lines (76 or 64 columns) is joined first and reported on its first line, the sample filter and `allowPatterns` apply to decoded text too, and a file that reaches the 8 MiB decode limit is listed as not fully checked instead of clean (#73). By @mehmetalikaner in #211.
 - `.github/workflows/scorecard.yml` runs OpenSSF Scorecard weekly and on pushes to `main`; results appear under Security → Code scanning (#86). By @mehmetalikaner in #204.
 - Secret rule `huggingface-token`: `hf_` followed by 34 or more letters and
   digits (#47). By @ozgurdayanir in #212.

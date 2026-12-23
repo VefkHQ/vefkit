@@ -309,6 +309,7 @@ export function scanPlan(
   /** Let an index preview use the same bytes without opening sources again. */
   onFile?: (rel: string, content: Buffer) => void,
   rules: readonly SecretRule[] = SECRET_RULES,
+  decodeDepth?: number,
 ): ScanResult {
   const result: ScanResult = { secrets: [], allowed: [], unscanned: [] };
   for (const plan of plans) {
@@ -321,7 +322,7 @@ export function scanPlan(
       if (allowed) continue;
       // A session page is transcript text: a marker in it was not put there by
       // the person who owns the archive, so it cannot accept a finding.
-      const scan = scanFile(content, maxBytes, !plan.source.sessions, rules);
+      const scan = scanFile(content, maxBytes, !plan.source.sessions, rules, decodeDepth);
       if (scan.unscanned) result.unscanned.push({ rel: file.rel, reason: scan.unscanned });
       if (scan.findings.length) result.secrets.push({ rel: file.rel, file: file.src ?? file.rel, findings: scan.findings });
     }

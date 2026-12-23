@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { TextDecoder } from "node:util";
+import { base64Texts, DEFAULT_DECODE_DEPTH, newDecodeBudget, wrappedBase64, type DecodeBudget } from "./base64.js";
 
 /**
  * Secret detection for `vefkit archive`.
@@ -71,6 +72,13 @@ export const SECRET_RULES: readonly SecretRule[] = [
     description: "GitHub token",
     regex: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/g,
     rotate: "https://github.com/settings/tokens",
+  },
+  {
+    id: "gitlab-token",
+    description: "GitLab access token",
+    // Newer tokens end in "." plus 9 characters.
+    regex: /\bglpat-(?:[A-Za-z0-9_-]{27,}\.[0-9a-z]{9}\b|[A-Za-z0-9_-]{20,})/g,
+    rotate: "https://docs.gitlab.com/user/profile/personal_access_tokens/",
   },
   {
     id: "anthropic-key",
@@ -305,8 +313,10 @@ export function scanText(
   rules: readonly SecretRule[] = SECRET_RULES,
   /** false for text the user did not write by hand, where a marker proves nothing (generated session pages, file names) */
   honorMarkers = true,
+  /** decode base64 values (levels and byte limit for this text); omitted: base64 is not looked into */
+  decode?: DecodeBudget,
 ): SecretFinding[] {
-  return scanLines(text, rules, honorMarkers).findings;
+  return scanLines(text, rules, honorMarkers, decode).findings;
 }
 
 /** `scanText` that also counts the findings dropped by the built-in sample filter or `allowPatterns`. */
@@ -314,10 +324,13 @@ function scanLines(
   text: string,
   rules: readonly SecretRule[],
   honorMarkers: boolean,
+  decode?: DecodeBudget,
 ): { findings: SecretFinding[]; suppressed: number } {
   const findings: SecretFinding[] = [];
   let suppressed = 0;
   const lines = text.split(/\r\n|\r|\n/);
+  // base64 that `base64` wrapped over several lines: decoded as one text, reported on its first line
+  const wrapped64 = decode && decode.depth > 0 ? wrappedBase64(lines) : null;
   const skip = (i: number) =>
     honorMarkers && (SAME_LINE_ALLOW.test(lines[i]!) || (i > 0 && NEXT_LINE_ALLOW.test(lines[i - 1]!)));
   for (let i = 0; i < lines.length; i++) {
@@ -325,20 +338,20 @@ function scanLines(
     const line = lines[i]!;
     const seen = new Set<string>();
     const dropped = new Set<string>();
-    const report = (rule: SecretRule, secret: string) => {
+    const report = (rule: SecretRule, secret: string, note = "") => {
       // report each secret once per line, by the most specific rule
       if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) return;
       seen.add(secret);
       findings.push({
         rule: rule.id,
-        description: rule.description,
+        description: rule.description + note,
         line: i + 1,
         preview: redact(secret),
         digest: createHash("sha256").update(secret).digest("hex"),
         ...(rule.rotate ? { rotate: rule.rotate } : {}),
       });
     };
-    const scan = (text: string) => {
+    const scan = (text: string, note = "") => {
       for (const rule of rules) {
         rule.regex.lastIndex = 0;
         for (const m of text.matchAll(rule.regex)) {
@@ -353,7 +366,7 @@ function scanLines(
             dropped.add(secret);
             continue;
           }
-          report(rule, secret);
+          report(rule, secret, note);
         }
       }
     };
@@ -363,6 +376,25 @@ function scanLines(
       // the same secret in its decoded spelling is not a second finding
       for (const secret of [...seen]) seen.add(plainForm(secret));
       scan(plain);
+    }
+    if (decode) {
+      // the finding stays on this line; the decoded text is only where it was found
+      const block = wrapped64?.starts.get(i);
+      if (block !== undefined) {
+        let any = false;
+        for (const decoded of base64Texts(block.text, decode)) {
+          any = true;
+          scan(decoded, " (inside base64)");
+        }
+        // joined text that is not text (a stray line after the run, such as `---`): decode the lines one by one
+        if (!any) {
+          for (let k = i; k < block.end; k++) {
+            for (const decoded of base64Texts(lines[k]!, decode)) scan(decoded, " (inside base64)");
+          }
+        }
+      } else if (!wrapped64?.members.has(i)) {
+        for (const decoded of base64Texts(line, decode)) scan(decoded, " (inside base64)");
+      }
     }
     const wrapped = joinWrapped(lines, i, skip);
     if (!wrapped) continue;
@@ -394,6 +426,9 @@ export function decodeText(buf: Uint8Array): string | null {
   return new TextDecoder("utf-8").decode(buf);
 }
 
+/** Why a file is listed as not fully scanned when its base64 values were not all decoded. */
+export const BASE64_LIMIT_REASON = "base64 values over the decode limit";
+
 export interface FileScan {
   findings: SecretFinding[];
   /** findings dropped by the built-in sample filter or `secrets.allowPatterns` */
@@ -413,6 +448,8 @@ export function scanFile(
   maxBytes: number,
   honorMarkers = true,
   rules: readonly SecretRule[] = SECRET_RULES,
+  /** how many levels of base64 to look into (0 switches it off) */
+  decodeDepth: number = DEFAULT_DECODE_DEPTH,
 ): FileScan {
   let content = buf;
   if (buf[0] === 0x1f && buf[1] === 0x8b) {
@@ -422,6 +459,12 @@ export function scanFile(
       return { findings: [], suppressed: 0, unscanned: "gzip file that is corrupt or larger than the size limit once decompressed" };
     }
   }
+  const budget = newDecodeBudget(decodeDepth);
+  // a file that hit the decode limit was not fully checked, whatever else is true of it
+  const done = (r: { findings: SecretFinding[]; suppressed: number }, unscanned: string | null): FileScan => ({
+    ...r,
+    unscanned: budget.truncated ? BASE64_LIMIT_REASON : unscanned,
+  });
   const text = decodeText(content);
   // One NUL byte must not switch the scan off. Token formats are ASCII, so
   // read the bytes as Latin-1 and drop the NULs, which also turns UTF-16
@@ -429,15 +472,15 @@ export function scanFile(
   // not fully scanned.
   if (text === null) {
     const readable = Buffer.from(content).toString("latin1").replaceAll("\0", "");
-    return { ...scanLines(readable, rules, honorMarkers), unscanned: "binary" };
+    return done(scanLines(readable, rules, honorMarkers, budget), "binary");
   }
   // Text in another encoding (Latin-1, Windows-1252) decodes to replacement
   // characters. Token formats are ASCII, so the findings are still right, but
   // the file is counted as "not text" instead of passing as a clean scan.
   if (!isUtf16(content) && !isValidUtf8(content)) {
-    return { ...scanLines(text, rules, honorMarkers), unscanned: "not text" };
+    return done(scanLines(text, rules, honorMarkers, budget), "not text");
   }
-  return { ...scanLines(text, rules, honorMarkers), unscanned: null };
+  return done(scanLines(text, rules, honorMarkers, budget), null);
 }
 
 const isUtf16 = (buf: Uint8Array) => (buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff);

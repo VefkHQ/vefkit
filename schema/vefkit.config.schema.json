@@ -130,6 +130,13 @@
           ],
           "default": "10MB"
         },
+        "decodeDepth": {
+          "description": "How many levels of base64 the secret scan decodes: 0 is off, 1 decodes each token of 24 or more characters once, 3 also decodes base64 inside base64. Decoded text is scanned with the same rules.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "default": 1
+        },
         "mirror": {
           "description": "Delete archive files whose source file is gone (like rsync --delete).",
           "type": "boolean",

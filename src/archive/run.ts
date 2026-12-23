@@ -339,7 +339,7 @@ function archiveRepo(
   // 1. Scan what is about to enter the archive, before a single byte is written.
   const isAllowed = createAllowMatcher(config);
   const index = options.index ? new ArchiveIndex(config, plans, rules) : undefined;
-  const scan = scanPlan(plans, isAllowed, config.maxFileSize, index?.capture, rules);
+  const scan = scanPlan(plans, isAllowed, config.maxFileSize, index?.capture, rules, config.decodeDepth);
   result.secrets = scan.secrets;
   result.allowed = scan.allowed;
   result.unscanned = scan.unscanned;
@@ -348,7 +348,7 @@ function archiveRepo(
     printList(log, "!", result.allowed, options.verbose ?? false);
   }
   if (result.unscanned.length) {
-    log(`! ${plural(result.unscanned.length, "file")} archived without a secret scan (binary, not UTF-8 text, or gzip that is corrupt or too large once unpacked):`);
+    log(`! ${plural(result.unscanned.length, "file")} archived without a secret scan (binary, not UTF-8 text, base64 values over the decode limit, or gzip that is corrupt or too large once unpacked):`);
     printList(log, "!", result.unscanned.map((u) => u.rel), options.verbose ?? false);
   }
   const preview = result.secrets.length ? undefined : index?.render(true);
@@ -392,7 +392,7 @@ function archiveRepo(
     if (change.status === "D" || isAllowed(change.path)) continue;
     const file = path.join(config.repo, change.path);
     const generated = config.sources.some((s) => s.sessions && change.path.startsWith(`${s.to}/`));
-    const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize, !generated, rules);
+    const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize, !generated, rules, config.decodeDepth);
     result.suppressed += scan.suppressed;
     result.unscanned = result.unscanned.filter((u) => u.rel !== change.path);
     if (scan.unscanned) result.unscanned.push({ rel: change.path, reason: scan.unscanned });
