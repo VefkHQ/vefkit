@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { portable } from "../src/printable.js";
 import { runArchive } from "../src/archive/run.js";
 import { ConfigError, parseArchiveConfig } from "../src/config.js";
 import { folderFromEnv, PRESET_NAMES, PresetError, resolvePreset } from "../src/presets.js";
@@ -108,7 +109,7 @@ test("a dry run prints the folder the preset resolved, and a missing tool folder
   const found = parseArchiveConfig({ sources }, repo, home, { CLAUDE_CONFIG_DIR: path.join(home, "cfg") });
   runArchive(found, { dryRun: true }, (line) => lines.push(line));
   const line = lines.find((l) => l.includes("claude-code/"))!;
-  assert.ok(line.startsWith(`✓ ${projects} (claude-code preset, CLAUDE_CONFIG_DIR) → claude-code/  +`), line);
+  assert.ok(line.startsWith(`✓ ${portable(projects)} (claude-code preset, CLAUDE_CONFIG_DIR) → claude-code/  +`), line);
   assert.ok(lines.some((l) => l.includes("-work-demo/s1.session.md")));
 
   lines.length = 0;

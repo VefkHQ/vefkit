@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { portable } from "../src/printable.js";
 import { archiveCommand } from "../src/commands/archive.js";
 import { scanCommand } from "../src/commands/scan.js";
 import type { Command } from "../src/commands/types.js";
@@ -56,10 +57,10 @@ async function json(command: Command, cwd: string, argv: string[]): Promise<{ co
 test("archive --format json: a dry run, a commit, a clean run and a blocked run are one JSON document each", async () => {
   const { repo, notes } = archive();
   const source = (over: object) => ({
-    from: notes, to: "notes", missing: false, added: 0, modified: 0, removed: 0, unchanged: 0, excluded: 1, ...over,
+    from: portable(notes), to: "notes", missing: false, added: 0, modified: 0, removed: 0, unchanged: 0, excluded: 1, ...over,
   });
   const gone = {
-    from: path.join(path.dirname(notes), "gone"), to: "gone", missing: true,
+    from: portable(path.join(path.dirname(notes), "gone")), to: "gone", missing: true,
     added: 0, modified: 0, removed: 0, unchanged: 0, excluded: 0,
   };
 

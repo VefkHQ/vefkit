@@ -52,7 +52,7 @@ test("a finding exits 1 and reports file, line and rule without the value", asyn
   const out = lines.join("\n");
   assert.equal(code, 1);
   assert.match(lines[0]!, /^✗ Secret scan: 1 finding in 1 file\. 5 files scanned, 1 skipped\.$/);
-  assert.ok(lines.includes(`  ${path.join("notes", "deploy.md")}`));
+  assert.ok(lines.includes(`  ${"notes/deploy.md"}`));
   assert.match(out, /line 2: .*\[github-token\]/);
   assert.ok(!out.includes(FAKE_TOKEN));
 });
@@ -82,7 +82,7 @@ test("a folder walk reads .env, key files and transcripts by default", async () 
   writeFileSync(path.join(dir, "id_ed25519"), `token: ${FAKE_TOKEN}\n`);
   const { code, lines } = await run(dir);
   assert.equal(code, 1);
-  for (const rel of [".env", path.join("raw", "transcript.jsonl"), "id_ed25519"]) {
+  for (const rel of [".env", "raw/transcript.jsonl", "id_ed25519"]) {
     assert.ok(lines.includes(`  ${rel}`), `${rel} is scanned`);
   }
 });
@@ -109,8 +109,8 @@ test("--exclude skips matching files and can be repeated", async () => {
 
 test("scan still detects secrets in protected names re-included in a folder walk", async () => {
   const dir = fixture();
-  const pem = path.join("certs", "deploy.pem");
-  const key = path.join("keys", "id_rsa");
+  const pem = "certs/deploy.pem";
+  const key = "keys/id_rsa";
   mkdirSync(path.join(dir, "certs"), { recursive: true });
   mkdirSync(path.join(dir, "keys"), { recursive: true });
   writeFileSync(path.join(dir, pem), `token: ${FAKE_TOKEN}\n`);
@@ -128,7 +128,7 @@ test("scan still detects secrets in protected names re-included in a folder walk
 
 test("scan still reads the credential names that archive protects", async () => {
   const dir = fixture();
-  const files = [".ssh/config", ".npmrc", ".netrc", path.join("certs", "app.keystore")];
+  const files = [".ssh/config", ".npmrc", ".netrc", "certs/app.keystore"];
   for (const rel of files) {
     mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     writeFileSync(path.join(dir, rel), `token: ${FAKE_TOKEN}\n`);
@@ -147,9 +147,9 @@ test("a transcript with a secret is found by the folder walk, and by name with -
   writeFileSync(path.join(dir, "raw", "transcript.jsonl"), `{"t":"${FAKE_TOKEN}"}\n`);
   assert.equal((await run(dir)).code, 1);
   assert.equal((await run(dir, ["--as-archive"])).code, 0);
-  const named = await run(dir, ["--as-archive", path.join("raw", "transcript.jsonl")]);
+  const named = await run(dir, ["--as-archive", "raw/transcript.jsonl"]);
   assert.equal(named.code, 1);
-  assert.ok(named.lines.includes(`  ${path.join("raw", "transcript.jsonl")}`));
+  assert.ok(named.lines.includes(`  ${"raw/transcript.jsonl"}`));
 });
 
 test("several paths are scanned once each, and a missing path is a usage error", () => {
@@ -211,7 +211,7 @@ test("a binary file is skipped and not counted as scanned", async () => {
   assert.equal(lines[0], "✓ Secret scan: clean. 4 files scanned, 2 skipped.");
   assert.match(lines[1]!, /1 binary/);
 
-  const single = await run(dir, [path.join("notes", "image.png")]);
+  const single = await run(dir, ["notes/image.png"]);
   assert.equal(single.lines[0], "✓ Secret scan: clean. 0 files scanned, 1 skipped.");
 });
 
@@ -253,10 +253,10 @@ test("gzip is scanned inside, and a corrupt gzip is listed by name, not reported
   writeFileSync(path.join(dir, "notes", "broken.md.gz"), Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x01]));
   const result = scanPaths(["notes"], dir);
   assert.equal(result.secrets.length, 1);
-  assert.equal(result.secrets[0]!.file, path.join("notes", "secret.md.gz"));
+  assert.equal(result.secrets[0]!.file, "notes/secret.md.gz");
   assert.deepEqual(
     result.unscanned.map((f) => f.file),
-    [path.join("notes", "broken.md.gz")],
+    ["notes/broken.md.gz"],
   );
   const { code, lines } = await run(dir, ["notes"]);
   assert.equal(code, 1);
@@ -411,7 +411,7 @@ test(".gitignore uses the exclude matcher's *, **, trailing / and leading /", as
   }
   const result = scanPaths(["."], dir, [], false, true);
   // only the unanchored root.txt at depth is scanned; the anchored pattern does not reach it
-  assert.deepEqual(result.secrets.map((s) => s.file), [path.join("deep", "root.txt")]);
+  assert.deepEqual(result.secrets.map((s) => s.file), ["deep/root.txt"]);
 });
 
 test("only each scanned folder's root .gitignore applies, not nested ones", async () => {
@@ -423,7 +423,7 @@ test("only each scanned folder's root .gitignore applies, not nested ones", asyn
   writeFileSync(path.join(dir, "sub", "nested-only.txt"), `token: ${FAKE_TOKEN}\n`);
 
   const result = scanPaths(["."], dir, [], false, true);
-  assert.deepEqual(result.secrets.map((s) => s.file), [path.join("sub", "nested-only.txt")]);
+  assert.deepEqual(result.secrets.map((s) => s.file), ["sub/nested-only.txt"]);
 });
 
 test("each scanned folder uses its own root .gitignore", async () => {
@@ -437,8 +437,8 @@ test("each scanned folder uses its own root .gitignore", async () => {
   }
   const result = scanPaths(["a", "b"], dir, [], false, true);
   assert.deepEqual(result.secrets.map((s) => s.file).sort(), [
-    path.join("a", "keep.txt"),
-    path.join("b", "skip.txt"),
+    "a/keep.txt",
+    "b/skip.txt",
   ].sort());
 });
 
@@ -464,13 +464,13 @@ test("an explicit -e also wins for a credential inside a .gitignore-ignored fold
   mkdirSync(path.join(dir, "secrets"), { recursive: true });
   writeFileSync(path.join(dir, "secrets", ".env"), `TOKEN=${FAKE_TOKEN}\n`);
   const found = scanPaths(["."], dir, [".env"], false, true).secrets.map((s) => s.file);
-  assert.ok(!found.includes(path.join("secrets", ".env")), "the explicit -e is honoured in the ignored folder too");
+  assert.ok(!found.includes("secrets/.env"), "the explicit -e is honoured in the ignored folder too");
 });
 
 test("--gitignore still scans protected names listed directly (.env, *.pem)", async () => {
   const dir = fixture();
   writeFileSync(path.join(dir, ".gitignore"), ".env\n*.pem\nlocal.txt\n");
-  const protectedFiles = [".env", "deploy.pem", path.join("certs", "deploy.pem")];
+  const protectedFiles = [".env", "deploy.pem", "certs/deploy.pem"];
   for (const rel of protectedFiles) {
     mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     writeFileSync(path.join(dir, rel), `token: ${FAKE_TOKEN}\n`);
@@ -515,7 +515,7 @@ test("an explicit -e still wins for a protected name listed in .gitignore", asyn
 test("protected credentials inside a .gitignore-ignored directory are scanned", async () => {
   const dir = fixture();
   writeFileSync(path.join(dir, ".gitignore"), "secrets/\nsub/\n");
-  const files = [path.join("secrets", ".env"), path.join("sub", "id_rsa"), path.join("sub", "deploy.pem")];
+  const files = ["secrets/.env", "sub/id_rsa", "sub/deploy.pem"];
   for (const rel of files) {
     mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     writeFileSync(path.join(dir, rel), `token: ${FAKE_TOKEN}\n`);
@@ -527,8 +527,8 @@ test("protected credentials inside a .gitignore-ignored directory are scanned", 
   const result = scanPaths(["."], dir, [], false, true);
   const found = result.secrets.map((s) => s.file);
   for (const rel of files) assert.ok(found.includes(rel), `${rel} is scanned despite its ignored folder`);
-  assert.ok(!found.includes(path.join("secrets", "notes.txt")), "ordinary files stay ignored");
-  assert.ok(!found.includes(path.join("sub", "readme.txt")), "ordinary files stay ignored");
+  assert.ok(!found.includes("secrets/notes.txt"), "ordinary files stay ignored");
+  assert.ok(!found.includes("sub/readme.txt"), "ordinary files stay ignored");
   assert.ok(
     result.skipped.some((s) => ["secrets", "secrets/"].includes(s.rel) && s.reason === "ignored by .gitignore"),
     "the ignored folder itself is still reported as skipped",
@@ -634,7 +634,7 @@ test("a clean permissions.allow file exits 0", async () => {
 test("each permissions.allow entry is its own unit and the entry index is reported", () => {
   const dir = fixture();
   writeClaudeSettings(dir, ["Bash(git status)", CLAUDE_FIXTURE, "Bash(echo ok)"]);
-  const found = scanPaths(["."], dir).secrets.find((s) => s.file === path.join(".claude", "settings.local.json"));
+  const found = scanPaths(["."], dir).secrets.find((s) => s.file === ".claude/settings.local.json");
   assert.ok(found);
   assert.deepEqual(found!.findings.map((f) => f.entry), ["permissions.allow[1]"]);
 });
