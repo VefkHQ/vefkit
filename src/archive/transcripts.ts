@@ -140,3 +140,64 @@ export function renderMuse(data: unknown, maxBytes: number): Buffer {
   }
   return page.finish();
 }
+
+/**
+ * Codex CLI rollout: one JSON object per line, `{ timestamp, type, payload }`.
+ * Taken from openai/codex at commit 77ddaaf11869615f5ac5adcdd829a6bca12fecd8:
+ * the line envelope in codex-rs/history/src/rollout_payload.rs (`RolloutItemWire`,
+ * `type` in snake_case), the `response_item` payloads in
+ * codex-rs/protocol/src/models.rs (`ResponseItem`, `ContentItem`), and the
+ * context tags in codex-rs/protocol/src/protocol.rs. OpenAI says the format is
+ * not stable (https://learn.chatgpt.com/docs/hooks.md), so anything not listed
+ * here, and any line that does not parse, is skipped rather than failing the file.
+ * Used: `response_item` messages (user and assistant text) and tool calls
+ * (one line with the tool name; arguments and outputs stay out of the page).
+ */
+const CODEX_CONTEXT_TAGS = [
+  "user_instructions", "environment_context", "environments_instructions", "apps_instructions",
+  "catalog_apps_instructions", "skills_instructions", "plugins_instructions", "tools",
+  "collaboration_mode", "multi_agent_mode", "realtime_conversation", "context_window",
+  "context_window_guidance",
+  // user-role harness blocks from codex-rs/core/src/context/ (same commit)
+  "user_shell_command", "turn_aborted", "subagent_notification", "skill",
+].map(name => `<${name}>`);
+
+/**
+ * Codex also writes other harness text as user messages, such as the AGENTS.md block
+ * "# AGENTS.md instructions for <dir>". Only the names listed above are left out: a prompt
+ * a person wrapped in their own tags (`<task>…</task>`) is a prompt and stays.
+ */
+const codexHarnessText = (text: string) => {
+  const t = text.trim();
+  return t.startsWith("# AGENTS.md instructions") || CODEX_CONTEXT_TAGS.some(tag => t.startsWith(tag));
+};
+
+const CODEX_TOOL_CALLS = new Set(["function_call", "custom_tool_call", "tool_search_call"]);
+
+export function renderCodex(lines: Iterable<string>, maxBytes: number): Buffer {
+  const page = new SessionPage("codex", maxBytes);
+  for (const line of lines) {
+    let row: unknown;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      continue; // blank, broken or half-written line
+    }
+    if (!isRecord(row) || row.type !== "response_item" || !isRecord(row.payload)) continue;
+    const item = row.payload;
+    if (typeof row.timestamp === "string") page.start(row.timestamp);
+    if (item.type === "message" && Array.isArray(item.content) && (item.role === "user" || item.role === "assistant")) {
+      const kind = item.role === "user" ? "input_text" : "output_text";
+      // Codex adds instructions and environment notes as user messages; they are not typed by the user.
+      const text = (item.content as unknown[])
+        .filter(part => isRecord(part) && part.type === kind && typeof part.text === "string")
+        .map(part => (part as { text: string }).text)
+        .filter(part => item.role !== "user" || !codexHarnessText(part))
+        .join("\n");
+      page.append(item.role === "user" ? "User" : "Assistant", text);
+    } else if (typeof item.type === "string" && (CODEX_TOOL_CALLS.has(item.type) || item.type === "local_shell_call")) {
+      page.append("Tool", typeof item.name === "string" && item.name ? item.name : item.type);
+    }
+  }
+  return page.finish();
+}

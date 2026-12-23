@@ -34,6 +34,29 @@ test("claude-code preset: the default folder, CLAUDE_CONFIG_DIR, and an empty va
   );
 });
 
+test("codex preset: the default folder, CODEX_HOME, empty, relative and with ~", () => {
+  const fallback = path.join(HOME, ".codex", "sessions");
+  assert.deepEqual(resolvePreset("codex", HOME, {}), { from: fallback, sessionFormat: "codex", origin: "default folder" });
+  assert.equal(resolvePreset("codex", HOME, { CODEX_HOME: "" }).from, fallback);
+  assert.equal(resolvePreset("codex", HOME, { CODEX_HOME: " " }).from, fallback);
+  const moved = path.resolve("/data/codex");
+  assert.deepEqual(resolvePreset("codex", HOME, { CODEX_HOME: moved }), {
+    from: path.join(moved, "sessions"), sessionFormat: "codex", origin: "CODEX_HOME",
+  });
+  assert.equal(resolvePreset("codex", HOME, { CODEX_HOME: "~/cx" }).from, path.join(HOME, "cx", "sessions"));
+  // CLAUDE_CONFIG_DIR does not move the Codex folder
+  assert.equal(resolvePreset("codex", HOME, { CLAUDE_CONFIG_DIR: moved }).from, fallback);
+  assert.throws(
+    () => resolvePreset("codex", HOME, { CODEX_HOME: "relative/dir" }),
+    (err: Error) => err instanceof PresetError && /CODEX_HOME is "relative\/dir", a relative path/.test(err.message),
+  );
+  const source = parse({ preset: "codex", to: "codex" }, { CODEX_HOME: moved });
+  assert.deepEqual(source, {
+    from: path.join(moved, "sessions"), to: "codex", area: "codex", preset: "codex preset, CODEX_HOME",
+    sessions: "markdown", sessionFormat: "codex",
+  });
+});
+
 test("a preset source becomes a Markdown session source with the resolved folder", () => {
   const source = parse({ preset: "claude-code", to: "claude-code", toolResultLines: 5 });
   assert.deepEqual(source, {
@@ -52,9 +75,11 @@ test("a preset source becomes a Markdown session source with the resolved folder
 test("preset config errors name the field", () => {
   for (const [source, env, message] of [
     [{ preset: "claude-code", from: "~/x", to: "a" }, {}, /archive\.sources\[0\] has both "from" and "preset"/],
-    [{ preset: "claude", to: "a" }, {}, /preset must be one of: claude-code/],
+    [{ preset: "claude", to: "a" }, {}, /preset must be one of: claude-code, codex/],
     [{ preset: "claude-cod", to: "a" }, {}, /did you mean "claude-code"\?/],
-    [{ preset: "codex", to: "a" }, {}, /preset must be one of: claude-code/],
+    [{ preset: "cursor", to: "a" }, {}, /preset must be one of: claude-code, codex/],
+    [{ preset: "codex", to: "a", toolResultLines: 3 }, {}, /toolResultLines requires Claude Code/],
+    [{ preset: "codex", to: "a" }, { CODEX_HOME: "cfg" }, /preset "codex": CODEX_HOME is "cfg", a relative path/],
     [{ preset: 5, to: "a" }, {}, /preset must be one of/],
     [{ preset: "claude-code", to: "a", sessions: "markdown" }, {}, /a preset sets "sessions" and "sessionFormat" itself/],
     [{ preset: "claude-code", to: "a" }, { CLAUDE_CONFIG_DIR: "cfg" }, /preset "claude-code": CLAUDE_CONFIG_DIR is "cfg", a relative path/],
@@ -62,7 +87,7 @@ test("preset config errors name the field", () => {
   ] as const) {
     assert.throws(() => parse(source, env), (err: Error) => err instanceof ConfigError && message.test(err.message), JSON.stringify(source));
   }
-  assert.deepEqual([...PRESET_NAMES], ["claude-code"]);
+  assert.deepEqual([...PRESET_NAMES], ["claude-code", "codex"]);
 });
 
 test("a dry run prints the folder the preset resolved, and a missing tool folder is skipped with a note", () => {
@@ -93,6 +118,12 @@ test("a dry run prints the folder the preset resolved, and a missing tool folder
     lines.includes(`- ${path.join(home, ".claude", "projects")} (claude-code preset, default folder) → claude-code/  skipped (source folder missing)`),
     lines.join("\n"),
   );
+});
+
+test("the README documents the codex preset and CODEX_HOME", () => {
+  const readme = readFileSync("README.md", "utf8");
+  assert.match(readme, /"preset": "codex"/);
+  assert.match(readme, /### Source presets[\s\S]*CODEX_HOME/);
 });
 
 test("the README documents the preset and CLAUDE_CONFIG_DIR", () => {

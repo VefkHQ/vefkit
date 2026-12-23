@@ -61,10 +61,11 @@
                 "minLength": 1
               },
               "preset": {
-                "description": "A known tool instead of a path. \"claude-code\" archives Claude Code sessions as Markdown from its projects folder (CLAUDE_CONFIG_DIR is honoured). Not together with \"from\", \"sessions\" or \"sessionFormat\".",
+                "description": "A known tool instead of a path. \"claude-code\" archives Claude Code sessions as Markdown from its projects folder (CLAUDE_CONFIG_DIR is honoured); \"codex\" archives Codex sessions from $CODEX_HOME/sessions (default ~/.codex/sessions). Not together with \"from\", \"sessions\" or \"sessionFormat\".",
                 "type": "string",
                 "enum": [
-                  "claude-code"
+                  "claude-code",
+                  "codex"
                 ]
               },
               "to": {
@@ -80,13 +81,14 @@
                 ]
               },
               "sessionFormat": {
-                "description": "Input for Markdown conversion. Use an Antigravity brain folder or a folder of OpenCode or Muse Code JSON exports.",
+                "description": "Input for Markdown conversion. Use an Antigravity brain folder, a folder of OpenCode or Muse Code JSON exports, or a Codex sessions folder.",
                 "type": "string",
                 "enum": [
                   "claude-code",
                   "antigravity",
                   "opencode",
-                  "muse"
+                  "muse",
+                  "codex"
                 ],
                 "default": "claude-code"
               },

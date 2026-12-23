@@ -14,7 +14,7 @@ export class ConfigError extends Error {
   override name = "ConfigError";
 }
 
-export type SessionFormat = "claude-code" | "antigravity" | "opencode" | "muse";
+export type SessionFormat = "claude-code" | "antigravity" | "opencode" | "muse" | "codex";
 
 export interface ArchiveSource {
   /** absolute path of the folder to copy from */
@@ -217,8 +217,8 @@ export function parseArchiveConfig(
     if (s.sessions === "markdown") {
       source.sessions = s.sessions;
       const format = s.sessionFormat === undefined ? "claude-code" : s.sessionFormat;
-      if (format !== "claude-code" && format !== "antigravity" && format !== "opencode" && format !== "muse") {
-        throw new ConfigError(`${where}.sessionFormat must be "claude-code", "antigravity", "opencode" or "muse"`);
+      if (format !== "claude-code" && format !== "antigravity" && format !== "opencode" && format !== "muse" && format !== "codex") {
+        throw new ConfigError(`${where}.sessionFormat must be "claude-code", "antigravity", "opencode", "muse" or "codex"`);
       }
       source.sessionFormat = format;
       const lines = s.toolResultLines === undefined ? 20 : s.toolResultLines;

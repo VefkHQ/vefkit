@@ -298,7 +298,10 @@ own session folder on this machine:
 ```json
 {
   "archive": {
-    "sources": [{ "preset": "claude-code", "to": "claude-code" }],
+    "sources": [
+      { "preset": "claude-code", "to": "claude-code" },
+      { "preset": "codex", "to": "codex" }
+    ],
     "mirror": false
   }
 }
@@ -307,19 +310,30 @@ own session folder on this machine:
 | Preset | Folder | Archived as |
 | --- | --- | --- |
 | `claude-code` | `$CLAUDE_CONFIG_DIR/projects` when [`CLAUDE_CONFIG_DIR`](https://code.claude.com/docs/en/claude-directory) is set, otherwise `~/.claude/projects` | Markdown pages, as in the section above (`sessions: "markdown"`) |
+| `codex` | `$CODEX_HOME/sessions` when [`CODEX_HOME`](https://learn.chatgpt.com/docs/config-file/environment-variables) is set, otherwise `~/.codex/sessions` | Markdown pages, one per `YYYY/MM/DD/rollout-*.jsonl` file |
 
 - `vefkit archive --dry-run` prints the folder that was resolved and where it
   came from, for example `(claude-code preset, CLAUDE_CONFIG_DIR)`.
-- An empty `CLAUDE_CONFIG_DIR` counts as unset. `~` in it is expanded. A
-  relative value is a config error, because it would depend on the folder
-  vefkit runs in.
+- An empty `CLAUDE_CONFIG_DIR` or `CODEX_HOME` counts as unset. `~` in it is
+  expanded. A relative value is a config error, because it would depend on the
+  folder vefkit runs in.
 - A source has `from` or `preset`, not both. A preset sets `sessions` and
   `sessionFormat` itself; `to`, `area` and `toolResultLines` still apply.
 - A tool that is not installed is skipped with a note, like any missing folder.
 - Keep `"mirror": false` if you want sessions to stay in the archive after the
   tool deletes its own copies.
 
-There is no preset for Codex or Cursor yet: both keep sessions as raw `.jsonl`
+The `codex` page has the prompts, the replies and one line per tool call (its
+name only). Reasoning, tool arguments and tool output are left out, and so are
+the instructions, environment notes and shell-command notes Codex adds as user messages (recognised by their tag names in the Codex source, or the `# AGENTS.md instructions` heading; a prompt you wrapped in your own tags stays). Compressed
+`.jsonl.zst` files and `archived_sessions` are skipped (the `.zst` ones are
+counted in the skip list). A line vefkit does not know or cannot parse is
+skipped; OpenAI says the [transcript format may change](https://learn.chatgpt.com/docs/hooks.md).
+The line format is read from the
+[Codex source](https://github.com/openai/codex/blob/77ddaaf11869615f5ac5adcdd829a6bca12fecd8/codex-rs/history/src/rollout_payload.rs)
+(`RolloutLine`, [`ResponseItem`](https://github.com/openai/codex/blob/77ddaaf11869615f5ac5adcdd829a6bca12fecd8/codex-rs/protocol/src/models.rs)).
+
+There is no preset for Cursor yet: it keeps sessions as raw `.jsonl`
 transcripts that vefkit cannot convert, so a preset would archive nothing.
 `vefkit doctor --sessions` shows where those files are.
 
