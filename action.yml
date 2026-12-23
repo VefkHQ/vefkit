@@ -1,0 +1,33 @@
+name: vefkit
+description: Check a repository for API keys and tokens, or lint CLAUDE.md, AGENTS.md, skills and .mcp.json.
+author: VEFK HQ
+branding:
+  icon: shield
+  color: gray-dark
+
+inputs:
+  command:
+    description: "scan (secrets) or lint (agent instruction and config files)"
+    default: scan
+  path:
+    description: Files or folders to check, one per line
+    default: "."
+  args:
+    description: "Extra options for the command, one per line, for example --exclude=docs/"
+    default: ""
+  version:
+    description: The @vefkhq/vefkit version to install from npm
+    default: "0.2.0"
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      # Inputs reach the script as environment variables and are never part of
+      # a command line.
+      env:
+        VEFKIT_COMMAND: ${{ inputs.command }}
+        VEFKIT_PATH: ${{ inputs.path }}
+        VEFKIT_ARGS: ${{ inputs.args }}
+        VEFKIT_VERSION: ${{ inputs.version }}
+      run: node "$GITHUB_ACTION_PATH/action/run.mjs"

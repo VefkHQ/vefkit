@@ -9,6 +9,12 @@ release notes can credit its author.
 
 ## [Unreleased]
 
+### Added
+
+- A GitHub Action in this repository: `uses: VefkHQ/vefkit@<ref>` runs `scan`
+  or `lint`, fails the step on a finding and shows it on its file and line in
+  the pull request, redacted. It needs no token (#23).
+
 ### Changed
 
 - The feature request form has optional "Files to touch" and "Done when"

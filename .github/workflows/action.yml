@@ -1,0 +1,61 @@
+name: Action
+
+# Uses action.yml the way another repository does: installs vefkit from npm and
+# runs it on a file with a fake token and on a clean one.
+on:
+  pull_request:
+    paths: &paths
+      - action.yml
+      - action/**
+      - .github/workflows/action.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  action:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Write a clean file, and one with a random fake token
+        run: |
+          mkdir -p "action demo/clean" "action demo/leak"
+          echo "Nothing here." > "action demo/clean/notes.md"
+          node -e 'console.log("token: ghp_" + require("crypto").randomBytes(18).toString("hex"))' > "action demo/leak/notes.md"
+      # latest: during a release, main names a version that npm does not have yet
+      - name: scan passes on a clean folder
+        uses: ./
+        with:
+          path: action demo/clean
+          version: latest
+      - name: scan fails on a fake token
+        id: leak
+        continue-on-error: true
+        uses: ./
+        with:
+          path: action demo/leak
+          version: latest
+      - name: lint passes on this repository's skills
+        uses: ./
+        with:
+          command: lint
+          path: skills
+          version: latest
+      - name: The fake token must have failed its step
+        env:
+          OUTCOME: ${{ steps.leak.outcome }}
+        run: test "$OUTCOME" = failure

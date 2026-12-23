@@ -22,7 +22,7 @@ around AI-assisted work, ships on its own, and shares the same config file
 - `vefkit scan -` reads standard input ([#131](https://github.com/VefkHQ/vefkit/issues/131))
 - The column of each finding ([#130](https://github.com/VefkHQ/vefkit/issues/130))
 - Assignments inside JSON-escaped strings ([#133](https://github.com/VefkHQ/vefkit/issues/133)) and unquoted `KEY=value` lines ([#9](https://github.com/VefkHQ/vefkit/issues/9))
-- A GitHub Action that runs `scan` and `lint` ([#23](https://github.com/VefkHQ/vefkit/issues/23))
+- The GitHub Action (on `main`) in a release ([#23](https://github.com/VefkHQ/vefkit/issues/23))
 
 Known limits:
 

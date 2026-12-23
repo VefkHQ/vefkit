@@ -829,6 +829,41 @@ scanned.
 
 To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 
+### Run it in GitHub Actions
+
+This repository is also an action. A finding fails the step and is shown on its
+file and line in the pull request, with the value redacted:
+
+```yaml
+name: vefkit
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: VefkHQ/vefkit@main   # the action ships after v0.2.0; pin the release that has it
+      - uses: VefkHQ/vefkit@main
+        with:
+          command: lint            # CLAUDE.md, AGENTS.md, skills and .mcp.json
+```
+
+| Input | Default | |
+| --- | --- | --- |
+| `command` | `scan` | `scan` or `lint` |
+| `path` | `.` | files or folders, one per line |
+| `args` | | more options of that command, one per line, such as `--exclude=docs/` |
+| `version` | the release the action belongs to | an exact npm version, or `latest` |
+
+The action installs vefkit from npm outside your checkout and needs Node 20 or
+newer on the runner, which GitHub-hosted runners have. It needs no token. It
+checks the files of the checked-out commit, not the git history. For a repo
+that already has findings, commit a [baseline](#adopt-it-in-a-repo-that-already-has-findings) first.
+
 ## Keep your archive private
 
 Prompts, client names and file paths are sensitive even when no token is in

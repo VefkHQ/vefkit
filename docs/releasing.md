@@ -35,9 +35,11 @@ revoke any old automation token.
 ## Each release
 
 1. Prepare the release commit on a branch: set the version in `package.json`,
-   `package-lock.json` and `.claude-plugin/plugin.json`, move the "Unreleased"
+   `package-lock.json`, `.claude-plugin/plugin.json` and `action.yml` (the
+   default of `version`; a test compares it), move the "Unreleased"
    entries in `CHANGELOG.md` under the new version and date, and update the
-   version in the README (`rev:` in the pre-commit example).
+   version in the README (`rev:` in the pre-commit example and the `uses:` lines
+   of the action).
 2. Try the workflow without publishing: Actions, "Release", "Run workflow", and
    choose that branch. This runs the build, the tests and
    `npm publish --dry-run`, which fails for a version that npm already has. Then
