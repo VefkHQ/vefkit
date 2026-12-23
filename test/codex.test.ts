@@ -9,6 +9,12 @@ import { SessionSkip } from "../src/archive/session-page.js";
 import { renderCodex } from "../src/archive/transcripts.js";
 import { parseArchiveConfig } from "../src/config.js";
 
+Object.assign(process.env, {
+  GIT_AUTHOR_NAME: "vefkit test", GIT_AUTHOR_EMAIL: "test@vefkit.invalid",
+  GIT_COMMITTER_NAME: "vefkit test", GIT_COMMITTER_EMAIL: "test@vefkit.invalid",
+  GIT_CONFIG_GLOBAL: path.join(tmpdir(), "vefkit-no-global-gitconfig"), GIT_CONFIG_NOSYSTEM: "1",
+});
+
 // Hand-written from the Codex source definitions linked in renderCodex (openai/codex at
 // 77ddaaf1): a `{ timestamp, type, payload }` line, with `response_item` payloads from
 // `ResponseItem`. No real session text.
