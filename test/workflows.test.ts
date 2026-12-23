@@ -116,3 +116,15 @@ test("README and CONTRIBUTING link the list of small unclaimed first issues, and
   const contributing = readFileSync("CONTRIBUTING.md", "utf8");
   for (const label of ["`size: S`", "`size: M`", "`size: L`", "`claimed`"]) assert.ok(contributing.includes(label), label);
 });
+
+test("the feature form has the optional fields of the issue standard, and CONTRIBUTING writes the standard down", () => {
+  const form = readFileSync(".github/ISSUE_TEMPLATE/feature.yml", "utf8");
+  for (const id of ["problem", "proposal", "alternatives", "files", "done", "help"]) assert.ok(form.includes(`    id: ${id}\n`), id);
+  for (const type of form.match(/- type: \w+/g) ?? []) assert.match(type, /- type: (markdown|input|textarea|checkboxes|dropdown)$/);
+  // only the first field is required
+  assert.equal(form.match(/required: true/g)?.length, 1);
+  const contributing = readFileSync("CONTRIBUTING.md", "utf8");
+  const standard = contributing.slice(contributing.indexOf("## Filing issues"), contributing.indexOf("## Conduct"));
+  const parts = [...standard.matchAll(/^\d\. \*\*(.+?)\*\*/gm)].map((m) => m[1]);
+  assert.deepEqual(parts, ["Outcome", "Files to touch", "Test to copy", "Checklist", "Not in scope", "Done when", "Size"]);
+});

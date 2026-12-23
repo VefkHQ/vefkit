@@ -215,6 +215,24 @@ loose ideas fit better in [Discussions](https://github.com/VefkHQ/vefkit/discuss
 
 Security problems do not go in public issues: see [SECURITY.md](SECURITY.md).
 
+## Filing issues
+
+An issue labelled `good first issue` is written so that someone new can start
+without asking. Its body has these parts, in this order:
+
+1. **Outcome**: one or two sentences on what changes for the user.
+2. **Files to touch**: paths, with the function or section name.
+3. **Test to copy**: the existing test closest to what is needed.
+4. **Checklist**: the acceptance criteria as checkboxes.
+5. **Not in scope**: what a pull request for it should leave alone.
+6. **Done when**: one sentence that can be checked.
+7. **Size**: S (about an hour) or M (an afternoon).
+8. The claim footer that says how to get assigned.
+
+Work that is bigger than M gets `help wanted` instead of `good first issue`.
+The feature request form has optional "Files to touch" and "Done when" fields
+for people who already know where a change would go.
+
 ## Conduct
 
 This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).

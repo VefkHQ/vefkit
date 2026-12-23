@@ -18,6 +18,16 @@ body:
     id: alternatives
     attributes:
       label: Workarounds you use now
+  - type: textarea
+    id: files
+    attributes:
+      label: Files to touch
+      description: Optional. If you know the code, the files and functions a change would start in.
+  - type: input
+    id: done
+    attributes:
+      label: Done when
+      description: Optional. One sentence that can be checked, such as "vefkit scan - reads standard input and exits 1 on a finding".
   - type: checkboxes
     id: help
     attributes:

@@ -11,6 +11,9 @@ release notes can credit its author.
 
 ### Changed
 
+- The feature request form has optional "Files to touch" and "Done when"
+  fields, and CONTRIBUTING.md has a "Filing issues" section with the parts
+  every `good first issue` has (#56).
 - Issues carry `size: S`, `size: M` or `size: L`, assigned ones `claimed`, and
   the secret rule form adds `secret-rule`. README and CONTRIBUTING link the
   list of small issues nobody has claimed (#57).
