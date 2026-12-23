@@ -195,6 +195,16 @@ Keep commits focused; a PR may have several.
 Merged contributors are added to the Contributors list in the README by the
 maintainer at release time, and thanked by handle in the release notes.
 
+## Reading a failing Scorecard check
+
+The `Scorecard` workflow runs [OpenSSF Scorecard](https://github.com/ossf/scorecard)
+on `main` every week and on every push to `main`, and lists what it finds under
+Security -> Code scanning. Each alert is one check, such as Pinned-Dependencies
+or Token-Permissions, and its text says which file and line to change. The
+[checks reference](https://github.com/ossf/scorecard/blob/main/docs/checks.md)
+explains each check and how to fix it. Scorecard does not run on pull requests,
+so a failing check is never a reason a PR is blocked.
+
 ## Reporting bugs and ideas
 
 Use the issue templates. For a bug, the output of the command with `--verbose`

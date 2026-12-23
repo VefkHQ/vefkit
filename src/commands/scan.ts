@@ -14,6 +14,7 @@ import { formatSkippedSummary } from "../archive/run.js";
 import {
   buildSecretRules,
   disabledRulesNotice,
+  suppressedNotice,
   scanFile as scanBytes,
   SECRET_RULES,
   type SecretFinding,
@@ -129,6 +130,8 @@ export interface ScanResult {
   secrets: { file: string; findings: SecretFinding[] }[];
   /** paths nobody looked inside: over the size cap, unreadable, or a gzip that is corrupt or too large once unpacked; also in `skipped` */
   unscanned: { file: string; reason: string }[];
+  /** findings dropped by the built-in sample filter or `secrets.allowPatterns` */
+  suppressed: number;
 }
 
 function plural(n: number, word: string): string {
@@ -158,7 +161,7 @@ export function scanPaths(
 ): ScanResult {
   const baseMatcher = createExcludeMatcher(exclude, asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES);
   const credentialMatcher = createExcludeMatcher(CREDENTIAL_NAME_PATTERNS, []);
-  const result: ScanResult = { scanned: 0, skipped: [], secrets: [], unscanned: [] };
+  const result: ScanResult = { scanned: 0, skipped: [], secrets: [], unscanned: [], suppressed: 0 };
   const seen = new Set<string>();
   const display = (abs: string) => {
     const rel = path.relative(cwd, abs);
@@ -176,6 +179,7 @@ export function scanPaths(
     }
     // the same check `vefkit archive` runs: gzip is unpacked in memory first
     const found = scanBytes(buf, MAX_FILE_SIZE, true, rules);
+    result.suppressed += found.suppressed;
     // a binary or non-UTF-8 file is not counted as scanned, but a token found in it is still reported
     if (found.unscanned !== null && found.findings.length) result.secrets.push({ file: display(abs), findings: found.findings });
     if (found.unscanned !== null) {
@@ -443,6 +447,8 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     } else {
       log(`✓ Secret scan: clean. ${counts}.`);
     }
+    const letThrough = suppressedNotice(result.suppressed, secrets);
+    if (letThrough) log(`  ${letThrough}.`);
     // A .gitignore we could not apply is a blind spot, so say so without
     // --verbose and without changing the summary line above.
     for (const { where, reason } of notices) {
