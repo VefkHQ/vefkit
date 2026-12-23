@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { findProtectedReinclude, isProtectedPath, parseSize } from "./archive/exclude.js";
+import { DEFAULT_DECODE_DEPTH, MAX_DECODE_DEPTH } from "./archive/base64.js";
 import { SECRET_RULES, type SecretsConfig } from "./archive/secrets.js";
 import { LINT_RULES } from "./lint/rules/index.js";
 import { PRESET_NAMES, PresetError, resolvePreset, type Preset, type PresetName } from "./presets.js";
@@ -39,6 +40,8 @@ export interface ArchiveConfig {
   exclude: string[];
   /** files larger than this many bytes are skipped */
   maxFileSize: number;
+  /** levels of base64 the secret scan decodes (0 off, default 1, at most 3) */
+  decodeDepth: number;
   /** remove files from the archive that no longer exist in the source */
   mirror: boolean;
   /** patterns (relative to a source root) for files that skip the secret scan */
@@ -113,6 +116,7 @@ const ARCHIVE_KEYS = Object.keys({
   sources: true,
   exclude: true,
   maxFileSize: true,
+  decodeDepth: true,
   mirror: true,
   allowSecrets: true,
   index: true,
@@ -263,6 +267,11 @@ export function parseArchiveConfig(
     }
   }
 
+  const decodeDepth = raw.decodeDepth === undefined ? DEFAULT_DECODE_DEPTH : raw.decodeDepth;
+  if (typeof decodeDepth !== "number" || !Number.isInteger(decodeDepth) || decodeDepth < 0 || decodeDepth > MAX_DECODE_DEPTH) {
+    throw new ConfigError(`archive.decodeDepth must be a whole number from 0 to ${MAX_DECODE_DEPTH}`);
+  }
+
   if (raw.mirror !== undefined && typeof raw.mirror !== "boolean") {
     throw new ConfigError(`archive.mirror must be true or false`);
   }
@@ -295,6 +304,7 @@ export function parseArchiveConfig(
     sources,
     exclude,
     maxFileSize,
+    decodeDepth,
     mirror: raw.mirror ?? true,
     allowSecrets: stringArray(raw.allowSecrets, "archive.allowSecrets"),
     index: { extraFolders },

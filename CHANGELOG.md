@@ -11,6 +11,7 @@ release notes can credit its author.
 
 ### Added
 
+- The secret scan looks inside base64: values of 24 or more characters are decoded (`archive.decodeDepth`, default 1, up to 3; 0 is off) and the decoded text is scanned with the same rules, reported on the original line as "inside base64". Payloads of `data:image/`, `data:audio/` and `data:video/` URLs and values that are not UTF-8 text are skipped, and one file decodes at most 8 MiB (#73). By @mehmetalikaner in #PR.
 - Three short guides in `docs/guides/`: keep Claude Code sessions after 30 days,
   find API keys in transcripts, and check `CLAUDE.md`, `AGENTS.md`, skills and
   `.mcp.json`; linked from the top of the README.

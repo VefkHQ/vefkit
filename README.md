@@ -190,6 +190,7 @@ to copy, each checked by a test, are in [`examples/`](examples/).
 | `exclude` | `[]` | Extra patterns, added to the built-in list below. |
 | `allowSecrets` | `[]` | Patterns for files that are archived without a secret scan. See below. |
 | `maxFileSize` | `10MB` | Larger files are skipped. |
+| `decodeDepth` | `1` | Levels of base64 the secret scan decodes: `0` is off, `3` is the most. See [the secret scan](#the-secret-scan). |
 | `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). |
 
 Unknown keys inside `archive` or a `sources[]` entry are rejected with a
@@ -531,6 +532,21 @@ The assignment rule reads at most 64 characters of a key name on each side of
 the keyword (`api_key`, `secret`, `token`, `password`, `private_key`), which
 keeps it fast on very long lines: a single unbroken name with more than that
 around the keyword is not matched. A `.` or `-` in the name starts the count again.
+
+Base64 is looked into too, because a secret pasted as `echo … | base64` or a
+Kubernetes `Secret` does not show its plain text. A run of 24 or more base64
+characters (standard or URL-safe alphabet, with or without `=` padding) is
+decoded, and the decoded text is scanned with the same rules. The finding stays
+on the line of the original value, and its description ends with
+`(inside base64)`. `archive.decodeDepth` sets how many levels are opened: `1` by
+default (one value decoded once), up to `3` for base64 inside base64, `0` to
+switch it off. Not decoded: the payload of a `data:image/…`, `data:audio/…` or
+`data:video/…` URL (a screenshot is a file, not text), and any value that does
+not decode to UTF-8 text without control characters (an image, a hash, an
+archive). One file may produce at most 8 MiB of decoded bytes over all its
+values and levels; past that, the rest of the file is scanned as plain text
+only. Size counts even when the value turns out to be binary, so a large blob
+cannot slow a run.
 
 When you cannot edit the file (generated exports, vendor docs full of example
 tokens), list it in `archive.allowSecrets`, with the same pattern syntax as

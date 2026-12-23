@@ -155,6 +155,8 @@ export function scanPaths(
   onGitignoreNotice?: (where: string, reason: string) => void,
   /** the secret rules to scan with (custom and disabled rules from a config) */
   rules: readonly SecretRule[] = SECRET_RULES,
+  /** levels of base64 to decode (`archive.decodeDepth`) */
+  decodeDepth?: number,
 ): ScanResult {
   const baseMatcher = createExcludeMatcher(exclude, asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES);
   const credentialMatcher = createExcludeMatcher(CREDENTIAL_NAME_PATTERNS, []);
@@ -175,7 +177,7 @@ export function scanPaths(
       return;
     }
     // the same check `vefkit archive` runs: gzip is unpacked in memory first
-    const found = scanBytes(buf, MAX_FILE_SIZE, true, rules);
+    const found = scanBytes(buf, MAX_FILE_SIZE, true, rules, decodeDepth);
     // a binary or non-UTF-8 file is not counted as scanned, but a token found in it is still reported
     if (found.unscanned !== null && found.findings.length) result.secrets.push({ file: display(abs), findings: found.findings });
     if (found.unscanned !== null) {
@@ -391,7 +393,8 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     const format = parseFormat(values.format, ["text", "json", "sarif"]);
 
     // A config is read only when it is named: scan stays usable in any folder, with no surprises.
-    const secrets = values.config ? (await loadConfig(cwd, values.config)).secrets : undefined;
+    const loaded = values.config ? await loadConfig(cwd, values.config) : undefined;
+    const secrets = loaded?.secrets;
     const weakened = disabledRulesNotice(secrets);
     const rules = buildSecretRules(secrets);
     const unsupported: { where: string; pattern: string }[] = [];
@@ -409,6 +412,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
         notices.push({ where, reason });
       },
       rules,
+      loaded?.archive?.decodeDepth,
     );
     if (format === "sarif") {
       log(scanSarif(result, rules));

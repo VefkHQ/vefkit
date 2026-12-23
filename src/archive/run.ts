@@ -337,7 +337,7 @@ function archiveRepo(
   // 1. Scan what is about to enter the archive, before a single byte is written.
   const isAllowed = createAllowMatcher(config);
   const index = options.index ? new ArchiveIndex(config, plans, rules) : undefined;
-  const scan = scanPlan(plans, isAllowed, config.maxFileSize, index?.capture, rules);
+  const scan = scanPlan(plans, isAllowed, config.maxFileSize, index?.capture, rules, config.decodeDepth);
   result.secrets = scan.secrets;
   result.allowed = scan.allowed;
   result.unscanned = scan.unscanned;
@@ -390,7 +390,7 @@ function archiveRepo(
     if (change.status === "D" || isAllowed(change.path)) continue;
     const file = path.join(config.repo, change.path);
     const generated = config.sources.some((s) => s.sessions && change.path.startsWith(`${s.to}/`));
-    const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize, !generated, rules);
+    const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize, !generated, rules, config.decodeDepth);
     result.unscanned = result.unscanned.filter((u) => u.rel !== change.path);
     if (scan.unscanned) result.unscanned.push({ rel: change.path, reason: scan.unscanned });
     if (scan.findings.length) result.secrets.push({ rel: change.path, file, findings: scan.findings });

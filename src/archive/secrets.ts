@@ -1,5 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { TextDecoder } from "node:util";
+import { base64Texts, DEFAULT_DECODE_DEPTH, newDecodeBudget, type DecodeBudget } from "./base64.js";
 
 /**
  * Secret detection for `vefkit archive`.
@@ -275,6 +276,8 @@ export function scanText(
   rules: readonly SecretRule[] = SECRET_RULES,
   /** false for text the user did not write by hand, where a marker proves nothing (generated session pages, file names) */
   honorMarkers = true,
+  /** decode base64 values (levels and byte limit for this text); omitted: base64 is not looked into */
+  decode?: DecodeBudget,
 ): SecretFinding[] {
   const findings: SecretFinding[] = [];
   const lines = text.split(/\r\n|\r|\n/);
@@ -284,19 +287,19 @@ export function scanText(
     if (skip(i)) continue;
     const line = lines[i]!;
     const seen = new Set<string>();
-    const report = (rule: SecretRule, secret: string) => {
+    const report = (rule: SecretRule, secret: string, note = "") => {
       // report each secret once per line, by the most specific rule
       if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) return;
       seen.add(secret);
       findings.push({
         rule: rule.id,
-        description: rule.description,
+        description: rule.description + note,
         line: i + 1,
         preview: redact(secret),
         ...(rule.rotate ? { rotate: rule.rotate } : {}),
       });
     };
-    const scan = (text: string) => {
+    const scan = (text: string, note = "") => {
       for (const rule of rules) {
         rule.regex.lastIndex = 0;
         for (const m of text.matchAll(rule.regex)) {
@@ -305,7 +308,7 @@ export function scanText(
           // only the catch-all rule reads a path or a variable name as "not a secret";
           // a value matched by its own format (an AWS secret key may start with "/") is one
           if (rule.id === "generic-secret" && looksLikeReference(secret)) continue;
-          report(rule, secret);
+          report(rule, secret, note);
         }
       }
     };
@@ -315,6 +318,10 @@ export function scanText(
       // the same secret in its decoded spelling is not a second finding
       for (const secret of [...seen]) seen.add(plainForm(secret));
       scan(plain);
+    }
+    if (decode) {
+      // the finding stays on this line; the decoded text is only where it was found
+      for (const decoded of base64Texts(line, decode)) scan(decoded, " (inside base64)");
     }
     const wrapped = joinWrapped(lines, i, skip);
     if (!wrapped) continue;
@@ -357,6 +364,8 @@ export function scanFile(
   maxBytes: number,
   honorMarkers = true,
   rules: readonly SecretRule[] = SECRET_RULES,
+  /** how many levels of base64 to look into (0 switches it off) */
+  decodeDepth: number = DEFAULT_DECODE_DEPTH,
 ): FileScan {
   let content = buf;
   if (buf[0] === 0x1f && buf[1] === 0x8b) {
@@ -366,6 +375,7 @@ export function scanFile(
       return { findings: [], unscanned: "gzip file that is corrupt or larger than the size limit once decompressed" };
     }
   }
+  const budget = newDecodeBudget(decodeDepth);
   const text = decodeText(content);
   // One NUL byte must not switch the scan off. Token formats are ASCII, so
   // read the bytes as Latin-1 and drop the NULs, which also turns UTF-16
@@ -373,15 +383,15 @@ export function scanFile(
   // not fully scanned.
   if (text === null) {
     const readable = Buffer.from(content).toString("latin1").replaceAll("\0", "");
-    return { findings: scanText(readable, rules, honorMarkers), unscanned: "binary" };
+    return { findings: scanText(readable, rules, honorMarkers, budget), unscanned: "binary" };
   }
   // Text in another encoding (Latin-1, Windows-1252) decodes to replacement
   // characters. Token formats are ASCII, so the findings are still right, but
   // the file is counted as "not text" instead of passing as a clean scan.
   if (!isUtf16(content) && !isValidUtf8(content)) {
-    return { findings: scanText(text, rules, honorMarkers), unscanned: "not text" };
+    return { findings: scanText(text, rules, honorMarkers, budget), unscanned: "not text" };
   }
-  return { findings: scanText(text, rules, honorMarkers), unscanned: null };
+  return { findings: scanText(text, rules, honorMarkers, budget), unscanned: null };
 }
 
 const isUtf16 = (buf: Uint8Array) => (buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff);

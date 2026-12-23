@@ -224,7 +224,7 @@ export class ArchiveIndex {
     }
     const content = Buffer.from(lines.join("\n"));
     if (content.length > maxFileSize) throw new ConfigError(INDEX + " exceeds maxFileSize");
-    const findings = scanFile(content, maxFileSize, true, this.rules).findings;
+    const findings = scanFile(content, maxFileSize, true, this.rules, this.config.decodeDepth).findings;
     return { content, changed: !old?.equals(content), counts, findings };
   }
 
