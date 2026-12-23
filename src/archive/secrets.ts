@@ -153,6 +153,12 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://replicate.com/account/api-tokens",
   },
   {
+    id: "huggingface-token",
+    description: "Hugging Face access token",
+    regex: /\bhf_[A-Za-z0-9]{34,}\b/g,
+    rotate: "https://huggingface.co/settings/tokens",
+  },
+  {
     // "SG.", two parts, 69 characters in all (SendGrid support: keys are always 69 characters long)
     id: "sendgrid-key",
     description: "SendGrid API key",
