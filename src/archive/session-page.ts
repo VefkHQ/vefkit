@@ -1,13 +1,13 @@
 import type { SessionFormat } from "../config.js";
 
-const names: Record<SessionFormat, string> = {
-  "claude-code": "Claude Code", antigravity: "Antigravity", opencode: "OpenCode", muse: "Muse Code",
+export const sessionNames: Record<SessionFormat, string> = {
+  "claude-code": "Claude Code", antigravity: "Antigravity", opencode: "OpenCode", muse: "Muse Code", codex: "Codex",
 };
 
 /** Markers distinguish each reader's output, including when mirror mode is on. */
 export function sessionHeaders(format: SessionFormat = "claude-code") {
   const key = format === "claude-code" ? "claude" : format;
-  const name = names[format];
+  const name = sessionNames[format];
   return {
     page: `<!-- vefkit:${key}-session -->\n# ${name} session\n\n`,
     index: `<!-- vefkit:${key}-index -->\n# ${name} sessions\n\n`,
@@ -48,7 +48,7 @@ export class SessionPage {
     if (Number.isFinite(date.getTime())) this.date = date.toISOString();
   }
 
-  append(heading: "User" | "Assistant" | "Tool" | "Tool result", text: string, note = ""): void {
+  append(heading: "User" | "Assistant" | "Tool" | "Tool result" | "Command", text: string, note = ""): void {
     if (!text.trim() && !note) return;
     // Indented code keeps pasted Markdown, including arbitrary fences, inert.
     const body = text ? "    " + text.replace(/\r\n?|\n/g, "\n    ") + "\n\n" : "";

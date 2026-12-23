@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/VefkHQ/vefkit/main/schema/vefkit.config.schema.json",
+  "archive": {
+    "sources": [{ "from": "~/Documents/claude-transcripts", "to": "transcripts" }],
+    "exclude": ["!*.jsonl"],
+    "maxFileSize": "10MB",
+    "mirror": false
+  }
+}

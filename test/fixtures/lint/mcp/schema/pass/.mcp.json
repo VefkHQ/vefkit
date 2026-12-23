@@ -1,0 +1,36 @@
+{
+  "mcpServers": {
+    "files": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "."
+      ],
+      "env": {
+        "LOG_LEVEL": "info"
+      }
+    },
+    "tracker": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${TRACKER_TOKEN}"
+      }
+    },
+    "local": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "server.js"
+      ]
+    },
+    "events": {
+      "type": "sse",
+      "url": "https://mcp.example.com/sse"
+    },
+    "inproc": {
+      "type": "sdk"
+    }
+  }
+}

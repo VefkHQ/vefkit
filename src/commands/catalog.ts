@@ -1,8 +1,15 @@
 import { parseArgs } from "node:util";
 import { ArchiveIndex, INDEX, reportIndex } from "../archive/catalog.js";
 import { GitError, isGitRepo } from "../archive/git.js";
+import { buildSecretRules, disabledRulesNotice } from "../archive/secrets.js";
 import { ConfigError, loadConfig } from "../config.js";
-import type { Command } from "./types.js";
+import type { Command, OptionSpec } from "./types.js";
+
+const options = {
+  "dry-run": { type: "boolean", short: "n" },
+  config: { type: "string", short: "c", value: "file" },
+  help: { type: "boolean", short: "h" },
+} as const satisfies Readonly<Record<string, OptionSpec>>;
 
 export const indexCommand: Command = {
   name: "index",
@@ -20,23 +27,23 @@ Options:
 Exit codes: 0 ok, 1 secret scan blocked the index, 2 usage or config error,
             3 git or file system error`,
 
+  options,
+
   async run({ argv, cwd, log }) {
     const { values } = parseArgs({
       args: argv,
-      options: {
-        "dry-run": { type: "boolean", short: "n" },
-        config: { type: "string", short: "c" },
-        help: { type: "boolean", short: "h" },
-      },
+      options,
     });
     if (values.help) {
       log(this.usage);
       return 0;
     }
-    const { archive, file } = await loadConfig(cwd, values.config);
+    const { archive, file, secrets } = await loadConfig(cwd, values.config);
     if (!archive) throw new ConfigError(`${file} has no "archive" section`);
     if (!isGitRepo(archive.repo)) throw new GitError("archive repo is not a git repository: " + archive.repo);
-    const index = new ArchiveIndex(archive);
+    const weakened = disabledRulesNotice(secrets);
+    if (weakened) log(`! ${weakened}`);
+    const index = new ArchiveIndex(archive, undefined, buildSecretRules(secrets));
     const page = index.render();
     if (page.findings.length) {
       log("Secret scan blocked " + INDEX + ". No files were written.");

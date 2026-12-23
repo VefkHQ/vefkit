@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { main } from "../src/cli.js";
 import { closest } from "../src/closest.js";
@@ -6,16 +10,21 @@ import { commands } from "../src/commands/index.js";
 
 const names = commands.map((c) => c.name);
 const errors: string[] = [];
+const output: string[] = [];
 const originalError = console.error;
+const originalLog = console.log;
 
 // Like test/archive.test.ts, capture output into an array instead of spawning a process.
 beforeEach(() => {
   errors.length = 0;
   console.error = (...args: unknown[]) => errors.push(args.map(String).join(" "));
+  output.length = 0;
+  console.log = (...args: unknown[]) => output.push(args.map(String).join(" "));
 });
 
 afterEach(() => {
   console.error = originalError;
+  console.log = originalLog;
 });
 
 test("closest finds a real command for a close typo", () => {
@@ -61,4 +70,78 @@ test("an unrelated typo prints no suggestion and still exits 2", async () => {
   assert.equal(lines[0], 'vefkit: unknown command "zzz"');
   assert.equal(lines[1], "");
   assert.match(lines[2]!, /^vefkit \d+\.\d+\.\d+/);
+});
+
+// The exit codes below are the ones the README documents; scripts and CI jobs depend on them.
+
+test("no arguments, --help and help print every command and exit 0", async () => {
+  for (const argv of [[], ["--help"], ["-h"], ["help"]]) {
+    output.length = 0;
+    assert.equal(await main(argv), 0, argv.join(" "));
+    const lines = output.join("\n").split("\n");
+    for (const command of commands) {
+      assert.ok(lines.some((line) => line.startsWith(`  ${command.name} `) && line.endsWith(command.summary)), command.name);
+    }
+    assert.deepEqual(errors, []);
+  }
+});
+
+test("--version prints exactly the version in package.json", async () => {
+  const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
+  for (const flag of ["--version", "-V"]) {
+    output.length = 0;
+    assert.equal(await main([flag]), 0);
+    assert.deepEqual(output, [version]);
+  }
+});
+
+test("an unknown command exits 2 and says so on stderr", async () => {
+  assert.equal(await main(["nope"]), 2);
+  assert.ok(errors[0]!.startsWith('vefkit: unknown command "nope"'));
+  assert.deepEqual(output, []);
+});
+
+test("an unknown flag exits 2 and prints that command's usage", async () => {
+  const archive = commands.find((c) => c.name === "archive")!;
+  assert.equal(await main(["archive", "--no-such-flag"]), 2);
+  assert.match(errors[0]!, /^vefkit archive: .*--no-such-flag/);
+  assert.equal(errors[1], `\n${archive.usage}`);
+});
+
+test("a missing config file exits 2, and an archive repo that is not a git repository exits 3", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-cli-"));
+  assert.equal(await main(["archive", "--config", path.join(dir, "missing.json")]), 2);
+  assert.match(errors.join("\n"), /^vefkit archive: /);
+
+  // GIT_CEILING_DIRECTORIES keeps git from finding a repository above the temp folder
+  const ceiling = process.env.GIT_CEILING_DIRECTORIES;
+  process.env.GIT_CEILING_DIRECTORIES = path.dirname(dir);
+  try {
+    mkdirSync(path.join(dir, "notes"));
+    mkdirSync(path.join(dir, "plain-folder"));
+    writeFileSync(path.join(dir, "notes", "a.md"), "note\n");
+    const config = path.join(dir, "vefkit.config.json");
+    writeFileSync(config, JSON.stringify({ archive: { repo: "plain-folder", sources: [{ from: "notes", to: "notes" }] } }));
+    errors.length = 0;
+    assert.equal(await main(["archive", "--config", config]), 3);
+    assert.match(errors[0]!, /^vefkit archive: archive repo is not a git repository/);
+  } finally {
+    if (ceiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
+    else process.env.GIT_CEILING_DIRECTORIES = ceiling;
+  }
+});
+
+test("every command prints its own usage for --help and exits 0", async () => {
+  for (const command of commands) {
+    output.length = 0;
+    assert.equal(await main([command.name, "--help"]), 0, command.name);
+    assert.deepEqual(output, [command.usage], command.name);
+  }
+});
+
+// The same smoke test CI runs after the build. Without a build there is nothing to run.
+test("the built CLI runs as a program", { skip: existsSync("dist/cli.js") ? false : "dist/ is not built" }, () => {
+  // main() must run here, where the file is the entry point, and not when a test imports it
+  const printed = execFileSync(process.execPath, ["dist/cli.js", "--version"], { encoding: "utf8" });
+  assert.equal(printed.trim(), (JSON.parse(readFileSync("package.json", "utf8")) as { version: string }).version);
 });

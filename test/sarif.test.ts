@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { SECRET_RULES } from "../src/archive/secrets.js";
+import { archiveCommand } from "../src/commands/archive.js";
+import { lintCommand } from "../src/commands/lint.js";
+import { scanCommand } from "../src/commands/scan.js";
+import type { Command } from "../src/commands/types.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { artifactUri, fingerprint, SARIF_SCHEMA } from "../src/sarif.js";
+import { validateSchema, type JsonSchema } from "./helpers/json-schema.js";
+
+// git needs an identity to commit; keep the tests independent of the machine's config
+Object.assign(process.env, {
+  GIT_AUTHOR_NAME: "vefkit test",
+  GIT_AUTHOR_EMAIL: "test@vefkit.invalid",
+  GIT_COMMITTER_NAME: "vefkit test",
+  GIT_COMMITTER_EMAIL: "test@vefkit.invalid",
+  GIT_CONFIG_GLOBAL: path.join(tmpdir(), "vefkit-no-global-gitconfig"),
+  GIT_CONFIG_NOSYSTEM: "1",
+});
+
+// assembled at runtime so no token-shaped string sits in the repository
+const FAKE_TOKEN = "ghp" + "_" + "aB3dE6gH9".repeat(4);
+const schema = JSON.parse(readFileSync(path.join("test", "fixtures", "sarif", "sarif-schema-2.1.0.json"), "utf8")) as JsonSchema;
+
+function write(file: string, content: string): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, content);
+}
+
+interface Sarif {
+  $schema: string;
+  version: string;
+  runs: {
+    tool: { driver: { name: string; version: string; rules: { id: string; helpUri?: string }[] } };
+    results: {
+      ruleId: string;
+      ruleIndex: number;
+      level: string;
+      message: { text: string };
+      locations: { physicalLocation: { artifactLocation: { uri: string; uriBaseId?: string }; region?: { startLine: number; startColumn?: number } } }[];
+      partialFingerprints: Record<string, string>;
+    }[];
+  }[];
+}
+
+/** Runs a command with `--format sarif`, checks the output against the SARIF schema, and returns it. */
+async function sarif(command: Command, cwd: string, argv: string[]): Promise<{ code: number; doc: Sarif; raw: string }> {
+  const lines: string[] = [];
+  const code = await command.run({ argv: [...argv, "--format", "sarif"], cwd, log: (line) => lines.push(line) });
+  assert.equal(lines.length, 1, "exactly one document and nothing else");
+  const doc = JSON.parse(lines[0]!) as Sarif;
+  assert.deepEqual(validateSchema(doc, schema), []);
+  assert.ok(!lines[0]!.includes(FAKE_TOKEN), "the secret value is in the SARIF output");
+  return { code, doc, raw: lines[0]! };
+}
+
+test("the schema validator rejects a document that is not SARIF", () => {
+  assert.deepEqual(validateSchema({ version: "2.1.0", runs: [] }, schema), []);
+  assert.ok(validateSchema({ version: "2.0.0", runs: [] }, schema).length > 0);
+  assert.ok(validateSchema({ version: "2.1.0" }, schema).some((p) => p.includes('missing "runs"')));
+  const badLine = { version: "2.1.0", runs: [{ tool: { driver: { name: "x" } }, results: [{ message: { text: "m" }, locations: [{ physicalLocation: { region: { startLine: 0 } } }] }] }] };
+  assert.ok(validateSchema(badLine, schema).some((p) => p.includes("startLine")));
+  assert.ok(validateSchema({ version: "2.1.0", runs: [{ tool: { driver: {} } }] }, schema).some((p) => p.includes('missing "name"')));
+});
+
+test("scan --format sarif: valid SARIF with rules, one result per finding and stable fingerprints", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-sarif-"));
+  write(path.join(dir, "notes/a b.md"), `one\ntoken ${FAKE_TOKEN}\n`);
+  write(path.join(dir, "clean.md"), "nothing\n");
+  const { code, doc } = await sarif(scanCommand, dir, []);
+  assert.equal(code, 1);
+  assert.deepEqual([doc.$schema, doc.version, doc.runs.length], [SARIF_SCHEMA, "2.1.0", 1]);
+  const run = doc.runs[0]!;
+  assert.equal(run.tool.driver.name, "vefkit");
+  assert.match(run.tool.driver.version, /^\d+\.\d+\.\d+/);
+  assert.deepEqual(run.tool.driver.rules.map((rule) => rule.id), SECRET_RULES.map((rule) => rule.id));
+  assert.equal(run.results.length, 1);
+  const result = run.results[0]!;
+  assert.equal(result.ruleId, "github-token");
+  assert.equal(run.tool.driver.rules[result.ruleIndex]!.id, "github-token");
+  assert.equal(result.level, "error");
+  assert.match(result.message.text, /^GitHub token: ghp_\*{8} \(40 chars\)\./);
+  assert.deepEqual(result.locations[0]!.physicalLocation, {
+    artifactLocation: { uri: "notes/a%20b.md", uriBaseId: "%SRCROOT%" },
+    region: { startLine: 2 },
+  });
+  assert.deepEqual(result.partialFingerprints, { "vefkitSecret/v1": fingerprint("github-token", "notes/a b.md", 2) });
+  // a second run gives the same fingerprint; another line gives another one
+  assert.deepEqual((await sarif(scanCommand, dir, [])).doc.runs[0]!.results[0]!.partialFingerprints, result.partialFingerprints);
+  assert.notEqual(fingerprint("github-token", "notes/a b.md", 3), fingerprint("github-token", "notes/a b.md", 2));
+  assert.equal(fingerprint("r", "a\\b.md", 1), fingerprint("r", "a/b.md", 1));
+
+  const clean = await sarif(scanCommand, dir, ["clean.md"]);
+  assert.deepEqual([clean.code, clean.doc.runs[0]!.results], [0, []]);
+});
+
+test("archive --format sarif: paths are relative to the archive repo, and a name finding has no region", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "vefkit-sarif-archive-"));
+  const repo = path.join(root, "archive");
+  mkdirSync(repo);
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+  write(path.join(root, "notes", "a.md"), `token ${FAKE_TOKEN}\n`);
+  write(path.join(repo, "vefkit.config.json"), JSON.stringify({ archive: { sources: [{ from: "../notes", to: "notes" }] } }));
+  const blocked = await sarif(archiveCommand, repo, ["--dry-run"]);
+  assert.equal(blocked.code, 1);
+  assert.deepEqual(blocked.doc.runs[0]!.results.map((r) => r.locations[0]!.physicalLocation), [
+    { artifactLocation: { uri: "notes/a.md", uriBaseId: "%SRCROOT%" }, region: { startLine: 1 } },
+  ]);
+
+  writeFileSync(path.join(root, "notes", "a.md"), "clean\n");
+  write(path.join(root, "notes", `${FAKE_TOKEN}.md`), "x\n");
+  const named = await sarif(archiveCommand, repo, ["--dry-run"]);
+  assert.equal(named.code, 1);
+  const location = named.doc.runs[0]!.results[0]!.locations[0]!.physicalLocation;
+  assert.deepEqual(location, { artifactLocation: { uri: "notes/********.md", uriBaseId: "%SRCROOT%" } });
+  assert.match(named.doc.runs[0]!.results[0]!.message.text, /in the file or folder name/);
+});
+
+test("lint --format sarif: rules carry their default level, results their line and column", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-sarif-lint-"));
+  write(path.join(dir, "CLAUDE.md"), `# A\n\nSee @docs/missing.md.\n\n## T\n\n## T\n\ntoken ${FAKE_TOKEN}\n`);
+  // memory/duplicate-heading is advisory, so it runs only when the config gives it a severity
+  write(path.join(dir, "vefkit.config.json"), JSON.stringify({ lint: { rules: { "memory/duplicate-heading": "warning" } } }));
+  const { code, doc } = await sarif(lintCommand, dir, []);
+  assert.equal(code, 1);
+  const run = doc.runs[0]!;
+  assert.deepEqual(run.tool.driver.rules.map((rule) => rule.id), LINT_RULES.map((rule) => rule.id));
+  assert.deepEqual(
+    run.results.map((r) => [r.ruleId, r.level, r.locations[0]!.physicalLocation.region]),
+    [
+      ["memory/broken-reference", "error", { startLine: 3, startColumn: 5 }],
+      ["memory/duplicate-heading", "warning", { startLine: 7, startColumn: 1 }],
+      ["memory/no-secrets", "error", { startLine: 9, startColumn: 1 }],
+    ],
+  );
+  assert.equal(run.results[0]!.locations[0]!.physicalLocation.artifactLocation.uri, "CLAUDE.md");
+  const empty = await sarif(lintCommand, mkdtempSync(path.join(tmpdir(), "vefkit-sarif-empty-")), []);
+  assert.deepEqual([empty.code, empty.doc.runs[0]!.results], [0, []]);
+});
+
+test("artifactUri encodes segments and turns an absolute path into a file URI", () => {
+  assert.deepEqual(artifactUri("a b/c#d.md"), { uri: "a%20b/c%23d.md", uriBaseId: "%SRCROOT%" });
+  assert.deepEqual(artifactUri("a\\b.md"), { uri: "a/b.md", uriBaseId: "%SRCROOT%" });
+  const absolute = artifactUri(path.resolve("/tmp/x y.md"));
+  assert.match(absolute.uri, /^file:\/\/\/.*x%20y\.md$/);
+  assert.equal(absolute.uriBaseId, undefined);
+});
+
+test("the README shows a workflow that uploads the SARIF file", () => {
+  const readme = readFileSync("README.md", "utf8");
+  assert.match(readme, /--format sarif > vefkit\.sarif/);
+  assert.match(readme, /github\/codeql-action\/upload-sarif@[0-9a-f]{40}/);
+  assert.match(readme, /security-events: write/);
+});

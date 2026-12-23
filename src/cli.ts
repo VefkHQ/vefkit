@@ -1,20 +1,11 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { GitError } from "./archive/git.js";
 import { closest } from "./closest.js";
 import { commands } from "./commands/index.js";
 import { ConfigError } from "./config.js";
-
-function version(): string {
-  // dist/cli.js looks one level up; the test build (.test-build/src/cli.js) looks two.
-  const url = ["../package.json", "../../package.json"]
-    .map((path) => new URL(path, import.meta.url))
-    .find((candidate) => existsSync(candidate));
-  if (!url) throw new Error("vefkit: cannot find package.json");
-  const pkg = JSON.parse(readFileSync(url, "utf8")) as { version: string };
-  return pkg.version;
-}
+import { version } from "./version.js";
 
 function help(): string {
   const width = Math.max(...commands.map((c) => c.name.length));

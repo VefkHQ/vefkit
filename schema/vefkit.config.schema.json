@@ -12,7 +12,9 @@
     "archive": {
       "description": "Settings for \"vefkit archive\".",
       "type": "object",
-      "required": ["sources"],
+      "required": [
+        "sources"
+      ],
       "additionalProperties": false,
       "properties": {
         "repo": {
@@ -26,16 +28,45 @@
           "minItems": 1,
           "items": {
             "type": "object",
-            "required": ["from", "to"],
-            "dependencies": { "toolResultLines": ["sessions"], "sessionFormat": ["sessions"] },
-            "if": { "required": ["toolResultLines"] },
-            "then": { "properties": { "sessionFormat": { "enum": ["claude-code"] } } },
+            "required": [
+              "to"
+            ],
+            "dependencies": {
+              "toolResultLines": [
+                "sessions"
+              ],
+              "sessionFormat": [
+                "sessions"
+              ]
+            },
+            "if": {
+              "required": [
+                "toolResultLines"
+              ]
+            },
+            "then": {
+              "properties": {
+                "sessionFormat": {
+                  "enum": [
+                    "claude-code"
+                  ]
+                }
+              }
+            },
             "additionalProperties": false,
             "properties": {
               "from": {
-                "description": "Folder to copy from. \"~\" and paths relative to the config file work. A missing folder is skipped with a note.",
+                "description": "Folder to copy from. \"~\" and paths relative to the config file work. A missing folder is skipped with a note. Each source needs \"from\" or \"preset\", not both.",
                 "type": "string",
                 "minLength": 1
+              },
+              "preset": {
+                "description": "A known tool instead of a path. \"claude-code\" archives Claude Code sessions as Markdown from its projects folder (CLAUDE_CONFIG_DIR is honoured); \"codex\" archives Codex sessions from $CODEX_HOME/sessions (default ~/.codex/sessions). Not together with \"from\", \"sessions\" or \"sessionFormat\".",
+                "type": "string",
+                "enum": [
+                  "claude-code",
+                  "codex"
+                ]
               },
               "to": {
                 "description": "Folder inside the archive repo, relative, with \"/\" between segments. Must stay inside the repo.",
@@ -45,12 +76,20 @@
               "sessions": {
                 "description": "Convert sessions to Markdown and a folder index instead of copying this folder.",
                 "type": "string",
-                "enum": ["markdown"]
+                "enum": [
+                  "markdown"
+                ]
               },
               "sessionFormat": {
-                "description": "Input for Markdown conversion. Use an Antigravity brain folder or a folder of OpenCode or Muse Code JSON exports.",
+                "description": "Input for Markdown conversion. Use an Antigravity brain folder, a folder of OpenCode or Muse Code JSON exports, or a Codex sessions folder.",
                 "type": "string",
-                "enum": ["claude-code", "antigravity", "opencode", "muse"],
+                "enum": [
+                  "claude-code",
+                  "antigravity",
+                  "opencode",
+                  "muse",
+                  "codex"
+                ],
                 "default": "claude-code"
               },
               "toolResultLines": {
@@ -70,24 +109,285 @@
         "exclude": {
           "description": "Extra exclude patterns (gitignore-like), added to the built-in list. A \"!\" pattern re-includes a file, except protected files such as .env and key files.",
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": []
         },
         "allowSecrets": {
           "description": "Patterns, relative to a source root, for files that are archived without a secret scan.",
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": []
         },
         "maxFileSize": {
           "description": "Files larger than this are skipped. A size such as \"10MB\" or \"500KB\", or a number of bytes.",
-          "type": ["string", "number"],
+          "type": [
+            "string",
+            "number"
+          ],
           "default": "10MB"
         },
         "mirror": {
           "description": "Delete archive files whose source file is gone (like rsync --delete).",
           "type": "boolean",
           "default": true
+        },
+        "index": {
+          "description": "Options for the INDEX.md pages.",
+          "type": "object",
+          "properties": {
+            "extraFolders": {
+              "description": "Folders in the repo, relative to its root, that the index lists although no source writes them (for example, notes kept by hand). Must not overlap a source target.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "lint": {
+      "description": "Settings for \"vefkit lint\".",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rules": {
+          "description": "Rule id to \"off\", \"warning\" or \"error\", or to [severity, { options }] for a rule that takes options.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "no-secrets": {
+              "description": "A credential is written in a skill, a settings file or a .claude Markdown file. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "memory/broken-reference": {
+              "description": "An @import or a relative link points to a file that does not exist. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "memory/too-long": {
+              "description": "The file is longer than maxLines (default 400): long memory files are followed less reliably. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "memory/no-secrets": {
+              "description": "A credential is written in a memory file, which every session loads. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "memory/duplicate-heading": {
+              "description": "The same heading appears twice at one level of the same section. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "memory/dead-command": {
+              "description": "A command names an npm script that the nearest package.json does not have. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "skill/frontmatter": {
+              "description": "SKILL.md needs frontmatter that can be read, with a name and a description. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "skill/name-mismatch": {
+              "description": "The skill name must be kebab-case and equal to its folder name. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "skill/vague-description": {
+              "description": "The description is short or never says when to use the skill, so the model cannot pick it. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "skill/broken-link": {
+              "description": "A relative link or a bundled file named in the skill does not exist. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "skill/too-long": {
+              "description": "The SKILL.md body is longer than maxLines (default 500): move detail into bundled files. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "skill/frontmatter-whitespace": {
+              "description": "Trailing whitespace in the SKILL.md frontmatter, or no newline at the end of the file. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "mcp/invalid-json": {
+              "description": ".mcp.json is not valid JSON, so no server in it loads. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "mcp/schema": {
+              "description": "A server entry has neither command nor url, or a field has the wrong type. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "mcp/hard-coded-secret": {
+              "description": "A credential is written into .mcp.json; reference an environment variable with ${VAR} instead. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "mcp/command-not-found": {
+              "description": "A server command is not on PATH on this machine (npx, uvx and docker are not checked). Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "mcp/insecure-url": {
+              "description": "A server url uses http:// or ws:// for a host other than localhost, so traffic and tokens are not encrypted. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "mcp/duplicate-server": {
+              "description": "A server name appears twice under mcpServers: only the last entry is used. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "security/invisible-unicode": {
+              "description": "Invisible characters (zero-width, bidirectional controls, Unicode tags) can hide instructions from a reviewer. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "security/pipe-to-shell": {
+              "description": "A command downloads a script and runs it in one step (curl … | sh), so its content is never reviewed. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "security/risky-env": {
+              "description": "An env entry changes how programs load code (LD_PRELOAD, NODE_OPTIONS, GIT_SSH_COMMAND …). Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "security/html-comment-instructions": {
+              "description": "An HTML comment holds instructions: hidden in the rendered file, still readable by an agent. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "security/remote-instructions": {
+              "description": "The file tells the agent to fetch a URL and follow what it finds, so whoever controls the URL controls the agent. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "secrets": {
+      "description": "Custom and disabled secret rules, for \"vefkit archive\", \"vefkit index\" and \"vefkit scan --config\".",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "disabledRules": {
+          "description": "Ids of built-in rules to switch off (see \"vefkit rules\"). Every run prints which rules are disabled.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "allowPatterns": {
+          "description": "Regular expressions (at most 200 characters each, no flags). A finding whose value matches one is dropped and counted in the run summary. A pattern that is too wide hides real secrets.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "default": []
+        },
+        "rules": {
+          "description": "Your own secret rules, checked after the built-in ones.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "description",
+              "pattern"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "description": "Kebab-case id, different from every built-in rule id.",
+                "type": "string",
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              "description": {
+                "description": "Shown in findings, for example \"ACME internal key\".",
+                "type": "string",
+                "minLength": 1
+              },
+              "pattern": {
+                "description": "JavaScript regular expression source. It must not match the empty string.",
+                "type": "string",
+                "minLength": 1
+              },
+              "flags": {
+                "description": "Only \"i\" (ignore case) is allowed.",
+                "type": "string",
+                "enum": [
+                  "",
+                  "i"
+                ]
+              }
+            }
+          }
         }
       }
     }

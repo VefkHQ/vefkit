@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "a": { "command": "no-such-server-binary" },
+    "b": { "command": "./bin/missing" }
+  }
+}

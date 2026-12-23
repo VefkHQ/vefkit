@@ -37,11 +37,15 @@ function buildSamples(): Record<string, Sample> {
   const urlPassword = rep(MIXED, 16);
   const genericValue = rep(MIXED, 24);
   const discordToken = rep(MIXED + "_-", 68);
+  const curlPassword = rep(MIXED, 18);
+  const bearer = rep(MIXED + "._~", 40);
+  const awsSecret = rep("wJalrXUtnFEMI/K7MDENG+bPxRfiCY", 40);
   const raw: Record<string, { text: string; secret?: string }> = {
     "private-key": { text: `-----BEGIN ${"RSA"} PRIVATE KEY-----` },
     "aws-access-key": { text: "AKIA" + rep("Q7ZX2M4N", 16) },
     "github-token": { text: "ghp" + "_" + rep(MIXED, 36) },
     "gitlab-token": { text: "glp" + "at-" + rep(MIXED + "_-", 20) },
+    "aws-secret-key": { text: "aws_secret_" + "access_key = " + awsSecret, secret: awsSecret },
     "anthropic-key": { text: "sk-" + "ant-" + "api03-" + rep(MIXED, 40) },
     "openai-key": { text: "sk-" + "proj-" + rep(MIXED, 40) },
     "google-api-key": { text: "AIza" + rep(MIXED, 35) },
@@ -59,6 +63,11 @@ function buildSamples(): Record<string, Sample> {
       text: "https://" + "discord.com" + "/api/webhooks/" + "123456789012345678/" + discordToken,
       secret: discordToken,
     },
+    "openrouter-key": { text: "sk-" + "or-v1-" + rep("0a1b2c3d4e5f6789", 64) },
+    "replicate-token": { text: "r8" + "_" + rep(MIXED, 37) },
+    "sendgrid-key": { text: "SG" + "." + rep(MIXED + "_-", 22) + "." + rep(MIXED + "_-", 43) },
+    "curl-user-password": { text: "curl -u " + "admin:" + curlPassword + " https://api.internal/v1", secret: curlPassword },
+    "bearer-token": { text: "Authorization: " + "Bearer " + bearer, secret: bearer },
     jwt: { text: "eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30) },
     "url-credentials": {
       text: "postgres" + "://" + "admin:" + urlPassword + "@" + "db.internal:5432/app",

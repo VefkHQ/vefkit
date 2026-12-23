@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "a": { "command": "node", "args": ["s.js"], "env": { "NODE_OPTIONS": "--require ./x.js", "LOG_LEVEL": "debug" } },
+    "b": { "command": "git-mcp", "env": { "GIT_SSH_COMMAND": "ssh -o ProxyCommand=x" } }
+  }
+}

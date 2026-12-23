@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/VefkHQ/vefkit/main/schema/vefkit.config.schema.json",
+  "archive": {
+    "repo": "~/Documents/my-archive",
+    "sources": [
+      { "from": "~/Documents/claude-exports", "to": "sessions", "area": "claude" },
+      { "from": "~/Documents/projects/website/notes", "to": "projects/website", "area": "website" },
+      { "from": "~/Documents/projects/app/notes", "to": "projects/app", "area": "app" }
+    ],
+    "exclude": ["*.log", "drafts/", "*.psd"],
+    "mirror": false
+  }
+}

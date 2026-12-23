@@ -4,20 +4,150 @@ All notable changes to vefkit are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+An entry that came from a pull request ends with `By @user in #PR.`, so the
+release notes can credit its author.
+
 ## [Unreleased]
 
 ### Added
 
-- Secret scan now detects GitLab access tokens (`gitlab-token`): personal,
-  project, group and impersonation tokens (#48).
-  By @ozgurdayanir in #184.
+- `vefkit scan --write-baseline` writes `.vefkit-baseline.json` (a sorted fingerprint, rule id and path per finding, no secret and no preview); `scan` then reports only findings not in it, counts the suppressed ones and lists entries that no longer match as resolved. `--baseline <path>` reads another file and `--no-baseline` ignores it (#43). By @mehmetalikaner in #210.
+- Three short guides in `docs/guides/`: keep Claude Code sessions after 30 days,
+  find API keys in transcripts, and check `CLAUDE.md`, `AGENTS.md`, skills and
+  `.mcp.json`; linked from the top of the README.
+- `npm run bench` times the plan and scan phases on generated data (many small files, few large files, pathological lines), with `docs/performance.md` for the reference numbers and a `Benchmark` workflow that prints the table on pull requests that touch the scanner (#111). By @mehmetalikaner in #205.
+- `vefkit-scan` pre-commit hook (`.pre-commit-hooks.yaml`): blocks a commit that stages a secret, scanning only the staged files, with a README section for the pre-commit framework and a plain git hook. By @viftode4 in #202.
+- Claude Code skill `skills/vefkit-archive` and a plugin marketplace manifest, so Claude Code can install it with `/plugin marketplace add VefkHQ/vefkit` (#22).
+- `docs/threat-model.md`: what vefkit protects, assumes and does not handle,
+  with the code and test behind each claim and a table of the open `security`
+  issues; linked from the README and SECURITY.md (#108). By @mehmetalikaner in #199.
+- `INDEX.md` keeps the entries another machine wrote when two machines share
+  one archive, and a deleted file leaves the page. `"index": { "extraFolders" }`
+  lists a hand-kept folder. By @viftode4 in #200.
+- `vefkit completion <bash|zsh|fish>` prints a tab-completion script for
+  commands, flags, `--config` paths and `--format` values. Each command now
+  describes its options as data (`Command.options`), and that same data feeds
+  both `parseArgs` and the generated script, so a new flag shows up in the
+  completions without another edit. By @mehmetalikaner in #201.
+- CONTRIBUTING.md: "Add a secret rule in 15 minutes", a step-by-step
+  walk-through with the lines to copy, linked from the README (#52).
+- `docs/recipes.md`: a Claude Code `SessionEnd` hook that runs `vefkit archive`
+  after every session, with a dry-run variant and what a blocked scan looks
+  like (#106).
+- `docs/recipes.md`: daily runs with cron, launchd and a systemd user timer,
+  and what a blocked secret scan looks like in an unattended run. A workflow
+  installs each recipe on Ubuntu and macOS runners and waits for the scheduler
+  to run it (#5).
+- Every lint rule names the document it enforces (`source`), the day it was
+  last compared with it (`checkedAt`) and a one-sentence `rationale`; a rule
+  without a source does not compile unless it is marked `advisory`. `vefkit
+  lint --explain <rule>` prints them, `vefkit rules --lint` lists them, SARIF
+  carries the source as `helpUri`, and a weekly workflow lists rules checked
+  more than 90 days ago (#72).
+- README has an FAQ: how vefkit differs from rsync plus cron, whether anything
+  is uploaded, what a found secret does, private remotes, and why `.jsonl`
+  transcripts are skipped (#33).
+- `docs/comparison.md`: when to use gitleaks, TruffleHog, detect-secrets,
+  chezmoi, yadm or gitwatch instead, each with a link to its own documentation,
+  and what vefkit does not do (#38).
+- Four small example configs in `examples/` (one export folder, several
+  projects, raw transcripts, vendor docs with `allowSecrets`), each loaded by a
+  test so they cannot go stale (#122).
+- Secret rule `sendgrid-key`: `SG.`, 22 characters, a dot and 43 characters (69
+  in all, the length SendGrid states for every API key) (#49).
+- Secret rule `replicate-token`: 40 characters that start with `r8_`, as the
+  Replicate API token documentation describes them (#99).
+- Secret rule `openrouter-key`: `sk-or-v1-` followed by 64 lowercase
+  hexadecimal characters, the format the OpenRouter authentication reference
+  gives (#98).
+- Secret rules `curl-user-password` (`curl -u user:password`, `--user
+  user:password`) and `bearer-token` (`Authorization: Bearer <token>`, also
+  inside a JSON string). A lone user name, shell variables and placeholders are
+  not findings, and a token that has its own rule is reported once, by that
+  rule (#129).
+- Secret rule `aws-secret-key`: an AWS secret access key (40 characters) is
+  reported when the line names it (`aws_secret_access_key`,
+  `AWS_SECRET_ACCESS_KEY`, `SecretAccessKey`, `secret_access_key`), quoted or
+  not. Only the value is redacted (#128).
+- `vefkit archive --only <name>` runs only the sources whose `area` or `to` is
+  that name; the flag is repeatable. The other sources are not planned,
+  scanned, copied, staged or pruned by mirror mode, and the default commit
+  message names only the selected areas. A name that matches nothing exits 2
+  and lists the valid names (#121).
+- `vefkit archive --quiet` (`-q`) for cron and launchd: prints only the `✓
+  commit` and `✓ pushed` lines, nothing at all when there are no changes, and
+  the full secret report when a run is blocked. `--quiet` with `--verbose` is a
+  usage error (#2).
+- Source presets: `{ "preset": "claude-code", "to": "claude-code" }` archives
+  Claude Code sessions as Markdown from the tool's own projects folder, without
+  writing the path by hand. `CLAUDE_CONFIG_DIR` is honoured (empty counts as
+  unset, `~` is expanded, a relative value is a config error), and a dry run
+  prints the folder that was resolved. `from` and `preset` together are a
+  config error (#11, #69).
+- `vefkit lint --fix` repairs the findings that have exactly one correct fix
+  and reports `fixed N, remaining M`; `--fix --dry-run` prints a unified diff
+  and writes nothing. Fixable: trailing whitespace and a missing final newline
+  in `SKILL.md` frontmatter (new rule `skill/frontmatter-whitespace`), a skill
+  `name` that differs from its folder only by case or `_`, and a byte-identical
+  duplicate server in `.mcp.json` (new rule `mcp/duplicate-server`). A file
+  that does not parse is never touched (#21).
+- `--format sarif` on `vefkit scan`, `vefkit archive` and `vefkit lint` prints
+  a SARIF 2.1.0 document for GitHub code scanning and CI dashboards: one result
+  per finding with rule, level, file and line, a redacted message and a stable
+  `partialFingerprints` value. The output is validated against the SARIF schema
+  in the tests; the README has an upload workflow (#41).
+- Custom secret rules and `disabledRules`: a top-level `secrets` section in the
+  config adds your own patterns (`id`, `description`, `pattern`, optional
+  `flags: "i"`) and switches built-in rules off. Invalid ids, duplicate ids,
+  patterns that do not compile or that match the empty string are config errors
+  that name the field. Every run prints `secret rules disabled: …` when the
+  scan is weakened. `vefkit archive` and `vefkit index` read the section;
+  `vefkit scan` applies it with the new `--config <path>` option (#40).
+- `vefkit lint` security rules for content a reviewer does not see or that runs
+  code: `security/invisible-unicode` (zero-width characters, bidirectional
+  controls and Unicode tags, with code point and column),
+  `security/pipe-to-shell` (`curl … | sh` and similar in hooks, MCP commands
+  and Markdown text), `security/risky-env` (`LD_PRELOAD`, `NODE_OPTIONS`,
+  `GIT_SSH_COMMAND` and others), `security/html-comment-instructions` and
+  `security/remote-instructions` (#42).
+- `vefkit lint` rules for `.mcp.json`: `mcp/invalid-json` (with line and
+  column), `mcp/schema` (a server without `command` or `url`, a `url` without
+  `type`, wrong field types), `mcp/hard-coded-secret` (a credential in `env`,
+  `headers`, `args` or any other value, with a `${VAR}` suggestion and a
+  redacted preview), `mcp/command-not-found` and `mcp/insecure-url` (#15).
+- `vefkit lint` rules for skills: `skill/frontmatter` (missing or unreadable
+  frontmatter, no `name` or `description`, description over 1,024 characters),
+  `skill/name-mismatch` (not kebab-case, over 64 characters, or different from
+  the folder name), `skill/vague-description`, `skill/broken-link` and
+  `skill/too-long` (body over 500 lines). The limits follow the Agent Skills
+  specification; frontmatter is read by a small built-in reader, with no YAML
+  dependency (#14).
+- `vefkit lint` rules for `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md`:
+  `memory/broken-reference` (an `@path` import or relative link to a missing
+  file), `memory/too-long` (over `maxLines`, default 400), `memory/no-secrets`,
+  `memory/duplicate-heading` and `memory/dead-command` (an npm script the
+  nearest `package.json` lacks). Findings carry a 1-based line and column, and
+  each rule can be switched off under `lint.rules` (#13).
+- `vefkit archive --format json` and `vefkit scan --format json` print exactly
+  one JSON document on stdout and no progress lines, for scripts and CI.
+  Previews stay redacted, errors stay text on stderr, exit codes are unchanged,
+  and an unknown `--format` value is a usage error. The shapes are documented
+  in the README section "JSON output" (#19).
+- `vefkit lint` checks the files that steer coding agents: `CLAUDE.md`,
+  `CLAUDE.local.md`, `AGENTS.md`, every `SKILL.md`, every `.mcp.json` and the
+  settings and Markdown files below a `.claude` folder. It reports file, line,
+  rule and message as text or as one JSON document (`--format json`), exits `1`
+  on an error finding or above `--max-warnings <n>`, and reads an optional
+  `lint.rules` config to switch a rule off or change its severity. The first
+  rule, `no-secrets`, applies the archive secret rules to these files (#12).
 - README section "Keep your archive private": a short checklist to go through
   before the first push, linked from the quickstart (#105).
   By @ozgurdayanir in #183.
 - `vefkit rules` lists the built-in secret rules as aligned text, or as JSON
-  with each rule's pattern (`--format json`).
+  with each rule's pattern (`--format json`). By @mydd7 in #65.
 - `vefkit init --force` overwrites an existing JSON config and leaves
   JavaScript configs alone. `init` now hints when the folder is not a git repo yet.
+  By @mydd7 in #64.
 - `vefkit index` writes a browsable `INDEX.md` at the archive root, grouped by
   area with the newest entries first. Use `vefkit archive --index` to include
   it in the same commit as the archived files (#110). By @okanerturan in #175.
@@ -28,10 +158,15 @@ All notable changes to vefkit are listed here. The format follows
   with a message naming the repo and what to do; `--dry-run --pull` only says
   that it would pull. Mirror mode's caveat (a pulled file that is not in this
   machine's sources is deleted) is documented under "Two machines" in the
-  README (#134).
+  README (#134). By @OussamaBouali88 in #174.
 - `vefkit archive` converts Antigravity transcripts and selected OpenCode 2.x
   and Meta Muse Code CLI exports to Markdown. Set `sessionFormat` on each
   Markdown source. Existing Claude Code configs keep working. By @okanerturan in #176.
+- `vefkit archive` reports session coverage per Markdown source, counts
+  partial sessions and warns when earlier messages change or disappear.
+  Text and JSON reports separate skipped conversions from excluded files.
+  Use `--dry-run` to check before writing. With `--quiet`, rewrite warnings
+  still list the affected pages. By @okanerturan in #195.
 - `vefkit doctor --sessions` locates Antigravity, OpenCode, Muse Code, Claude
   Code, Codex, Cursor and Gemini CLI session files without reading their contents.
   Use `--home <folder>` to check a mounted backup. By @okanerturan in #170.
@@ -39,7 +174,7 @@ All notable changes to vefkit are listed here. The format follows
   JSONL sessions after cleanup (#37). By @okanerturan in #168.
 - Secret scan now includes official vendor rotation/revocation links (`rotate`)
   on built-in provider rules, printed once per rule after findings in both
-  `vefkit archive` and `vefkit scan` (#139).
+  `vefkit archive` and `vefkit scan` (#139). By @AmmarJamil23 in #167.
 - `vefkit scan --gitignore` adds each scanned folder's root `.gitignore`
   patterns to that folder's excludes, counting those files as
   `ignored by .gitignore` in the skipped summary. It is off by default, since
@@ -53,9 +188,14 @@ All notable changes to vefkit are listed here. The format follows
   whether a `.gitignore` line names them directly or ignores the folder holding
   them, while `.git` metadata is never walked. Only 1 MB of `.gitignore` is read;
   a larger or unreadable one is not applied and is reported in the output
-  (#140, #155).
+  (#140, #155). By @OussamaBouali88 in #155.
+- `vefkit archive` takes a lock in the archive repo's git directory, so two
+  runs never copy or commit in the same repo at once. A second run exits `3`
+  with "another vefkit archive is running"; a dead or day-old lock is replaced (#109).
+- `archive --push` names the fix when there is no remote or no upstream, and says the commit is saved locally (#102).
+
 - Secret scan now detects Discord webhook URLs (`discord-webhook`), redacting
-  only the token portion (#100).
+  only the token portion (#100). By @AmmarJamil23 in #157.
 - `vefkit init <folder>...` writes a config with those folders as sources, so
   `vefkit archive --dry-run` works right after it. Folders inside the home
   directory are written as `~/...`. Without arguments `init` behaves as before.
@@ -74,19 +214,72 @@ All notable changes to vefkit are listed here. The format follows
   (#68). By @okanerturan in #169.
 - `vefkit` now suggests the closest command on a typo: `vefkit archvie` prints
   `Did you mean "archive"?` before the help, when the edit distance is at most
-  2 or at most a third of the typed length (#101).
+  2 or at most a third of the typed length (#101). By @OussamaBouali88 in #154.
 
 - A JSON Schema for `vefkit.config.json` (`schema/vefkit.config.schema.json`,
   shipped in the package). `vefkit init` writes a `$schema` line that points to
   it, so editors offer completion and inline errors. The line is optional and
   vefkit never fetches the schema (#10).
+- `secrets.allowPatterns` in the config: a finding whose value matches one of
+  the regular expressions is dropped. A built-in filter also drops tokens that
+  are clearly documentation samples (`AKIAIOSFODNN7EXAMPLE`, `PLACEHOLDER`,
+  `YOUR_`, eight `x` in a row). `scan` and `archive` print how many findings
+  were let through, and both JSON documents carry it as `suppressed`
+  (#70). By @mehmetalikaner in #207.
+- `archive` reads Codex sessions: `sessionFormat: "codex"` turns each `rollout-*.jsonl` into a Markdown page (prompts, replies, one line per tool call), and the `codex` preset archives `$CODEX_HOME/sessions` (default `~/.codex/sessions`). Unknown or broken lines are skipped, `.jsonl.zst` files are skipped and counted (#196). By @mehmetalikaner in #209.
+- `.github/workflows/scorecard.yml` runs OpenSSF Scorecard weekly and on pushes to `main`; results appear under Security → Code scanning (#86). By @mehmetalikaner in #204.
+- Secret scan now detects GitLab access tokens (`gitlab-token`): personal,
+  project, group and impersonation tokens (#48).
+  By @ozgurdayanir in #184.
 
 ### Changed
 
-- Package metadata: expanded the npm `keywords` for discoverability (adding
+- Dependabot no longer proposes major updates of `@types/node`: vefkit supports
+  Node 20, and newer types describe APIs that Node 20 does not have.
+- `memory/duplicate-heading` and `skill/frontmatter-whitespace` are advisory
+  (no vendor document behind them) and now off by default; give them a severity
+  under `lint.rules` to keep them (#72).
+- Release notes: `.github/release.yml` groups merged pull requests by label and
+  leaves out bot accounts, and the entries under "Unreleased" that came from a
+  pull request name their author (#53).
+- An "Add a secret rule" issue form, and an "Adding a secret rule" section in
+  CONTRIBUTING.md that walks through `npm-token` (#25).
+- A dev container (`.devcontainer/devcontainer.json`, official Node 22 image,
+  `npm ci` on create) and a "Develop in a Codespace" note in CONTRIBUTING.md
+  (#60).
+- A first issue gets one short welcome comment
+  (`.github/workflows/welcome.yml`, `actions/first-interaction` pinned to a
+  commit). First pull requests are not greeted: that needs
+  `pull_request_target`, which the Actions policy of the repository refuses
+  (#59).
+- A new workflow installs the packed tarball into an empty folder on Debian 12,
+  Ubuntu 22.04, Alpine, macOS and Windows (Node 20 to 24) and through `npx`,
+  runs `vefkit --version` and a dry run, and fails if the install pulls in any
+  other package (#71).
+- CI runs the README quickstart end to end against the packed tarball
+  (`scripts/quickstart-smoke.sh`): install, `vefkit init`, a dry run, a commit,
+  and a run blocked by a fake token. The script also fails when the install
+  line in the README does not name the package in `package.json` (#118).
+- CI fails a pull request that changes a file under `src/` without a line in
+  `CHANGELOG.md`, and says what to add. `changelog: none` on a line of its own
+  in the pull request description skips the check (#144).
+- Dependabot opens weekly update pull requests for the GitHub Actions the
+  workflows use and for the development dependencies (#32).
+- CI prints what `npm pack` would publish and fails when anything outside
+  `dist/`, `schema/`, `README.md`, `LICENSE` and `CHANGELOG.md` is in the
+  package, or when the built CLI is missing (#31).
+- README states the limit of the `generic-secret` rule: at most 64 characters
+  of a key name on each side of the keyword. Boundary tests pin it down (#136).
+- Portable output: every path vefkit prints or writes in a report (`--format
+  json` included) uses `/` on every operating system. A file that is not valid
+  UTF-8 and has no UTF-16 BOM (Latin-1, for example) is counted as skipped with
+  the reason `not text` in the scan summary instead of passing as scanned; a
+  token in it is still reported. `vefkit archive` lists such a file with the
+  ones archived without a full scan (#74).
+- Package metadata: expanded the npm `keywords` (adding
   `claude-code`, `ai-agents`, `secret-scanning`, `secrets`, `session-archive`,
   `developer-tools`, `agents` and `zero-dependency`) and pointed `homepage` at
-  the repository instead of the README anchor.
+  the repository instead of the README anchor. By @OussamaBouali88 in #151.
 - **Breaking:** some files are now hard excludes that no config can override:
   `.git` entries (a folder *or* a worktree/submodule gitfile), `.env`/`.env.*`
   (except `.env.example`), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*` and
@@ -94,7 +287,7 @@ All notable changes to vefkit are listed here. The format follows
   a protected file with a `!` pattern (for example `!*.pem`): those configs now
   fail with a config error instead of archiving the file. Protected files are
   marked `protected` in verbose output. Hard excludes apply to `vefkit archive`
-  only; `vefkit scan` keeps looking at those files.
+  only; `vefkit scan` keeps looking at those files. By @OussamaBouali88 in #113.
 - `vefkit archive` now stops with a configuration error (exit code `2`, was `3`)
   when none of the source folders exist. The message names the config file,
   lists the missing folders once, points out an unedited `vefkit init` starter
@@ -102,6 +295,28 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Fixed
 
+- Two `vefkit archive` runs can no longer both hold the archive lock after a
+  stale lock is taken over: the takeover is serialized by a second lock file
+  (`vefkit.lock.takeover`). By @viftode4 in #206.
+- `vefkit archive` and `vefkit index` recognize their generated Markdown
+  after Git checks it out with CRLF line endings. A change of line endings
+  alone leaves the files untouched. By @okanerturan in #194.
+- `npm test` passes on a fresh clone again: the test of
+  `scripts/stale-rules.mjs` no longer needs a build first.
+- Claude Code session pages no longer show slash-command wrappers, local
+  command output and background task notices as things the user typed. A slash
+  command is one line under `## Command` (for example `/clear`), the rest is
+  left out, and a session that starts with a command is listed in the index by
+  the first real prompt (#181).
+- The `generic-secret` rule no longer reports a value that points at a secret
+  instead of being one: a file path, a URL without credentials, a `${VAR}`
+  reference or an upper-case variable name. Keys such as `apiKeyHelper`,
+  `token_endpoint` or `private_key_path` in agent settings files no longer fail
+  `vefkit scan` or block an archive run; a real quoted secret next to the same
+  key is still found (#179).
+- Antigravity session pages keep the surrounding conversation when a message
+  may contain editor context. A note marks each omitted message (#178).
+  By @okanerturan in #193.
 - Claude Code session pages leave out the `<system-reminder>` blocks the
   harness injects into user messages (instruction files, memory, environment
   notes). They were archived as user text and became the "First prompt" in
@@ -113,27 +328,60 @@ All notable changes to vefkit are listed here. The format follows
 - A `vefkit.config.json` saved as UTF-8 with a BOM (Windows Notepad, PowerShell
   redirects) loads instead of failing with "is not valid JSON".
 - Unknown keys in `archive` and `archive.sources[]` are now a config error with
-  a `did you mean` hint, instead of being silently ignored.
+  a `did you mean` hint, instead of being silently ignored. By @mydd7 in #62.
 
 ### Security
 
+- `vefkit index` and `vefkit archive --index` no longer hang on an `INDEX.md`
+  that holds a malformed entry with many encoded brackets (`%28`).
+- `vefkit scan` no longer says "clean" when it did not look inside a file: a
+  file over 10 MB and a file or folder it cannot read are listed under "Not
+  checked for secrets", and the JSON `status` is `unchecked`. The exit code is
+  unchanged.
+- The secret scan finds more spellings of a token: with invisible characters in
+  it, with JSON, URL or HTML escapes, broken over up to four lines, or in a
+  backtick string (`` apiKey = `…` ``). The `vefkit-allow` markers count only as
+  whole words, so text that merely contains one no longer switches the scan off
+  for that line. Reported by @mehmetalikaner.
+- File names are printed on one line with control characters shown as visible
+  escapes (`\n`, `\x1b`, `\u2028` and so on) in the output of `vefkit scan`,
+  `vefkit archive` and `vefkit lint`. A name with a line break or a terminal
+  escape sequence could forge a line such as `✓ Secret scan: clean.` or hide
+  its own finding. Copying is unchanged: the file keeps its real name in the
+  archive (#180).
+- `vefkit archive` checks file and folder names with the secret rules. A token
+  in a name (an export called after its key, a pasted URL as a folder) was
+  committed and pushed without a finding. Such a run is now blocked before the
+  plan is printed, and the name is shown masked.
+- `vefkit-allow` and `vefkit-allow-next-line` are ignored in generated session
+  pages and their indexes. Transcript text is written by the agent, tools and
+  fetched pages, so a marker in it could exempt a credential on the same or the
+  next line from the scan. Markers in ordinary notes work as before.
+- git treats every archive path literally. A `sources[].to` such as `p*` or
+  `:(top)` was read as a git pathspec, so `vefkit archive` could stage and
+  commit files outside the configured target folders.
+- A file that looks binary is no longer exempt from the secret rules. One NUL
+  byte, or UTF-16 text without a BOM, used to make `vefkit scan` report the
+  file as clean and let `vefkit archive` commit it with only a notice. The
+  readable bytes are now checked, a token in them blocks the run, and the file
+  is still listed as not fully scanned.
 - Symlinks are never followed, on either side. Source-side symlinks stay skipped
   and are now counted on the plan line beside excluded files. Before any copy or
   mirror deletion, vefkit `lstat`s every existing path component below the
   archive repo root and stops with exit code `3` if one is a symlink, naming the
-  link to remove; nothing is written or deleted through it (#77).
+  link to remove; nothing is written or deleted through it (#77). By @OussamaBouali88 in #173.
 - **Breaking:** `.npmrc`, `.netrc`, `*.keystore` and `.ssh` are now hard excludes,
   so a `!` pattern in `archive.exclude` can no longer re-include them. A source
   whose path contains a `.git` or `.ssh` folder at any depth is a config error,
   and on Windows the names `.git.` and `.git ` (trailing dot/space) are treated
   as `.git`. Hard excludes still apply to `vefkit archive` only; `vefkit scan`
-  keeps looking at these names.
+  keeps looking at these names. By @OussamaBouali88 in #149.
 - Gzip files are scanned inside: `notes.md.gz` with a token in it blocks the
   run like a plain file would. Unpacking stops at `archive.maxFileSize`; a
   larger or corrupt gzip, and any binary file, is archived with a notice that
   it was not scanned, listed in the run output (with `--verbose`, file by
   file). Archive formats (`*.tar`, `*.tgz`, `*.bz2`, `*.xz`, `*.7z`, `*.rar`)
-  are now in the built-in excludes.
+  are now in the built-in excludes. By @viftode4 in #137.
 - Release workflow for npm trusted publishing (GitHub OIDC): versions are
   published from GitHub Actions with no stored npm token, and npm attaches a
   provenance statement that links the package to the commit and workflow run

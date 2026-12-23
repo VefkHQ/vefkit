@@ -211,3 +211,140 @@ test("a heading that changes after the preview cannot put a secret in the index"
   assert.ok(!lines.join("\n").includes(token));
   assert.equal(git("ls-files"), "");
 });
+
+test("a CRLF checkout keeps generated pages and indexes unchanged, even after a failed conversion", async t => {
+  const { repo, config, write, git, log, index, lines } = setup(t);
+  config.sources[0]!.sessions = "markdown";
+  const file = "source/garden/id.jsonl";
+  const prompt = "Plant café au lait dahlias";
+  write(file, JSON.stringify({ type: "user", timestamp: "2026-01-01T00:00:00Z", message: { content: prompt } }));
+  git("config", "core.autocrlf", "true");
+  const archive = () => runArchive(config, { index: true }, log);
+  assert.equal(archive().status, "committed");
+  const paths = git("ls-files").split("\n");
+  assert.equal(paths.length, 3);
+  const snapshot = () => paths.map(rel => readFileSync(path.join(repo, rel), "utf8"));
+  const lf = snapshot();
+  for (const rel of paths) rmSync(path.join(repo, rel));
+  git("checkout-index", "--all");
+  const crlf = lf.map(text => text.replaceAll("\n", "\r\n"));
+  assert.deepEqual(snapshot(), crlf);
+
+  assert.equal(await index("--dry-run"), 0);
+  assert.equal(await index(), 0);
+  assert.ok(lines.includes("INDEX.md (unchanged)"));
+  assert.equal(archive().status, "no-changes");
+  write(file, "{");
+  const retained = archive();
+  assert.equal(retained.status, "no-changes");
+  assert.equal(retained.plans[0]!.modify.length, 0);
+  assert.deepEqual(snapshot(), crlf);
+  assert.equal(git("status", "--porcelain"), "");
+
+  write(file, JSON.stringify({ type: "user", message: { content: "Plant roses" } }));
+  assert.equal(archive().status, "committed");
+  assert.ok(snapshot().some(text => text.includes("[Plant roses]")));
+});
+
+test("CRLF recognition still requires the complete generated header", async t => {
+  const { write, index, config, log } = setup(t);
+  write("archive/INDEX.md", "<!-- vefkit:archive-index -->\r\n# My own archive\r\n");
+  await assert.rejects(index(), /Refusing to overwrite/);
+  config.sources[0]!.sessions = "markdown";
+  write("source/id.jsonl", JSON.stringify({ type: "user", message: { content: "Plant roses" } }));
+  write("archive/work/design/id.session.md", "<!-- vefkit:muse-session -->\r\n# Muse Code session\r\n\r\n");
+  assert.throws(() => runArchive(config, {}, log), /Refusing to overwrite/);
+});
+
+test("mirror removes only this reader's generated pages and indexes after CRLF checkout", t => {
+  const { repo, config, write, git, log } = setup(t);
+  config.sources[0]!.sessions = "markdown";
+  const file = write("source/id.jsonl", JSON.stringify({ type: "user", message: { content: "Plant roses" } }));
+  assert.equal(runArchive(config, {}, log).status, "committed");
+  for (const rel of git("ls-files").split("\n")) {
+    const file = path.join(repo, rel);
+    writeFileSync(file, readFileSync(file, "utf8").replaceAll("\n", "\r\n"));
+  }
+  const manual = write("archive/work/design/mine.session.md", "# Journal\r\n");
+  rmSync(file);
+  const plan = runArchive(config, { dryRun: true }, log).plans[0]!;
+  assert.deepEqual(plan.remove, ["work/design/INDEX.md", "work/design/id.session.md"]);
+  assert.equal(readFileSync(manual, "utf8"), "# Journal\r\n");
+});
+
+test("two machines sharing an archive keep each other's entries; a deleted file leaves the page", async (t) => {
+  const { root, repo, write, page, log } = setup(t);
+  write("custom-a.json", JSON.stringify({ archive: { repo, sources: [{ from: "a", to: "notes/a" }] } }));
+  write("custom-b.json", JSON.stringify({ archive: { repo, sources: [{ from: "b", to: "notes/b" }] } }));
+  const run = (config: string) => indexCommand.run({ cwd: root, argv: ["-c", config], log });
+  write("archive/notes/a/one.md", "# One");
+  write("archive/notes/b/two.md", "# Two");
+  assert.equal(await run("custom-a.json"), 0);
+  assert.equal(await run("custom-b.json"), 0);
+  const both = page();
+  assert.match(both, /\[One\]\(\.\/notes\/a\/one\.md\)/);
+  assert.match(both, /\[Two\]\(\.\/notes\/b\/two\.md\)/);
+  assert.equal(await run("custom-a.json"), 0);
+  assert.equal(page(), both);
+  rmSync(path.join(repo, "notes/a/one.md"));
+  assert.equal(await run("custom-b.json"), 0);
+  assert.doesNotMatch(page(), /\[One\]/);
+  assert.match(page(), /\[Two\]/);
+});
+
+test("two machines with different areas write the same page; odd kept lines are skipped, not repeated", async (t) => {
+  const { root, repo, write, page, log } = setup(t);
+  write("custom-z.json", JSON.stringify({
+    archive: { repo, sources: [{ from: "z", to: "notes/z", area: "zeta" }], index: { extraFolders: ["old & new"] } },
+  }));
+  write("custom-al.json", JSON.stringify({ archive: { repo, sources: [{ from: "al", to: "notes/al", area: "alpha" }] } }));
+  const run = (config: string) => indexCommand.run({ cwd: root, argv: ["-c", config], log });
+  write("archive/notes/z/zed.md", "# Zed");
+  write("archive/notes/al/ay.md", "# Ay");
+  write("archive/old & new/hand.md", "# Hand");
+  assert.equal(await run("custom-z.json"), 0);
+  assert.equal(await run("custom-al.json"), 0);
+  const once = page();
+  assert.ok(once.indexOf("## alpha") < once.indexOf("## zeta"), "sections follow the heading text");
+  assert.match(once, /## old &#38; new/);
+  assert.equal(await run("custom-z.json"), 0);
+  assert.equal(page(), once);
+  assert.equal(await run("custom-al.json"), 0);
+  assert.equal(page(), once, "a second machine's run does not escape kept headings again");
+  // a malformed percent sequence and a line listed twice on the old page
+  const zed = /^- .*\[Zed\]\(\.\/notes\/z\/zed\.md\)$/m;
+  assert.match(once, zed);
+  writeFileSync(path.join(repo, "INDEX.md"), once.replace(zed, (line) =>
+    [line, line, "- 2026-01-02 [Bad](./notes/z/%E0%A4%A.md)"].join("\n")));
+  assert.equal(await run("custom-al.json"), 0);
+  const after = page();
+  assert.equal(after.split("[Zed]").length - 1, 1, "a kept line appears once");
+  assert.doesNotMatch(after, /\[Bad\]/);
+  assert.doesNotMatch(after, /&#38;#38;/);
+});
+
+test("a broken line with many encoded brackets in an old INDEX.md does not stall the run", async (t) => {
+  const { write, index, page } = setup(t);
+  write("archive/notes/x(1).md", "# X");
+  assert.equal(await index(), 0);
+  write("archive/INDEX.md", page() + `- 2026-12-01 [x](./${"%28".repeat(5000)} )\n`);
+  const start = Date.now();
+  assert.equal(await index(), 0);
+  assert.ok(Date.now() - start < 5000);
+  assert.match(page(), /\(\.\/notes\/x%281%29\.md\)/);
+});
+
+test("index.extraFolders lists a hand-kept folder, and rejects a folder inside a source target", async (t) => {
+  const { root, repo, write, page, log } = setup(t);
+  write("custom-x.json", JSON.stringify({
+    archive: { repo, sources: [{ from: "a", to: "notes/a" }], index: { extraFolders: ["hand"] } },
+  }));
+  write("archive/hand/kept.md", "# Kept by hand");
+  write("archive/notes/a/one.md", "# One");
+  assert.equal(await indexCommand.run({ cwd: root, argv: ["-c", "custom-x.json"], log }), 0);
+  assert.match(page(), /## hand\n\n- .*\[Kept by hand\]\(\.\/hand\/kept\.md\)/);
+  assert.throws(
+    () => parseArchiveConfig({ repo, sources: [{ from: "a", to: "notes" }], index: { extraFolders: ["notes/a"] } }, root),
+    /overlaps/,
+  );
+});

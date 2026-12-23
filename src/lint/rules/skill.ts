@@ -1,0 +1,230 @@
+import path from "node:path";
+import { parseFrontmatter, type Frontmatter } from "../frontmatter.js";
+import { codeSpans, markdownLines, relativeLinks, resolveFrom } from "../markdown.js";
+import type { LintFile, LintRule, RuleFinding } from "../types.js";
+import { limit } from "./memory.js";
+
+/**
+ * Rules for skills (SKILL.md).
+ *
+ * Limits come from the published skill format:
+ * - Agent Skills specification: https://agentskills.io/specification
+ *   (`name` and `description` required; name 1-64 characters, lowercase
+ *   letters, digits and hyphens, no leading, trailing or double hyphen, equal
+ *   to the folder name; description 1-1024 characters)
+ * - Skill authoring best practices:
+ *   https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
+ *   (keep the SKILL.md body under 500 lines)
+ * Checked against both pages on 2026-12-22. Claude Code itself treats both
+ * fields as optional (https://code.claude.com/docs/en/skills); a skill that
+ * leaves them out works there and fails to upload elsewhere.
+ */
+export const SKILL_NAME_MAX = 64;
+export const SKILL_DESCRIPTION_MAX = 1024;
+export const SKILL_BODY_LINES = 500;
+export const SKILL_DESCRIPTION_MIN = 40;
+
+const SKILL = ["skill"] as const;
+const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+const value = (fm: Frontmatter, key: string) => fm.entries.find((entry) => entry.key === key);
+
+export const skillFrontmatter: LintRule = {
+  id: "skill/frontmatter",
+  severity: "error",
+  description: "SKILL.md needs frontmatter that can be read, with a name and a description",
+  rationale:
+    "The Agent Skills specification requires YAML frontmatter with a name and a description; without them a skill cannot be listed or chosen.",
+  source: "https://agentskills.io/specification",
+  checkedAt: "2026-12-22",
+  kinds: SKILL,
+  check(file) {
+    const fm = parseFrontmatter(file.text);
+    if (!fm) return [{ line: 1, message: "no frontmatter: start the file with ---, name: and description:, then ---" }];
+    const findings: RuleFinding[] = fm.problems.map((problem) => ({ line: problem.line, message: problem.message, unparseable: true }));
+    if (fm.endLine === 0) return findings;
+    for (const key of ["name", "description"]) {
+      const entry = value(fm, key);
+      if (!entry) {
+        // a key whose value could not be read is already reported above
+        if (!fm.keys.has(key)) findings.push({ line: 1, message: `frontmatter has no "${key}"` });
+      }
+      else if (entry.value === null) findings.push({ line: entry.line, message: `"${key}" must be text, not a list or map` });
+      else if (entry.value.trim() === "") findings.push({ line: entry.line, message: `"${key}" is empty` });
+    }
+    const description = value(fm, "description");
+    if (description?.value && description.value.length > SKILL_DESCRIPTION_MAX) {
+      findings.push({
+        line: description.line,
+        message: `description is ${description.value.length} characters, over the limit of ${SKILL_DESCRIPTION_MAX}`,
+      });
+    }
+    return findings.sort((a, b) => a.line - b.line);
+  },
+};
+
+export const nameMismatch: LintRule = {
+  id: "skill/name-mismatch",
+  severity: "error",
+  description: "The skill name must be kebab-case and equal to its folder name",
+  rationale:
+    "The specification limits a name to lowercase letters, digits and single hyphens, at most 64 characters, and requires it to equal the folder name.",
+  source: "https://agentskills.io/specification",
+  checkedAt: "2026-12-22",
+  kinds: SKILL,
+  check(file) {
+    const entry = (parseFrontmatter(file.text)?.entries ?? []).find((e) => e.key === "name");
+    if (!entry?.value) return [];
+    const name = entry.value;
+    const column = entry.range ? entry.range.start - file.text.lastIndexOf("\n", entry.range.start - 1) : 1;
+    const findings: RuleFinding[] = [];
+    if (name.length > SKILL_NAME_MAX) {
+      findings.push({ line: entry.line, column, message: `name is ${name.length} characters, over the limit of ${SKILL_NAME_MAX}` });
+    } else if (!NAME.test(name)) {
+      findings.push({
+        line: entry.line,
+        column,
+        message: `name "${name}" is not kebab-case: use lowercase letters, digits and single hyphens`,
+      });
+    }
+    const folder = path.basename(path.dirname(file.abs));
+    if (name !== folder) {
+      // only case, or _ against -: the folder name is what was meant, and it is the valid spelling
+      const sameWord = NAME.test(folder) && name.toLowerCase().replace(/_/g, "-") === folder;
+      if (sameWord && entry.range) {
+        return [
+          {
+            line: entry.line,
+            column,
+            message: `name "${name}" differs from its folder "${folder}" only in case or "_"; write "${folder}"`,
+            fix: { start: entry.range.start, end: entry.range.end, text: folder },
+          },
+        ];
+      }
+      findings.push({ line: entry.line, column, message: `name "${name}" differs from its folder "${folder}"` });
+    }
+    return findings;
+  },
+};
+
+// Words that tell the model when to reach for the skill.
+const WHEN = /\b(?:when(?:ever)?|use (?:this|it|for|to|if|on|with|before|after)|used (?:for|to|when)|trigger(?:s|ed)?|invoke|before|after|if the|for (?:any|all|every)|asks?)\b/i;
+
+export const vagueDescription: LintRule = {
+  id: "skill/vague-description",
+  severity: "warning",
+  description: "The description is short or never says when to use the skill, so the model cannot pick it",
+  rationale:
+    "The description is all the model sees when it decides whether to load a skill, so it has to say what the skill does and when to use it.",
+  source: "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices",
+  checkedAt: "2026-12-22",
+  kinds: SKILL,
+  check(file, ctx) {
+    const fm = parseFrontmatter(file.text);
+    const entry = fm?.entries.find((e) => e.key === "description");
+    if (!fm || !entry?.value) return [];
+    const min = limit(ctx.options, "minLength", SKILL_DESCRIPTION_MIN);
+    const text = entry.value.trim();
+    if (text.length < min) {
+      return [{ line: entry.line, message: `description is ${text.length} characters; say what the skill does and when to use it (at least ${min})` }];
+    }
+    // Claude Code has a separate field for the trigger
+    const whenToUse = fm.entries.find((e) => e.key === "when_to_use")?.value;
+    if (!WHEN.test(text) && !whenToUse) {
+      return [{ line: entry.line, message: `description never says when to use the skill; add a "Use when …" sentence` }];
+    }
+    return [];
+  },
+};
+
+const BUNDLED = /^(?:\.\/)?(?:scripts|references|reference|assets|templates|examples)\/[^\s*?<>|"'`$]+\.[A-Za-z0-9]+$/;
+
+export const brokenLink: LintRule = {
+  id: "skill/broken-link",
+  severity: "error",
+  description: "A relative link or a bundled file named in the skill does not exist",
+  rationale:
+    "A skill refers to its bundled files by relative path; a path that does not exist leaves the agent without the detail the skill promised.",
+  source: "https://agentskills.io/specification",
+  checkedAt: "2026-12-22",
+  kinds: SKILL,
+  check(file, ctx) {
+    const lines = markdownLines(file.lines);
+    const findings: RuleFinding[] = [];
+    for (const link of relativeLinks(lines)) {
+      if (!ctx.exists(resolveFrom(file, link.path))) {
+        findings.push({ line: link.line, column: link.column, message: `link target ${link.target} does not exist` });
+      }
+    }
+    for (const entry of lines) {
+      if (entry.fenced) continue;
+      for (const span of codeSpans(entry.text)) {
+        if (BUNDLED.test(span.text) && !ctx.exists(resolveFrom(file, span.text))) {
+          findings.push({ line: entry.line, column: span.column, message: `bundled file ${span.text} does not exist in the skill folder` });
+        }
+      }
+    }
+    return findings.sort((a, b) => a.line - b.line || (a.column ?? 1) - (b.column ?? 1));
+  },
+};
+
+export const skillTooLong: LintRule = {
+  id: "skill/too-long",
+  severity: "warning",
+  description: "The SKILL.md body is longer than maxLines (default 500): move detail into bundled files",
+  rationale:
+    "The specification advises keeping SKILL.md under 500 lines and moving detail into files that are loaded only when needed.",
+  source: "https://agentskills.io/specification",
+  checkedAt: "2026-12-22",
+  kinds: SKILL,
+  check(file: LintFile, ctx) {
+    const max = limit(ctx.options, "maxLines", SKILL_BODY_LINES);
+    const fm = parseFrontmatter(file.text);
+    const first = fm && fm.endLine ? fm.bodyLine : 1;
+    const total = file.lines.length - (file.lines.at(-1) === "" ? 1 : 0);
+    const count = Math.max(0, total - first + 1);
+    if (count <= max) return [];
+    return [{ line: first + max, message: `body is ${count} lines, over the limit of ${max}; move detail into files the skill links to` }];
+  },
+};
+
+export const frontmatterWhitespace: LintRule = {
+  id: "skill/frontmatter-whitespace",
+  severity: "warning",
+  description: "Trailing whitespace in the SKILL.md frontmatter, or no newline at the end of the file",
+  rationale:
+    "Trailing whitespace and a missing final newline change nothing for the agent; they only make diffs noisier.",
+  advisory: true,
+  kinds: SKILL,
+  check(file) {
+    const fm = parseFrontmatter(file.text);
+    if (!fm || fm.endLine === 0) return [];
+    const findings: RuleFinding[] = [];
+    let offset = 0;
+    const breaks = file.text.match(/\r\n|\r|\n/g) ?? [];
+    for (let i = 0; i < fm.endLine; i++) {
+      const line = file.lines[i]!;
+      const trimmed = line.replace(/[ \t]+$/, "");
+      if (trimmed.length !== line.length) {
+        findings.push({
+          line: i + 1,
+          column: trimmed.length + 1,
+          message: "trailing whitespace in the frontmatter",
+          fix: { start: offset + trimmed.length, end: offset + line.length, text: "" },
+        });
+      }
+      offset += line.length + (breaks[i]?.length ?? 0);
+    }
+    if (file.text.length > 0 && !/[\r\n]$/.test(file.text)) {
+      findings.push({
+        line: file.lines.length,
+        column: file.lines.at(-1)!.length + 1,
+        message: "no newline at the end of the file",
+        fix: { start: file.text.length, end: file.text.length, text: breaks[0] ?? "\n" },
+      });
+    }
+    return findings;
+  },
+};
+
+export const SKILL_RULES: readonly LintRule[] = [skillFrontmatter, nameMismatch, vagueDescription, brokenLink, skillTooLong, frontmatterWhitespace];

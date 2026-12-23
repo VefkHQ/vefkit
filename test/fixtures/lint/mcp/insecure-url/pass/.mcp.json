@@ -1,0 +1,28 @@
+{
+  "mcpServers": {
+    "a": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp"
+    },
+    "b": {
+      "type": "http",
+      "url": "http://localhost:3000/mcp"
+    },
+    "c": {
+      "type": "sse",
+      "url": "http://127.0.0.1:8080/sse"
+    },
+    "d": {
+      "type": "ws",
+      "url": "ws://[::1]:9000"
+    },
+    "e": {
+      "type": "http",
+      "url": "http://api.localhost/mcp"
+    },
+    "f": {
+      "type": "http",
+      "url": "${MCP_URL}"
+    }
+  }
+}

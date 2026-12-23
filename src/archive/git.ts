@@ -8,7 +8,11 @@ export class GitError extends Error {
 
 function git(cwd: string, args: string[]): string {
   try {
-    return execFileSync("git", ["-c", "core.quotepath=false", ...args], {
+    // Paths come from the config and the file system, never from a person
+    // typing a pathspec: `*`, `?`, `[` and a leading `:` are part of the name.
+    // Without this, a target called `p*` or `:(top)` would stage and commit
+    // files outside the configured folders.
+    return execFileSync("git", ["--literal-pathspecs", "-c", "core.quotepath=false", ...args], {
       cwd,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
@@ -83,6 +87,11 @@ export function abortRebase(repo: string): void {
   }
 }
 
+/** The git directory of a repo: `.git`, a worktree's own gitdir, or a submodule's. Absolute. */
+export function gitDir(repo: string): string {
+  return path.resolve(repo, git(repo, ["rev-parse", "--git-dir"]).trim());
+}
+
 export function isGitRepo(dir: string): boolean {
   if (!existsSync(dir)) return false;
   try {
@@ -102,7 +111,7 @@ export function firstAdded(repo: string, targets: string[]): Map<string, number>
   const fields = git(repo, [
     "log", "--topo-order", "--no-show-signature", "--no-notes", "--relative",
     "--diff-filter=A", "--no-renames", "--format=%x00%at", "--name-only", "-z",
-    "--", ...targets.map((t) => ":(literal)" + t),
+    "--", ...targets,
   ]).split("\0");
   let time = 0;
   for (let i = 0; i < fields.length - 1; i++) {
@@ -151,7 +160,7 @@ export function stage(repo: string, paths: readonly string[]): StagedChange[] {
 /** The bytes git would commit for a staged path (`git show :path`, from the index, not the working tree). */
 export function stagedBytes(repo: string, rel: string): Buffer {
   try {
-    return execFileSync("git", ["-c", "core.quotepath=false", "show", `:${rel}`], {
+    return execFileSync("git", ["-c", "core.quotepath=false", "show", `:0:${rel}`], {
       cwd: repo,
       stdio: ["ignore", "pipe", "pipe"],
       maxBuffer: 64 * 1024 * 1024,
@@ -178,10 +187,35 @@ export function commit(repo: string, message: string, paths: readonly string[], 
   return git(repo, ["log", "-1", "--format=%h"]).trim();
 }
 
+const SAVED = "Any commit from this run is saved locally; only the push did not happen.";
+
+/** The one remote's name when there is exactly one; otherwise "origin". */
+function remoteForHint(repo: string): string {
+  const remotes = git(repo, ["remote"]).trim().split("\n").filter((r) => r !== "");
+  return remotes.length === 1 ? (remotes[0] ?? "origin") : "origin";
+}
+
+/** Runs only after a failed push. Says what to type; never runs git remote add or push -u itself. */
+function explainPushFailure(repo: string): string {
+  if (git(repo, ["remote"]).trim() === "") {
+    return `no remote is configured. Add one with: git remote add origin <url>. ${SAVED}`;
+  }
+  try {
+    git(repo, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+  } catch {
+    const branch = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+    if (branch === "HEAD") {
+      return `HEAD is detached, so there is no branch to push. Check out a branch first (git switch <name>), then run: git push -u ${remoteForHint(repo)} <name>. ${SAVED}`;
+    }
+    return `the current branch has no upstream. Run once: git push -u ${remoteForHint(repo)} ${branch}. ${SAVED}`;
+  }
+  return `git push failed (see the output above). ${SAVED}`;
+}
+
 export function push(repo: string): void {
   try {
     execFileSync("git", ["push"], { cwd: repo, stdio: "inherit" });
   } catch {
-    throw new GitError(`git push failed (see the output above)`);
+    throw new GitError(explainPushFailure(repo));
   }
 }

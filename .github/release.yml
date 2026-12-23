@@ -1,0 +1,21 @@
+# Categories for GitHub's generated release notes ("Generate release notes").
+# GitHub adds the "New Contributors" section by itself.
+# https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes
+changelog:
+  exclude:
+    authors:
+      - dependabot[bot]
+      - github-actions[bot]
+  categories:
+    - title: New commands and features
+      labels:
+        - enhancement
+    - title: Fixes
+      labels:
+        - bug
+    - title: Docs
+      labels:
+        - docs
+    - title: Other changes
+      labels:
+        - "*"

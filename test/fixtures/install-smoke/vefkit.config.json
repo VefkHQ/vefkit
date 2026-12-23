@@ -1,0 +1,6 @@
+{
+  "archive": {
+    "repo": ".",
+    "sources": [{ "from": "../notes", "to": "notes" }]
+  }
+}

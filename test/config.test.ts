@@ -170,7 +170,7 @@ test("rejects overlapping targets", () => {
 });
 
 test("parseConfig keeps room for other commands", () => {
-  const cfg = parseConfig({ lint: { anything: true } }, path.join(BASE, "vefkit.config.json"), HOME);
+  const cfg = parseConfig({ fleet: { anything: true } }, path.join(BASE, "vefkit.config.json"), HOME);
   assert.equal(cfg.archive, undefined);
   assert.throws(() => parseConfig([], "x.json"), ConfigError);
 });

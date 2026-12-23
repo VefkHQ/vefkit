@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "a": { "type": "http", "url": "http://mcp.example.com/mcp" },
+    "b": { "type": "ws", "url": "ws://10.0.0.5:9000" },
+    "c": { "type": "http", "url": "http://localhost.example.com/mcp" }
+  }
+}

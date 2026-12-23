@@ -1,0 +1,32 @@
+{
+  "mcpServers": {
+    "a": {
+      "command": "node",
+      "args": [
+        "server.js"
+      ]
+    },
+    "b": {
+      "command": "npx",
+      "args": [
+        "x"
+      ]
+    },
+    "c": {
+      "command": "uvx"
+    },
+    "d": {
+      "command": "docker"
+    },
+    "e": {
+      "command": "./bin/server"
+    },
+    "f": {
+      "command": "${SERVER_BIN}"
+    },
+    "g": {
+      "type": "http",
+      "url": "https://mcp.example.com"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://raw.githubusercontent.com/VefkHQ/vefkit/main/schema/vefkit.config.schema.json",
+  "archive": {
+    "sources": [{ "from": "~/Documents/claude-exports", "to": "sessions" }]
+  }
+}

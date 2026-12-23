@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  utimesSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -13,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { tmpdir } from "node:os";
+import { tmpdir, hostname } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -25,6 +26,7 @@ import { main } from "../src/cli.js";
 import { archiveCommand } from "../src/commands/archive.js";
 import { isStarterSources, STARTER_CONFIG } from "../src/commands/init.js";
 import { ConfigError, parseArchiveConfig, type ArchiveConfig } from "../src/config.js";
+import { acquireLock, LockError } from "../src/archive/lock.js";
 
 // git needs an identity to commit; keep the tests independent of the machine's config
 Object.assign(process.env, {
@@ -274,6 +276,27 @@ test("--dry-run writes nothing", () => {
   assert.ok(lines.some((l) => l.includes("3 changes would be committed")));
 });
 
+test("--quiet prints only the commit and push lines, nothing without changes, and the whole report when blocked", () => {
+  const committed = runArchive(config, { quiet: true }, log);
+  assert.equal(committed.status, "committed");
+  assert.deepEqual(lines, [`✓ commit ${committed.commit!.hash}  ${committed.commit!.message}`]);
+
+  lines = [];
+  assert.equal(runArchive(config, { quiet: true }, log).status, "no-changes");
+  assert.deepEqual(lines, []);
+  assert.equal(runArchive(config, { quiet: true, dryRun: true }, log).status, "dry-run");
+  assert.deepEqual(lines, []);
+
+  write(path.join(notes, "deploy.md"), `line one\ntoken: ${FAKE_TOKEN}\n`);
+  const blocked = runArchive(config, { quiet: true }, log);
+  assert.equal(blocked.status, "blocked");
+  const loud: string[] = [];
+  runArchive(config, {}, (line) => loud.push(line));
+  // the secret report is the same text a normal run prints, from the blank line before it to the end
+  assert.deepEqual(lines, loud.slice(loud.findIndex((line) => line.startsWith("✗ Secret scan blocked")) - 1));
+  assert.match(lines.join("\n"), /line 2: GitHub token \[github-token\][\s\S]*Nothing was copied or committed/);
+});
+
 test("a secret blocks the run before anything is copied, and says where it is", () => {
   write(path.join(notes, "deploy.md"), `line one\ntoken: ${FAKE_TOKEN}\n`);
   const result = runArchive(config, {}, log);
@@ -342,6 +365,36 @@ test("binary files are archived with a notice that they were not scanned; text-o
   assert.ok(!lines.some((l) => l.includes("archived without a secret scan")));
 });
 
+test("a NUL byte in a note does not switch the scan off: the token still blocks the run", () => {
+  write(path.join(notes, "export.md"), Buffer.concat([Buffer.from([0]), Buffer.from(`key ${FAKE_TOKEN}\n`)]));
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "blocked");
+  assert.deepEqual(result.secrets.map((s) => s.rel), ["notes/export.md"]);
+  assert.ok(!existsSync(path.join(repo, "notes/export.md")));
+});
+
+test("a secret in a file or folder name blocks the run and is never printed", () => {
+  write(path.join(notes, `export-${FAKE_TOKEN}.md`), "nothing secret inside\n");
+  write(path.join(notes, `dir-${FAKE_TOKEN} vefkit-allow`, "plain.md"), "nothing secret inside\n");
+  for (const dryRun of [true, false]) {
+    lines = [];
+    const result = runArchive(config, { dryRun, verbose: true }, log);
+    assert.equal(result.status, "blocked");
+    assert.deepEqual(result.secrets.map((s) => s.findings[0]?.rule), ["github-token", "github-token"]);
+    assert.ok(lines.some((l) => l.includes("2 files with a secret in the file or folder name")));
+    assert.ok(lines.some((l) => l.includes("notes/export-********.md")));
+    assert.ok(!lines.join("\n").includes(FAKE_TOKEN));
+    assert.ok(!existsSync(path.join(repo, "notes")));
+    assert.equal(git("status", "--porcelain"), "");
+  }
+  // allowSecrets stays the explicit way to accept a path
+  lines = [];
+  const allowed = runArchive({ ...config, allowSecrets: ["export-*.md", "dir-*/"] }, {}, log);
+  assert.equal(allowed.status, "blocked"); // the folder pattern does not cover the file in it
+  const both = runArchive({ ...config, allowSecrets: ["export-*.md", "dir-*/**"] }, {}, log);
+  assert.equal(both.status, "committed");
+});
+
 test("a secret that reached a target folder by hand is caught and unstaged", () => {
   runArchive(config, {}, log);
   // same size and content in source, so the plan sees nothing; only git does
@@ -379,6 +432,72 @@ test("only the configured targets are committed", () => {
   runArchive(config, {}, log);
   assert.equal(git("status", "--porcelain"), "?? unrelated.txt");
 });
+
+test("--only runs the named sources and leaves the others untouched", async () => {
+  runArchive(config, {}, log);
+  // pending work in both sources: one new file each, and one deletion that mirror mode would apply
+  write(path.join(sessions, "new-session.md"), "new\n");
+  write(path.join(notes, "new-note.md"), "new\n");
+  rmSync(path.join(notes, "ideas.md"));
+
+  const first = config.sources[0]!;
+  lines = [];
+  const dry = runArchive(config, { only: [first.area], dryRun: true }, log);
+  assert.deepEqual(dry.plans.map((p) => p.source.to), [first.to]);
+  assert.ok(!lines.some((line) => line.includes("notes/")), "the other source is not planned");
+
+  const result = runArchive(config, { only: [first.area] }, log);
+  assert.equal(result.status, "committed");
+  assert.equal(result.commit!.message, `${first.area}: sync 1 file (+1 ~0 -0)`);
+  assert.deepEqual(git("show", "--name-only", "--format=", "HEAD").split("\n"), [`${first.to}/new-session.md`]);
+  // the second source's changes are neither copied, staged nor pruned
+  assert.equal(git("status", "--porcelain"), "");
+  assert.ok(existsSync(path.join(repo, "notes/ideas.md")));
+  assert.ok(!existsSync(path.join(repo, "notes/new-note.md")));
+
+  // a name can also be a "to", several names add up, and --message still wins
+  const both = runArchive(config, { only: ["notes", first.to], message: "notes: tidy" }, log);
+  assert.equal(both.commit!.message, "notes: tidy");
+  assert.ok(!existsSync(path.join(repo, "notes/ideas.md")));
+  assert.ok(existsSync(path.join(repo, "notes/new-note.md")));
+
+  assert.throws(
+    () => runArchive(config, { only: ["nope", first.area] }, log),
+    (err: Error) => err instanceof ConfigError && err.message === `--only "nope" matches no source\n  valid names: ${[...new Set(config.sources.flatMap((s) => [s.area, s.to]))].join(", ")}`,
+  );
+
+  // the flag is repeatable on the command line and listed in the help and the README
+  const file = path.join(repo, "vefkit.config.json");
+  write(file, JSON.stringify({ archive: { sources: config.sources.map((s) => ({ from: s.from, to: s.to, area: s.area })) } }));
+  write(path.join(notes, "third.md"), "x\n");
+  const out: string[] = [];
+  const run = (argv: string[]) => archiveCommand.run({ argv, cwd: repo, log: (line) => out.push(line) });
+  assert.equal(await run(["--only", first.area, "--only", "notes", "--dry-run"]), 0);
+  assert.ok(out.some((line) => line.includes("→ notes/")) && out.some((line) => line.includes(`→ ${first.to}/`)));
+  await assert.rejects(run(["--only", "nope"]), ConfigError);
+  await run(["--help"]);
+  assert.match(out.join("\n"), /--only <name>\s+run only the source with this "area" or "to"; repeatable/);
+  assert.match(readFileSync("README.md", "utf8"), /--only <name>\s+run only the source/);
+});
+
+test(
+  "a target name with pathspec characters is a plain folder name: nothing outside it is staged",
+  { skip: process.platform === "win32" ? "these names are not valid on Windows" : false },
+  () => {
+    write(path.join(repo, "private-drafts", "draft.md"), "not part of the archive\n");
+    write(path.join(repo, "root-note.md"), "not part of the archive\n");
+    for (const to of ["p*", ":(top)", ":!notes", "[a-z]*"]) {
+      const cfg = parseArchiveConfig({ repo, sources: [{ from: notes, to }] }, root);
+      write(path.join(notes, "plan.md"), `plan for ${to}\n`);
+      const result = runArchive(cfg, { index: true }, log);
+      assert.equal(result.status, "committed", to);
+      const committed = git("-c", "core.quotepath=false", "show", "--name-only", "--format=", "HEAD").split("\n");
+      assert.ok(committed.includes(`${to}/plan.md`), to);
+      assert.deepEqual(committed.filter((f) => !f.startsWith(`${to}/`) && f !== "INDEX.md"), [], to);
+    }
+    assert.match(git("status", "--porcelain"), /\?\? private-drafts\/\n\?\? root-note\.md/);
+  },
+);
 
 test("custom message, symlinks skipped, non-ASCII names survive", () => {
   write(path.join(notes, "görüşme notları.md"), "toplantı\n");
@@ -755,6 +874,17 @@ test("archive --help lists --pull", async () => {
   assert.match(help.join("\n"), /--pull\s+run "git pull --rebase" before planning/);
 });
 
+test("archive --quiet is listed in the help and the README, and refuses --verbose", async () => {
+  const help: string[] = [];
+  await archiveCommand.run({ argv: ["--help"], cwd: repo, log: (line) => help.push(line) });
+  assert.match(help.join("\n"), /-q, --quiet\s+print only the commit and push lines/);
+  assert.match(readFileSync("README.md", "utf8"), /-q, --quiet\s+print only the commit and push lines/);
+  await assert.rejects(
+    archiveCommand.run({ argv: ["--quiet", "--verbose"], cwd: repo, log }),
+    (err: Error) => err instanceof ConfigError && /--quiet cannot be used with --verbose/.test(err.message),
+  );
+});
+
 test("no pull happens without the flag", () => {
   const { a, b } = twoClones();
   const m = machine(a, "a");
@@ -900,4 +1030,166 @@ test("a conflicted --pull exits 3 through the CLI, naming the repo", () => {
   assert.equal(gitIn(b, "status", "--porcelain", "--", "notes"), "", "no conflict left in the target");
   assert.equal(existsSync(path.join(b, ".git", "rebase-merge")), false);
   assert.equal(existsSync(path.join(b, ".git", "rebase-apply")), false);
+});
+
+// --- archive lock (#109) ---
+
+const lockFile = () => path.join(repo, ".git", "vefkit.lock");
+const holdLock = (info: { pid: number; host?: string; started?: string }) =>
+  writeFileSync(
+    lockFile(),
+    JSON.stringify({ host: hostname(), started: "2026-12-20T14:02:00.000Z", ...info }) + "\n",
+  );
+const deadPid = () => spawnSync(process.execPath, ["-e", ""]).pid as number;
+
+test("two runs: a live lock in this repo blocks the second run and is left alone", () => {
+  holdLock({ pid: process.pid });
+  assert.throws(
+    () => runArchive(config, {}, log),
+    (err: unknown) =>
+      err instanceof LockError &&
+      err.message ===
+        `another vefkit archive is running in this repo (pid ${process.pid}, started 2026-12-20T14:02:00.000Z); if none is, remove the lock file ${lockFile()}`,
+  );
+  assert.ok(existsSync(lockFile()), "the blocked run must not remove the other run's lock");
+  assert.equal(git("rev-list", "--count", "HEAD"), "1", "the blocked run commits nothing");
+});
+
+test("a blocked run from the command exits as a git or file error (3), not a usage error", async () => {
+  holdLock({ pid: process.pid });
+  const cfgFile = path.join(root, "vefkit.config.json");
+  writeFileSync(cfgFile, JSON.stringify({ archive: { repo, sources: [{ from: notes, to: "notes" }] } }));
+  await assert.rejects(
+    archiveCommand.run({ argv: ["-c", cfgFile], cwd: root, log }),
+    (err: unknown) => err instanceof LockError && !(err instanceof ConfigError),
+  );
+});
+
+test("a stale lock (dead pid) is reported in one line, replaced, and removed after the run", () => {
+  holdLock({ pid: deadPid() });
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.ok(lines.some((l) => l.startsWith("! removing stale archive lock: pid")));
+  assert.ok(!existsSync(lockFile()));
+});
+
+test("a lock older than a day is replaced even when its pid is alive", () => {
+  const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  holdLock({ pid: process.pid });
+  utimesSync(lockFile(), old, old);
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.ok(!existsSync(lockFile()));
+});
+
+test("a lock from another host blocks while it is young (its pid cannot be checked here)", () => {
+  holdLock({ pid: 1, host: "some-other-machine" });
+  assert.throws(() => runArchive(config, {}, log), LockError);
+  assert.ok(existsSync(lockFile()));
+});
+
+test("the lock is released after a successful run", () => {
+  assert.equal(runArchive(config, {}, log).status, "committed");
+  assert.ok(!existsSync(lockFile()));
+});
+
+test("the lock is released after a blocked scan", () => {
+  write(path.join(notes, "deploy.md"), `token: ${FAKE_TOKEN}\n`);
+  assert.equal(runArchive(config, {}, log).status, "blocked");
+  assert.ok(!existsSync(lockFile()));
+});
+
+test("the lock is released when the run throws", () => {
+  assert.throws(
+    () =>
+      runArchive(config, {
+        beforeCopy: () => {
+          throw new Error("disk full");
+        },
+      }, log),
+    /disk full/,
+  );
+  assert.ok(!existsSync(lockFile()));
+});
+
+const takeoverFile = () => path.join(repo, ".git", "vefkit.lock.takeover");
+const holdTakeover = (pid: number, ageMs = 0) => {
+  writeFileSync(takeoverFile(), JSON.stringify({ pid, host: hostname(), started: "2026-12-22T21:00:00.000Z" }) + "\n");
+  const t = new Date(Date.now() - ageMs);
+  utimesSync(takeoverFile(), t, t);
+};
+
+test("a takeover in progress stops a second run from taking over the stale lock", () => {
+  const stale = JSON.stringify({ pid: deadPid(), host: hostname(), started: "2026-12-20T14:02:00.000Z" }) + "\n";
+  writeFileSync(lockFile(), stale);
+  holdTakeover(process.pid);
+  assert.throws(() => runArchive(config, {}, log), LockError);
+  assert.equal(readFileSync(lockFile(), "utf8"), stale, "the stale lock is left as it was");
+  assert.ok(existsSync(takeoverFile()), "the run that holds the takeover keeps it");
+});
+
+test("a takeover file left by a crash for over ten seconds is removed, and the run takes over", () => {
+  holdLock({ pid: deadPid() });
+  holdTakeover(deadPid(), 60 * 1000);
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.ok(!existsSync(takeoverFile()));
+  assert.ok(!existsSync(lockFile()));
+});
+
+test("three runs in turn over one stale lock: one holds it, the others are blocked", () => {
+  holdLock({ pid: deadPid() });
+  const first = acquireLock(repo, log);
+  assert.throws(() => acquireLock(repo, log), LockError);
+  assert.throws(() => acquireLock(repo, log), LockError);
+  assert.equal(JSON.parse(readFileSync(lockFile(), "utf8")).pid, process.pid);
+  first.release();
+  assert.ok(!existsSync(lockFile()));
+  assert.ok(!existsSync(takeoverFile()));
+});
+
+test("dry run takes no lock and works while another run holds it", () => {
+  holdLock({ pid: process.pid });
+  const result = runArchive(config, { dryRun: true }, log);
+  assert.equal(result.status, "dry-run");
+  assert.ok(existsSync(lockFile()));
+});
+
+test("a repo that is a git worktree keeps its lock in the worktree's own git directory", () => {
+  const wt = path.join(root, "archive-wt");
+  git("worktree", "add", "-q", "-b", "wt-branch", wt);
+  const wtConfig = { ...config, repo: wt };
+  assert.equal(runArchive(wtConfig, {}, log).status, "committed");
+  const gitdir = execFileSync("git", ["rev-parse", "--git-dir"], { cwd: wt, encoding: "utf8" }).trim();
+  assert.ok(path.resolve(wt, gitdir).includes(path.join(".git", "worktrees")));
+  assert.ok(!existsSync(path.join(path.resolve(wt, gitdir), "vefkit.lock")));
+});
+
+test("--push with no remote stops before pushing and says what to type; the commit stays", () => {
+  assert.throws(() => runArchive(config, { push: true }, log), /no remote is configured\. Add one with: git remote add origin <url>\. Any commit from this run is saved locally/);
+  assert.notEqual(git("log", "-1", "--format=%s"), "init", "the archive commit was made before the push check");
+});
+
+test("--push on a branch with no upstream names the real branch in the hint", () => {
+  const bare = path.join(root, "remote.git");
+  execFileSync("git", ["init", "-q", "--bare", bare]);
+  git("remote", "add", "origin", bare);
+  assert.throws(() => runArchive(config, { push: true }, log), /the current branch has no upstream\. Run once: git push -u origin main\./);
+  assert.notEqual(git("log", "-1", "--format=%s"), "init", "the archive commit stays local");
+  assert.throws(() => git("rev-parse", "--verify", "-q", "@{u}"), "vefkit did not set an upstream");
+});
+
+test("--push with one remote named otherwise names that remote in the upstream hint", () => {
+  const bare = path.join(root, "fork.git");
+  execFileSync("git", ["init", "-q", "--bare", bare]);
+  git("remote", "add", "fork", bare);
+  assert.throws(() => runArchive(config, { push: true }, log), /git push -u fork main\./);
+});
+
+test("--push with push.autoSetupRemote succeeds without an upstream set by hand", () => {
+  const bare = path.join(root, "auto.git");
+  execFileSync("git", ["init", "-q", "--bare", bare]);
+  git("remote", "add", "origin", bare);
+  git("config", "push.autoSetupRemote", "true");
+  assert.doesNotThrow(() => runArchive(config, { push: true }, log));
 });

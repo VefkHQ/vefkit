@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { TextDecoder } from "node:util";
 
@@ -17,6 +18,8 @@ export interface SecretRule {
   group?: number;
   /** official vendor page for revoking or rotating this credential */
   rotate?: string;
+  /** `secrets.allowPatterns` of the config: a value that matches one is not a finding */
+  allow?: readonly RegExp[];
 }
 
 export interface SecretFinding {
@@ -25,6 +28,8 @@ export interface SecretFinding {
   line: number;
   /** redacted excerpt, safe to print */
   preview: string;
+  /** SHA-256 of the matched text, for `scan --write-baseline`; never printed or serialised by a report */
+  digest?: string;
   /** official vendor page for revoking or rotating this credential */
   rotate?: string;
 }
@@ -34,9 +39,10 @@ export const ALLOW_MARKER = "vefkit-allow";
 /** Put this marker on the line above to accept a known false positive on the next line only. */
 export const ALLOW_NEXT_LINE_MARKER = "vefkit-allow-next-line";
 
-function hasSameLineAllow(line: string): boolean {
-  return line.replaceAll(ALLOW_NEXT_LINE_MARKER, "").includes(ALLOW_MARKER);
-}
+// A marker counts only as a whole word: "vefkit-allowed" in a sentence is not
+// one, while "<!--vefkit-allow-->" is.
+const SAME_LINE_ALLOW = new RegExp(`(?<!\\w-?)${ALLOW_MARKER}(?!-?\\w)`);
+const NEXT_LINE_ALLOW = new RegExp(`(?<!\\w-?)${ALLOW_NEXT_LINE_MARKER}(?!-?\\w)`);
 
 export const SECRET_RULES: readonly SecretRule[] = [
   {
@@ -51,6 +57,16 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html",
   },
   {
+    // The secret half has no prefix: 40 characters of A-Z a-z 0-9 / +. It is
+    // only matched next to its name, as a credentials file, an env file or a
+    // JSON response writes it.
+    id: "aws-secret-key",
+    description: "AWS secret access key",
+    regex: /secret_?access_?key["']?\s*[:=]\s*["']?([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])/gi,
+    group: 1,
+    rotate: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html",
+  },
+  {
     id: "github-token",
     description: "GitHub token",
     regex: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/g,
@@ -59,9 +75,8 @@ export const SECRET_RULES: readonly SecretRule[] = [
   {
     id: "gitlab-token",
     description: "GitLab access token",
-    // Newer tokens end in "." plus 9 characters. The group turns on the placeholder filter.
-    regex: /\b(glpat-(?:[A-Za-z0-9_-]{27,}\.[0-9a-z]{9}\b|[A-Za-z0-9_-]{20,}))/g,
-    group: 1,
+    // Newer tokens end in "." plus 9 characters.
+    regex: /\bglpat-(?:[A-Za-z0-9_-]{27,}\.[0-9a-z]{9}\b|[A-Za-z0-9_-]{20,})/g,
     rotate: "https://docs.gitlab.com/user/profile/personal_access_tokens/",
   },
   {
@@ -131,16 +146,57 @@ export const SECRET_RULES: readonly SecretRule[] = [
     regex: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
   },
   {
+    // "sk-or-v1-" and 64 lowercase hex characters: https://openrouter.ai/docs/api/reference/authentication
+    id: "openrouter-key",
+    description: "OpenRouter API key",
+    regex: /\bsk-or-v1-[0-9a-f]{64}\b/g,
+    rotate: "https://openrouter.ai/settings/keys",
+  },
+  {
+    // 40 characters that start with "r8_": https://replicate.com/docs/topics/security/api-tokens
+    id: "replicate-token",
+    description: "Replicate API token",
+    regex: /\br8_[A-Za-z0-9_-]{37}(?![A-Za-z0-9_-])/g,
+    rotate: "https://replicate.com/account/api-tokens",
+  },
+  {
+    // "SG.", two parts, 69 characters in all (SendGrid support: keys are always 69 characters long)
+    id: "sendgrid-key",
+    description: "SendGrid API key",
+    regex: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g,
+    rotate: "https://app.sendgrid.com/settings/api_keys",
+  },
+  {
+    // `curl -u user:password` and `--user user:password`. A lone user name
+    // (curl prompts) and shell variables are not findings. The gap between
+    // "curl" and the flag is bounded so a long line stays linear.
+    id: "curl-user-password",
+    description: "Password in a curl command",
+    regex: /\bcurl\b[^\n]{0,300}?\s(?:-u|--user)[\s=]+\\?["']?[^\s:"'$\\]{1,64}:([^\s"'$\\]{4,})/g,
+    group: 1,
+  },
+  {
+    // An HTTP header as a command, a log or a JSON string writes it; the
+    // character set is the one RFC 6750 gives a bearer token.
+    id: "bearer-token",
+    description: "Bearer token in an Authorization header",
+    regex: /\bAuthorization\\?["']?\s*[:=]\s*\\?["']?Bearer\s+([A-Za-z0-9._~+/=-]{20,})/gi,
+    group: 1,
+  },
+  {
     id: "url-credentials",
     description: "Password inside a URL",
     regex: /\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s:/@'"]+:([^\s:/@'"]{6,})@[^\s/'"]+/gi,
     group: 1,
   },
   {
+    // Backticks quote a template string in code but also any word in Markdown
+    // ("Token: `src/tokens.css`"), so between them the value needs a digit and
+    // must not be a path.
     id: "generic-secret",
     description: "Hard-coded secret assignment",
     regex:
-      /\b[A-Za-z0-9_.-]{0,64}(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]{0,64}["']?\s*[:=]\s*["']([^"'\s]{16,})["']/gi,
+      /\b[A-Za-z0-9_.-]{0,64}(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]{0,64}["']?\s*[:=]\s*(?:["'](?=[^"'\s]{16,}["'])|`(?=[^"'`\s/]{16,}`)(?=[^`\d]*\d))([^"'\s]{16,})["'`]/gi,
     group: 1,
   },
 ];
@@ -148,10 +204,46 @@ export const SECRET_RULES: readonly SecretRule[] = [
 const PLACEHOLDER =
   /^(?:x+|\*+|\.+|<.*>|\$\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|redacted|dummy|sample|process\.env|os\.environ|xxxx/i;
 
+/**
+ * Built-in filter for rules that match a token format on its own (no capture
+ * group). Narrow on purpose: a real key must never contain these by chance, so
+ * the words are upper case as in vendor documentation (`AKIAIOSFODNN7EXAMPLE`)
+ * and a run of `x` needs eight characters. A key that was only altered at the
+ * end of a documented sample is still a finding.
+ */
+const SAMPLE_TOKEN = /EXAMPLE|PLACEHOLDER|YOUR[_-]|x{8}|X{8}/;
+
+/** Longest part of a value that an `allowPatterns` regex sees. It bounds the work; it does not make a nested quantifier such as `(a+)+$` safe. */
+const ALLOW_INPUT_LIMIT = 512;
+
+/** True when the value is a documented sample or matches one of the rule's `allowPatterns`. */
+function isSuppressed(rule: SecretRule, value: string): boolean {
+  if (rule.group === undefined && rule.id !== "private-key" && SAMPLE_TOKEN.test(value)) return true;
+  const head = value.slice(0, ALLOW_INPUT_LIMIT);
+  return rule.allow?.some((pattern) => pattern.test(head)) ?? false;
+}
+
 function looksLikePlaceholder(value: string): boolean {
   if (PLACEHOLDER.test(value)) return true;
   // a single repeated character or a plain word is not a secret
   return new Set(value).size < 6;
+}
+
+const VARIABLE = /\$\{[^}]*\}|\$[A-Za-z_]\w*/g;
+
+/**
+ * True when a quoted value points at a secret instead of being one: a file
+ * path, a URL without credentials, a `${VAR}` reference or the name of an
+ * environment variable. Agent config files are full of keys such as
+ * `apiKeyHelper` or `token_endpoint` whose values are exactly that.
+ */
+function looksLikeReference(value: string): boolean {
+  if (/^(?:\/|~\/|\.\.?\/|[A-Za-z]:[\\/])/.test(value)) return true;
+  // a password inside a URL is still reported by the url-credentials rule
+  if (/^https?:\/\/[^\s@]+$/i.test(value)) return true;
+  if (/^[A-Z][A-Z0-9_]*$/.test(value)) return true;
+  const rest = value.replace(VARIABLE, "");
+  return rest !== value && /^[\w./:~\\-]*$/.test(rest);
 }
 
 function redact(secret: string): string {
@@ -166,35 +258,132 @@ export function isBinary(buf: Uint8Array): boolean {
   return false;
 }
 
-export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RULES): SecretFinding[] {
+// Characters that print nothing: soft hyphen, zero-width characters, bidi controls, BOM.
+const INVISIBLE = /[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
+const ESCAPE = /\\u([0-9a-f]{4})|\\x([0-9a-f]{2})|%([0-9a-f]{2})|&#x([0-9a-f]{1,6});|&#(\d{1,7});/gi;
+
+/**
+ * The line as a reader or a program would see it: invisible characters removed,
+ * and JSON, shell, URL and HTML escapes of printable ASCII decoded once.
+ */
+function plainForm(line: string): string {
+  return line
+    .replace(ESCAPE, (whole, u?: string, x?: string, pct?: string, hex?: string, dec?: string) => {
+      const code = dec === undefined ? parseInt((u ?? x ?? pct ?? hex)!, 16) : Number(dec);
+      if (code >= 0x20 && code <= 0x7e) return String.fromCharCode(code);
+      return code <= 0xffff && String.fromCharCode(code).replace(INVISIBLE, "") === "" ? "" : whole;
+    })
+    .replace(INVISIBLE, "");
+}
+
+/** Lines that one wrapped token may span. */
+const MAX_WRAP = 4;
+const WRAP_TAIL = /[\w.:/-]{8,}(?=\\?$)/;
+const WRAP_HEAD = /^[ \t]*([\w.:/-]{8,})/;
+
+/**
+ * A token that a terminal or an editor broke over several lines, put together
+ * again, or null. `at` is where the first line ends. The second half must hold
+ * a letter and a digit, so two ordinary words are never joined.
+ */
+function joinWrapped(lines: readonly string[], i: number, skip: (line: number) => boolean): { text: string; at: number } | null {
+  if (i + 1 >= lines.length) return null;
+  const tail = WRAP_TAIL.exec(lines[i]!.slice(-512))?.[0];
+  if (tail === undefined) return null;
+  let text = tail;
+  for (let j = i + 1; j < lines.length && j < i + MAX_WRAP && !skip(j); j++) {
+    const line = lines[j]!.slice(0, 512);
+    const head = WRAP_HEAD.exec(line);
+    if (!head || (j === i + 1 && !(/\d/.test(head[1]!) && /[a-z]/i.test(head[1]!)))) break;
+    text += head[1]!;
+    if (!/^\\?$/.test(line.slice(head[0].length))) break;
+  }
+  return text === tail ? null : { text, at: tail.length };
+}
+
+export function scanText(
+  text: string,
+  rules: readonly SecretRule[] = SECRET_RULES,
+  /** false for text the user did not write by hand, where a marker proves nothing (generated session pages, file names) */
+  honorMarkers = true,
+): SecretFinding[] {
+  return scanLines(text, rules, honorMarkers).findings;
+}
+
+/** `scanText` that also counts the findings dropped by the built-in sample filter or `allowPatterns`. */
+function scanLines(
+  text: string,
+  rules: readonly SecretRule[],
+  honorMarkers: boolean,
+): { findings: SecretFinding[]; suppressed: number } {
   const findings: SecretFinding[] = [];
+  let suppressed = 0;
   const lines = text.split(/\r\n|\r|\n/);
-  let allowNextLine = false;
+  const skip = (i: number) =>
+    honorMarkers && (SAME_LINE_ALLOW.test(lines[i]!) || (i > 0 && NEXT_LINE_ALLOW.test(lines[i - 1]!)));
   for (let i = 0; i < lines.length; i++) {
+    if (skip(i)) continue;
     const line = lines[i]!;
-    const skipThisLine = allowNextLine || hasSameLineAllow(line);
-    allowNextLine = line.includes(ALLOW_NEXT_LINE_MARKER);
-    if (skipThisLine) continue;
     const seen = new Set<string>();
+    const dropped = new Set<string>();
+    const report = (rule: SecretRule, secret: string) => {
+      // report each secret once per line, by the most specific rule
+      if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) return;
+      seen.add(secret);
+      findings.push({
+        rule: rule.id,
+        description: rule.description,
+        line: i + 1,
+        preview: redact(secret),
+        digest: createHash("sha256").update(secret).digest("hex"),
+        ...(rule.rotate ? { rotate: rule.rotate } : {}),
+      });
+    };
+    const scan = (text: string) => {
+      for (const rule of rules) {
+        rule.regex.lastIndex = 0;
+        for (const m of text.matchAll(rule.regex)) {
+          const secret = m[rule.group ?? 0] ?? m[0];
+          if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
+          // only the catch-all rule reads a path or a variable name as "not a secret";
+          // a value matched by its own format (an AWS secret key may start with "/") is one
+          if (rule.id === "generic-secret" && looksLikeReference(secret)) continue;
+          if (isSuppressed(rule, secret)) {
+            // the decoded spelling of a dropped value is not a second one
+            if (!dropped.has(secret) && !dropped.has(plainForm(secret))) suppressed++;
+            dropped.add(secret);
+            continue;
+          }
+          report(rule, secret);
+        }
+      }
+    };
+    scan(line);
+    const plain = plainForm(line);
+    if (plain !== line) {
+      // the same secret in its decoded spelling is not a second finding
+      for (const secret of [...seen]) seen.add(plainForm(secret));
+      scan(plain);
+    }
+    const wrapped = joinWrapped(lines, i, skip);
+    if (!wrapped) continue;
+    // only formats that are recognisable on their own, and only across the break
     for (const rule of rules) {
+      if (rule.group !== undefined) continue;
       rule.regex.lastIndex = 0;
-      for (const m of line.matchAll(rule.regex)) {
-        const secret = m[rule.group ?? 0] ?? m[0];
-        if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
-        // report each secret once per line, by the most specific rule
-        if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) continue;
-        seen.add(secret);
-        findings.push({
-          rule: rule.id,
-          description: rule.description,
-          line: i + 1,
-          preview: redact(secret),
-          ...(rule.rotate ? { rotate: rule.rotate } : {}),
-        });
+      for (const m of wrapped.text.matchAll(rule.regex)) {
+        if (m.index > wrapped.at - 8 || m.index + m[0].length < wrapped.at + 8) continue;
+        if (looksLikePlaceholder(m[0])) continue;
+        if (isSuppressed(rule, m[0])) {
+          if (!dropped.has(m[0])) suppressed++;
+          dropped.add(m[0]);
+          continue;
+        }
+        report(rule, m[0]);
       }
     }
   }
-  return findings;
+  return { findings, suppressed };
 }
 
 /** Decodes a text file (UTF-16 with a BOM, UTF-8 otherwise), or null for binary data. */
@@ -208,6 +397,8 @@ export function decodeText(buf: Uint8Array): string | null {
 
 export interface FileScan {
   findings: SecretFinding[];
+  /** findings dropped by the built-in sample filter or `secrets.allowPatterns` */
+  suppressed: number;
   /** why the file could not be read, or null when it was scanned */
   unscanned: string | null;
 }
@@ -218,21 +409,88 @@ export interface FileScan {
  * file that cannot be read (binary, corrupt, or over the size limit once
  * decompressed) is reported as unscanned instead of passing silently.
  */
-export function scanFile(buf: Uint8Array, maxBytes: number): FileScan {
+export function scanFile(
+  buf: Uint8Array,
+  maxBytes: number,
+  honorMarkers = true,
+  rules: readonly SecretRule[] = SECRET_RULES,
+): FileScan {
   let content = buf;
   if (buf[0] === 0x1f && buf[1] === 0x8b) {
     try {
       content = gunzipSync(buf, { maxOutputLength: maxBytes });
     } catch {
-      return { findings: [], unscanned: "gzip file that is corrupt or larger than the size limit once decompressed" };
+      return { findings: [], suppressed: 0, unscanned: "gzip file that is corrupt or larger than the size limit once decompressed" };
     }
   }
   const text = decodeText(content);
-  if (text === null) return { findings: [], unscanned: "binary" };
-  return { findings: scanText(text), unscanned: null };
+  // One NUL byte must not switch the scan off. Token formats are ASCII, so
+  // read the bytes as Latin-1 and drop the NULs, which also turns UTF-16
+  // text without a BOM back into readable lines. The file still counts as
+  // not fully scanned.
+  if (text === null) {
+    const readable = Buffer.from(content).toString("latin1").replaceAll("\0", "");
+    return { ...scanLines(readable, rules, honorMarkers), unscanned: "binary" };
+  }
+  // Text in another encoding (Latin-1, Windows-1252) decodes to replacement
+  // characters. Token formats are ASCII, so the findings are still right, but
+  // the file is counted as "not text" instead of passing as a clean scan.
+  if (!isUtf16(content) && !isValidUtf8(content)) {
+    return { ...scanLines(text, rules, honorMarkers), unscanned: "not text" };
+  }
+  return { ...scanLines(text, rules, honorMarkers), unscanned: null };
+}
+
+const isUtf16 = (buf: Uint8Array) => (buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff);
+
+function isValidUtf8(buf: Uint8Array): boolean {
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(buf);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function scanBuffer(buf: Uint8Array): SecretFinding[] {
   const text = decodeText(buf);
   return text === null ? [] : scanText(text);
+}
+
+/** The `secrets` section of the config: built-in rules to switch off, the user's own rules and values to let through. */
+export interface SecretsConfig {
+  disabledRules: string[];
+  /** regular expressions; a finding whose value matches one is dropped (and counted) */
+  allowPatterns?: string[];
+  rules: { id: string; description: string; pattern: string; flags: string }[];
+}
+
+/** The rules a run scans with: the built-in ones that are not disabled, then the custom ones. */
+export function buildSecretRules(config?: SecretsConfig): readonly SecretRule[] {
+  if (!config || (config.disabledRules.length === 0 && config.rules.length === 0 && !config.allowPatterns?.length)) return SECRET_RULES;
+  const allow = (config.allowPatterns ?? []).map((pattern) => new RegExp(pattern));
+  const withAllow = <T extends SecretRule>(rule: T): T => (allow.length ? { ...rule, allow } : rule);
+  return [
+    ...SECRET_RULES.filter((rule) => !config.disabledRules.includes(rule.id)).map(withAllow),
+    ...config.rules.map((rule) =>
+      withAllow({
+        id: rule.id,
+        description: rule.description,
+        // every rule is used with matchAll, which needs the global flag
+        regex: new RegExp(rule.pattern, `g${rule.flags}`),
+      }),
+    ),
+  ];
+}
+
+/** One line that keeps a weakened scan visible, or null when no rule is disabled. */
+export function disabledRulesNotice(config?: SecretsConfig): string | null {
+  return config?.disabledRules.length ? `secret rules disabled: ${config.disabledRules.join(", ")}` : null;
+}
+
+/** One line for the summary: how many findings were let through, or null when nothing was and no pattern is set. */
+export function suppressedNotice(count: number, config?: SecretsConfig): string | null {
+  if (count === 0 && !config?.allowPatterns?.length) return null;
+  const by = config?.allowPatterns?.length ? "the built-in sample filter or secrets.allowPatterns" : "the built-in sample filter";
+  return `${count} ${count === 1 ? "finding" : "findings"} let through by ${by}`;
 }

@@ -21,6 +21,18 @@ npm run build     # emits dist/
 node dist/cli.js --help
 ```
 
+### Develop in a Codespace
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/VefkHQ/vefkit)
+
+The repository has a dev container (`.devcontainer/devcontainer.json`): the
+official Node 22 image, with git, and `npm ci` run for you. Open a Codespace,
+wait for the setup to finish, then run `npm test`.
+
+After a build, `sh scripts/quickstart-smoke.sh` packs the package, installs the
+tarball into a temporary folder and follows the README quickstart with it. CI
+runs the same script; it does not touch your home directory or git config.
+
 The repo ships an `.editorconfig`, and line endings are LF on every platform,
 so please don't let git convert them to CRLF.
 
@@ -62,10 +74,91 @@ node /path/to/vefkit/dist/cli.js scan ~/Documents/some-notes   # the scan on its
 - **Every behaviour change comes with a test** and, if users can see it, a line
   in `CHANGELOG.md` under "Unreleased" and an update to the README. End the
   CHANGELOG line with your handle and the pull request, for example
-  `By @you in #123.`, so the release notes can credit you.
+  `By @you in #123.`, so the release notes can credit you. CI fails a pull
+  request that changes `src/` without touching `CHANGELOG.md`
+  (`scripts/check-changelog.mjs`); for a change users cannot see, such as a
+  refactor, put `changelog: none` on a line of its own in the description.
 - TypeScript is `strict`. No `any`, no `// @ts-ignore`.
 - **Pin every GitHub Action to a full commit SHA**, with the version in a trailing
   comment, for example `uses: actions/checkout@<40-character SHA> # v4.4.0`.
+
+## Adding a lint rule
+
+A lint rule enforces something a vendor document or a specification says. The
+rule type in `src/lint/types.ts` makes that explicit, and a rule that leaves it
+out does not compile:
+
+- `source`: the URL of the document the rule enforces (Claude Code docs, the
+  Agent Skills specification, the MCP specification, an RFC). Link the official
+  page, not a blog post or another linter.
+- `checkedAt`: the day you read that page and compared the rule with it, as
+  `YYYY-MM-DD`. Do not copy the date from another rule.
+- `rationale`: one sentence on why the rule exists.
+
+If no document says what the rule checks, it is style advice: set
+`advisory: true` instead of `source` and `checkedAt`. An advisory rule is off
+by default. Add a fixture folder under `test/fixtures/lint/` with a `pass` and
+a `fail` project, a row in the README table, and a CHANGELOG line. A weekly
+workflow lists rules whose `checkedAt` is older than 90 days; when you re-read
+a source, update the date in the same pull request as any change to the rule.
+
+## Add a secret rule in 15 minutes
+
+A new rule is the smallest useful change. To ask for one instead, use the "Add
+a secret rule" issue form. This walk-through uses the existing `npm-token`
+rule; replace `npm` with your service in every step.
+
+1. **Find the format.** Open the vendor's own documentation of the token
+   (prefix, length, characters) and link it in the pull request. Another
+   scanner's regex is not a source.
+2. **The rule**, in `src/archive/secrets.ts`: add an object to `SECRET_RULES`,
+   above `curl-user-password`. Order matters: specific rules come first.
+   Pick an `id` that `vefkit rules` does not list yet.
+
+   ```ts
+   {
+     id: "npm-token",                      // kebab-case, shown in the report
+     description: "npm access token",      // shown next to the finding
+     regex: /\bnpm_[A-Za-z0-9]{36}\b/g,    // g is required; \b stops a match inside a longer word
+     rotate: "https://www.npmjs.com/settings/tokens", // where the user revokes it
+   },
+   ```
+
+   Add `group: 1` only when the secret is one capture group of a longer match
+   (see `aws-secret-key`). If the token can end in `-` or `_`, `\b` does not
+   work at the end; use a lookahead such as `(?![A-Za-z0-9_-])`.
+3. **The sample**, in `test/secrets.test.ts`: add a line to `samples`.
+
+   ```ts
+   "npm-token": "npm" + "_" + rep(MIXED, 36),
+   ```
+
+   It is put together when the test runs, so no file holds a string that looks
+   like a live token. `rep(MIXED, 36)` gives 36 letters and digits. Add the
+   same sample to `buildSamples` in `test/scanner-properties.test.ts`:
+
+   ```ts
+   "npm-token": { text: "npm" + "_" + rep(MIXED, 36) },
+   ```
+
+4. **A look-alike** that must not match, in the `clean` list of the "ignores
+   placeholders and prose" test in `test/secrets.test.ts`: the right prefix
+   with the wrong length is enough.
+
+   ```ts
+   "npm" + "_" + rep(MIXED, 12),
+   ```
+
+5. **The docs**: add the service to the "Detected:" sentence in `README.md`,
+   and a line under "Unreleased", "Added" in `CHANGELOG.md`, with your handle
+   and the pull request number once you have it:
+   `- Secret scan detects npm access tokens. By @you in #123.`
+6. **Run `npm test`.** One test fails until every rule has a sample, so it
+   tells you if step 3 is missing. Title the pull request
+   `secrets: detect npm access tokens`.
+
+No real token appears anywhere: not in code, tests, the issue or the pull
+request text. If you need to show one, show its shape (`npm_` + 36 characters).
 
 ## Commit style
 
@@ -101,6 +194,16 @@ Keep commits focused; a PR may have several.
 
 Merged contributors are added to the Contributors list in the README by the
 maintainer at release time, and thanked by handle in the release notes.
+
+## Reading a failing Scorecard check
+
+The `Scorecard` workflow runs [OpenSSF Scorecard](https://github.com/ossf/scorecard)
+on `main` every week and on every push to `main`, and lists what it finds under
+Security -> Code scanning. Each alert is one check, such as Pinned-Dependencies
+or Token-Permissions, and its text says which file and line to change. The
+[checks reference](https://github.com/ossf/scorecard/blob/main/docs/checks.md)
+explains each check and how to fix it. Scorecard does not run on pull requests,
+so a failing check is never a reason a PR is blocked.
 
 ## Reporting bugs and ideas
 

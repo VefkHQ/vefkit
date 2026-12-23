@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "a": {
+      "command": "npx",
+      "args": [
+        "x"
+      ]
+    }
+  }
+}

@@ -3,11 +3,15 @@ import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { ArchiveIndex, INDEX, reportIndex } from "./catalog.js";
 import * as git from "./git.js";
-import { scanFile } from "./secrets.js";
+import { printablePath } from "../printable.js";
+import { acquireLock } from "./lock.js";
+import { buildSecretRules, disabledRulesNotice, scanFile, suppressedNotice, type SecretsConfig } from "./secrets.js";
+import { sessionNames } from "./session-page.js";
 import {
   applyPlan,
   createAllowMatcher,
   planArchive,
+  scanNames,
   scanPlan,
   type FileFindings,
   type SkippedEntry,
@@ -23,10 +27,16 @@ export interface ArchiveOptions {
   /** overrides the generated commit message */
   message?: string;
   verbose?: boolean;
+  /** Keep commit and push lines, session rewrite warnings and blocked-run reports. */
+  quiet?: boolean;
+  /** run only the sources whose `area` or `to` is one of these names */
+  only?: readonly string[];
   /** path of the config file, named in messages that tell the user what to edit */
   configFile?: string;
   /** true when the sources are still the ones `vefkit init` wrote */
   starterConfig?: boolean;
+  /** custom and disabled secret rules (the `secrets` section of the config) */
+  secrets?: SecretsConfig;
   /** test seam: runs after the pre-copy scan and before any file is copied */
   beforeCopy?: () => void;
 }
@@ -39,8 +49,10 @@ export interface ArchiveResult {
   secrets: FileFindings[];
   /** repo-relative paths that skipped the secret scan (`archive.allowSecrets`) */
   allowed: string[];
-  /** files archived without a readable scan (binary, or gzip that is corrupt or too large), with the reason */
+  /** files archived without a readable scan (binary, not UTF-8 text, or gzip that is corrupt or too large), with the reason */
   unscanned: { rel: string; reason: string }[];
+  /** findings dropped by the built-in sample filter or `secrets.allowPatterns` in the final scan */
+  suppressed: number;
   commit?: { hash: string; message: string };
   pushed: boolean;
 }
@@ -55,7 +67,7 @@ function plural(n: number, word: string): string {
 
 function printList(log: Logger, sign: string, items: readonly string[], verbose: boolean): void {
   const shown = verbose ? items : items.slice(0, LIST_LIMIT);
-  for (const item of shown) log(`    ${sign} ${item}`);
+  for (const item of shown) log(`    ${sign} ${printablePath(item)}`);
   if (items.length > shown.length) log(`    … ${items.length - shown.length} more (use --verbose)`);
 }
 
@@ -78,28 +90,54 @@ export function formatSkippedSummary(skipped: readonly SkippedEntry[]): string {
   return `    excluded: ${parts.join(", ")}`;
 }
 
-function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean): void {
+/** Says which preset a source folder came from, so a dry run shows what was resolved. */
+const via = (plan: SourcePlan) => (plan.source.preset ? ` (${plan.source.preset})` : "");
+
+function printCoverage(log: Logger, report: Logger, plan: SourcePlan, verbose: boolean): void {
+  const c = plan.coverage;
+  if (!c) return;
+  const name = sessionNames[plan.source.sessionFormat ?? "claude-code"];
+  log(`    ${name}: ${plural(c.candidates, "candidate")}, ${c.withReplies} with replies, ` +
+    `${c.promptOnly} prompt only, ${c.withoutPrompt} without a prompt, ${c.skipped} skipped`);
+  if (c.partial) log(`    ${plural(c.partial, "partial session")} with shortened or omitted messages`);
+  if (c.skipped) {
+    const reasons = Object.entries(c.skipReasons)
+      .sort(([a, countA], [b, countB]) => countB - countA || a.localeCompare(b))
+      .map(([reason, count]) => `${count} ${reason}`);
+    log("    skipped sessions: " + reasons.join(", "));
+    if (c.retained) log(`    keeping ${plural(c.retained, "previous page")} for skipped inputs`);
+  }
+  if (c.rewritten.length) {
+    report(`! Earlier messages changed or disappeared in ${plural(c.rewritten.length, name + " session")}. ` +
+      "Check Git history for earlier committed versions.");
+    printList(report, "!", c.rewritten, verbose);
+  }
+}
+
+function printPlans(log: Logger, report: Logger, plans: readonly SourcePlan[], verbose: boolean): void {
   for (const plan of plans) {
     if (plan.missing) {
-      log(`- ${plan.source.from} → ${plan.source.to}/  skipped (source folder missing)`);
+      log(`- ${printablePath(plan.source.from)}${via(plan)} → ${plan.source.to}/  skipped (source folder missing)`);
       continue;
     }
     // Source-side symlinks are counted next to the ordinary excludes so a
     // skipped link is visible even without --verbose (see walkSource).
-    const symlinks = plan.skipped.filter((s) => s.reason === "symlink").length;
+    const excluded = plan.coverage ? plan.skipped.filter(s => !s.conversion) : plan.skipped;
+    const symlinks = excluded.filter((s) => s.reason === "symlink").length;
     log(
-      `✓ ${plan.source.from} → ${plan.source.to}/  ` +
+      `✓ ${printablePath(plan.source.from)}${via(plan)} → ${plan.source.to}/  ` +
         `+${plan.add.length} ~${plan.modify.length} -${plan.remove.length}, ` +
-        `${plan.unchanged} unchanged, ${plan.skipped.length} excluded, ` +
+        `${plan.unchanged} unchanged, ${excluded.length} excluded, ` +
         `${plural(symlinks, "symlink")} skipped`,
     );
     printList(log, "+", plan.add.map((f) => f.rel), verbose);
     printList(log, "~", plan.modify.map((f) => f.rel), verbose);
     printList(log, "-", plan.remove, verbose);
-    if (!verbose && plan.skipped.length > 0) log(formatSkippedSummary(plan.skipped));
+    if (!verbose && excluded.length > 0) log(formatSkippedSummary(excluded));
     if (verbose) {
-      for (const s of plan.skipped) log(`    ! ${plan.source.to}/${s.rel}  (${s.reason})`);
+      for (const s of plan.skipped) log(`    ! ${printablePath(`${plan.source.to}/${s.rel}`)}  (${s.reason})`);
     }
+    printCoverage(log, report, plan, verbose);
   }
 }
 
@@ -110,7 +148,7 @@ function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): v
   log(`✗ Secret scan blocked the commit: ${plural(total, "finding")} in ${plural(secrets.length, "file")}.`);
   const seenRotate = new Set<string>();
   for (const file of secrets) {
-    log(`  ${file.file}`);
+    log(`  ${printablePath(file.file)}`);
     for (const f of file.findings) log(`    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`);
   }
   for (const file of secrets) {
@@ -137,8 +175,10 @@ function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): v
   log(`    - add the file to "archive.exclude" in your config, or`);
   if (!result.plans.some((p) => p.source.sessions)) {
     log(`    - to archive it anyway, add the file to "archive.allowSecrets", or`);
+    log(`    - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.`);
+  } else {
+    log(`    - in an ordinary note, put "vefkit-allow" on a false-positive line; markers inside session transcripts are ignored.`);
   }
-  log(`    - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.`);
 }
 
 /** Builds the default `<area>: <what>` commit message from what was staged. */
@@ -180,11 +220,30 @@ function noSourcesMessage(config: ArchiveConfig, options: ArchiveOptions): strin
   return lines.join("\n");
 }
 
+/**
+ * The sources that `--only` names. A name matches a source's `area` or its
+ * `to`. Everything after this sees only those sources, so the others are not
+ * planned, scanned, copied, staged or pruned by mirror mode.
+ */
+export function selectSources(sources: readonly ArchiveSource[], only: readonly string[]): ArchiveSource[] {
+  const unknown = only.filter((name) => !sources.some((s) => s.area === name || s.to === name));
+  if (unknown.length) {
+    const names = [...new Set(sources.flatMap((s) => [s.area, s.to]))];
+    throw new ConfigError(
+      `--only ${unknown.map((name) => `"${name}"`).join(", ")} matches no source\n  valid names: ${names.join(", ")}`,
+    );
+  }
+  return sources.filter((s) => only.includes(s.area) || only.includes(s.to));
+}
+
 export function runArchive(
   config: ArchiveConfig,
   options: ArchiveOptions = {},
-  log: Logger = console.log,
+  /** receives every line that must be seen even with --quiet */
+  report: Logger = console.log,
 ): ArchiveResult {
+  const log: Logger = options.quiet ? () => {} : report;
+  if (options.only?.length) config = { ...config, sources: selectSources(config.sources, options.only) };
   // Nothing to archive is a configuration problem: say what to edit, before any git command runs.
   if (config.sources.every(missingSource)) throw new ConfigError(noSourcesMessage(config, options));
 
@@ -194,55 +253,93 @@ export function runArchive(
     );
   }
 
-  // Pull before planning: the plan, including mirror deletions, must see the
-  // files another machine pushed. A dry run only announces the pull.
-  let pulled = false;
-  if (options.pull) {
-    if (options.dryRun) {
-      log(`Dry run: would run git pull --rebase in ${config.repo} (nothing pulled).`);
-      pulled = true;
-    } else {
-      const targets = config.sources.map((s) => s.to);
-      const dirty = git.dirtyPaths(config.repo, targets);
-      if (dirty.length) {
-        throw new git.GitError(
-          `archive repo ${config.repo} has uncommitted changes in the folders vefkit archives (${targets.join(", ")}):\n` +
-            dirty.map((line) => `    ${line}`).join("\n") +
-            "\n  commit or stash them, then retry: vefkit archive --pull",
-        );
-      }
-      if (!git.upstream(config.repo)) {
-        log(`! archive repo ${config.repo} has no upstream; skipping git pull --rebase.`);
+  // Two runs must not pull, copy, stage or commit in the same repo at once. Dry runs only read.
+  const lock = options.dryRun ? null : acquireLock(config.repo, log);
+  try {
+    // Pull before planning: the plan, including mirror deletions, must see the
+    // files another machine pushed. A dry run only announces the pull.
+    let pulled = false;
+    if (options.pull) {
+      if (options.dryRun) {
+        log(`Dry run: would run git pull --rebase in ${config.repo} (nothing pulled).`);
+        pulled = true;
       } else {
-        try {
-          git.pullRebase(config.repo);
-          pulled = true;
-          log(`✓ pulled in ${config.repo}`);
-        } catch (err) {
-          const stopped = git.isRebasing(config.repo);
-          if (stopped) git.abortRebase(config.repo);
+        const targets = config.sources.map((s) => s.to);
+        const dirty = git.dirtyPaths(config.repo, targets);
+        if (dirty.length) {
           throw new git.GitError(
-            `git pull --rebase failed in ${config.repo}: ${(err as Error).message}\n` +
-              `  ${stopped ? "The rebase was aborted and nothing was changed." : "Nothing was changed."} ` +
-              `Resolve or stash your local changes, or run "git pull --rebase" by hand in that repo, then retry: vefkit archive --pull`,
+            `archive repo ${config.repo} has uncommitted changes in the folders vefkit archives (${targets.join(", ")}):\n` +
+              dirty.map((line) => `    ${line}`).join("\n") +
+              "\n  commit or stash them, then retry: vefkit archive --pull",
           );
+        }
+        if (!git.upstream(config.repo)) {
+          log(`! archive repo ${config.repo} has no upstream; skipping git pull --rebase.`);
+        } else {
+          try {
+            git.pullRebase(config.repo);
+            pulled = true;
+            log(`✓ pulled in ${config.repo}`);
+          } catch (err) {
+            const stopped = git.isRebasing(config.repo);
+            if (stopped) git.abortRebase(config.repo);
+            throw new git.GitError(
+              `git pull --rebase failed in ${config.repo}: ${(err as Error).message}\n` +
+                `  ${stopped ? "The rebase was aborted and nothing was changed." : "Nothing was changed."} ` +
+                `Resolve or stash your local changes, or run "git pull --rebase" by hand in that repo, then retry: vefkit archive --pull`,
+            );
+          }
         }
       }
     }
+    const plans = planArchive(config);
+    return archiveRepo(config, options, log, plans, pulled, report);
+  } finally {
+    lock?.release();
   }
+}
 
-  const plans = planArchive(config);
-  const result: ArchiveResult = { status: "no-changes", plans, secrets: [], allowed: [], unscanned: [], pushed: false };
+function archiveRepo(
+  config: ArchiveConfig,
+  options: ArchiveOptions,
+  log: Logger,
+  plans: SourcePlan[],
+  pulled: boolean,
+  report: Logger,
+): ArchiveResult {
+  const result: ArchiveResult = { status: "no-changes", plans, secrets: [], allowed: [], unscanned: [], suppressed: 0, pushed: false };
   if (options.dryRun) log("Dry run: nothing will be copied, committed or pushed.");
   if (pulled && config.mirror) {
     log('! "mirror": true removes files that exist only on the other machine; use "mirror": false or per-machine "to" folders (see README "Two machines").');
   }
-  printPlans(log, plans, options.verbose ?? false);
+  // 0. A file or folder name is committed too. Check the names first, so the
+  //    plan below never prints one that holds a secret.
+  const rules = buildSecretRules(options.secrets);
+  // a weakened scan stays visible in every run
+  const weakened = disabledRulesNotice(options.secrets);
+  if (weakened) log(`! ${weakened}`);
+  const named = scanNames(plans, createAllowMatcher(config), rules);
+  if (named.length) {
+    report("");
+    report(`✗ Secret scan blocked the commit: ${plural(named.length, "file")} with a secret in the file or folder name.`);
+    for (const file of named.slice(0, LIST_LIMIT)) {
+      report(`  ${printablePath(file.file)}`);
+      for (const f of file.findings) report(`    name: ${f.description} [${f.rule}]  ${f.preview}`);
+    }
+    if (named.length > LIST_LIMIT) report(`  … ${named.length - LIST_LIMIT} more`);
+    report("");
+    report("  Nothing was copied or committed. Rename the file or folder in the source,");
+    report(`  or add it to "archive.exclude" in your config. Rotate the secret if it is real.`);
+    result.secrets = named;
+    result.status = "blocked";
+    return result;
+  }
+  printPlans(log, report, plans, options.verbose ?? false);
 
   // 1. Scan what is about to enter the archive, before a single byte is written.
   const isAllowed = createAllowMatcher(config);
-  const index = options.index ? new ArchiveIndex(config, plans) : undefined;
-  const scan = scanPlan(plans, isAllowed, config.maxFileSize, index?.capture);
+  const index = options.index ? new ArchiveIndex(config, plans, rules) : undefined;
+  const scan = scanPlan(plans, isAllowed, config.maxFileSize, index?.capture, rules);
   result.secrets = scan.secrets;
   result.allowed = scan.allowed;
   result.unscanned = scan.unscanned;
@@ -251,13 +348,13 @@ export function runArchive(
     printList(log, "!", result.allowed, options.verbose ?? false);
   }
   if (result.unscanned.length) {
-    log(`! ${plural(result.unscanned.length, "file")} archived without a secret scan (binary, or gzip that is corrupt or too large once unpacked):`);
+    log(`! ${plural(result.unscanned.length, "file")} archived without a secret scan (binary, not UTF-8 text, or gzip that is corrupt or too large once unpacked):`);
     printList(log, "!", result.unscanned.map((u) => u.rel), options.verbose ?? false);
   }
   const preview = result.secrets.length ? undefined : index?.render(true);
   if (preview?.findings.length) result.secrets.push({ rel: INDEX, file: INDEX, findings: preview.findings });
   if (result.secrets.length) {
-    printSecrets(log, result, false);
+    printSecrets(report, result, false);
     result.status = "blocked";
     return result;
   }
@@ -279,7 +376,7 @@ export function runArchive(
     const page = index.render();
     if (page.findings.length) {
       result.secrets.push({ rel: INDEX, file: INDEX, findings: page.findings });
-      printSecrets(log, result, true);
+      printSecrets(report, result, true);
       result.status = "blocked";
       return result;
     }
@@ -294,17 +391,21 @@ export function runArchive(
   for (const change of staged) {
     if (change.status === "D" || isAllowed(change.path)) continue;
     const file = path.join(config.repo, change.path);
-    const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize);
+    const generated = config.sources.some((s) => s.sessions && change.path.startsWith(`${s.to}/`));
+    const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize, !generated, rules);
+    result.suppressed += scan.suppressed;
     result.unscanned = result.unscanned.filter((u) => u.rel !== change.path);
     if (scan.unscanned) result.unscanned.push({ rel: change.path, reason: scan.unscanned });
     if (scan.findings.length) result.secrets.push({ rel: change.path, file, findings: scan.findings });
   }
   if (result.secrets.length) {
     git.unstage(config.repo, targets);
-    printSecrets(log, result, true);
+    printSecrets(report, result, true);
     result.status = "blocked";
     return result;
   }
+  const letThrough = suppressedNotice(result.suppressed, options.secrets);
+  if (letThrough) log(`${letThrough}.`);
 
   if (staged.length === 0) {
     log("No changes to commit.");
@@ -313,13 +414,13 @@ export function runArchive(
     const hash = git.commit(config.repo, message, targets, index?.commitTime);
     result.commit = { hash, message };
     result.status = "committed";
-    log(`✓ commit ${hash}  ${message}`);
+    report(`✓ commit ${hash}  ${message}`);
   }
 
   if (options.push) {
     git.push(config.repo);
     result.pushed = true;
-    log("✓ pushed");
+    report("✓ pushed");
   }
   return result;
 }

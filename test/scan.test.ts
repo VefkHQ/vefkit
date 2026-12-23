@@ -200,7 +200,7 @@ test("a symlink given as a path is skipped too", { skip: noSymlinks }, async () 
   writeFileSync(path.join(outside, "secret.md"), `token: ${FAKE_TOKEN}\n`);
   symlinkSync(outside, path.join(dir, "link"), "dir");
   const result = scanPaths(["link"], dir);
-  assert.deepEqual(result, { scanned: 0, skipped: [{ rel: "link", reason: "symlink" }], secrets: [], unscanned: [] });
+  assert.deepEqual(result, { scanned: 0, skipped: [{ rel: "link", reason: "symlink" }], secrets: [], unscanned: [], suppressed: 0 });
 });
 
 test("a binary file is skipped and not counted as scanned", async () => {
@@ -213,6 +213,15 @@ test("a binary file is skipped and not counted as scanned", async () => {
 
   const single = await run(dir, [path.join("notes", "image.png")]);
   assert.equal(single.lines[0], "✓ Secret scan: clean. 0 files scanned, 1 skipped.");
+});
+
+test("a text file with a NUL byte is still checked: its token is reported and the exit code is 1", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, "notes", "nul.md"), Buffer.concat([Buffer.from([0]), Buffer.from(`key ${FAKE_TOKEN}\n`)]));
+  const { code, lines } = await run(dir);
+  assert.equal(code, 1);
+  assert.match(lines.join("\n"), /nul\.md\n\s+line 1: GitHub token \[github-token\]/);
+  assert.ok(!lines.join("\n").includes(FAKE_TOKEN));
 });
 
 test("a file or folder that cannot be read is reported as skipped, and the scan goes on", { skip: noChmod }, async () => {
@@ -254,8 +263,41 @@ test("gzip is scanned inside, and a corrupt gzip is listed by name, not reported
   assert.match(lines[0]!, /^✗ Secret scan: 1 finding in 1 file\./);
   const broken = await run(dir, ["notes/broken.md.gz"]);
   assert.equal(broken.code, 0);
-  assert.match(broken.lines[0]!, /^! Secret scan: no secrets in the files it could check, but 1 file not checked\./);
+  assert.match(broken.lines[0]!, /^! Secret scan: no secrets in the files it could check, but 1 path not checked\./);
   assert.ok(broken.lines.some((l) => l.includes("notes/broken.md.gz") || l.includes("notes\\broken.md.gz")));
+});
+
+test("a file over 10 MB is listed as not checked, and the run is not reported clean", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, "notes", "big.jsonl"), `${FAKE_TOKEN}\n${"x".repeat(10 * 1024 * 1024)}`);
+  const inFolder = await run(dir, ["notes", "notes/big.jsonl"]);
+  const named = await run(dir, ["notes/big.jsonl"]);
+  for (const { code, lines } of [inFolder, named]) {
+    assert.equal(code, 0);
+    assert.match(lines[0]!, /^! Secret scan: no secrets in the files it could check, but 1 path not checked\./);
+    assert.equal(lines.filter((l) => /big\.jsonl {2}\(larger than 10\.0 MB/.test(l)).length, 1);
+  }
+  const doc = JSON.parse((await run(dir, ["notes", "--format", "json"])).lines.join("\n"));
+  assert.equal(doc.status, "unchecked");
+  assert.deepEqual(doc.unscanned.map((f: { file: string }) => f.file), ["notes/big.jsonl"]);
+});
+
+test("an unreadable file or folder is not reported clean", { skip: noChmod }, async () => {
+  const dir = fixture();
+  const file = path.join(dir, "notes", "locked.md");
+  const folder = path.join(dir, "notes", "locked-dir");
+  writeFileSync(file, "x\n");
+  mkdirSync(folder);
+  chmodSync(file, 0o000);
+  chmodSync(folder, 0o000);
+  try {
+    const { code, lines } = await run(dir, ["notes"]);
+    assert.equal(code, 0);
+    assert.match(lines[0]!, /but 2 paths not checked\./);
+  } finally {
+    chmodSync(file, 0o644);
+    chmodSync(folder, 0o755);
+  }
 });
 
 // --- #140 / #155: `vefkit scan --gitignore` ----------------------------------

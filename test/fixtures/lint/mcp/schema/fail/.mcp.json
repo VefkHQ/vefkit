@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "empty": {},
+    "typed": { "command": ["node"], "args": "server.js", "env": { "PORT": 8080 } },
+    "remote": { "url": "https://mcp.example.com/mcp" },
+    "odd": { "type": "grpc", "url": "https://mcp.example.com" },
+    "nourl": { "type": "http", "headers": ["x"] },
+    "text": "node server.js"
+  }
+}

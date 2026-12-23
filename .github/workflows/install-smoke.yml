@@ -1,0 +1,74 @@
+name: Install smoke
+
+# Installs the packed tarball into an empty folder on the systems people use
+# and runs it. Fails when the install pulls in any other package.
+on:
+  pull_request:
+    paths: &paths
+      - package.json
+      - package-lock.json
+      - tsconfig.json
+      - src/cli.ts
+      - scripts/install-smoke.sh
+      - test/fixtures/install-smoke/**
+      - .github/workflows/install-smoke.yml
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  container:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Debian 12 (glibc) and Alpine (musl), oldest and newest supported Node
+        image: ["node:20-bookworm", "node:24-bookworm", "node:20-alpine", "node:24-alpine"]
+    steps:
+      - name: Install git (Alpine images ship without it)
+        if: contains(matrix.image, 'alpine')
+        run: apk add --no-cache git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npm run build
+      - run: sh scripts/install-smoke.sh
+
+  runner:
+    name: ${{ matrix.os }}, Node ${{ matrix.node }}${{ matrix.mode == 'npx' && ', npx' || '' }}
+    runs-on: ${{ matrix.os }}
+    # Windows reports its result but does not block yet (#7).
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, node: 20, mode: install }
+          - { os: ubuntu-22.04, node: 24, mode: install }
+          - { os: ubuntu-latest, node: 22, mode: npx }
+          - { os: macos-latest, node: 22, mode: install }
+          - { os: windows-latest, node: 22, mode: install }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: sh scripts/install-smoke.sh "$MODE"
+        env:
+          MODE: ${{ matrix.mode }}

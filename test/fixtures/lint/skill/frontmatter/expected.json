@@ -1,0 +1,32 @@
+[
+  {
+    "file": "skills/broken/SKILL.md",
+    "line": 3,
+    "column": 1
+  },
+  {
+    "file": "skills/broken/SKILL.md",
+    "line": 4,
+    "column": 1
+  },
+  {
+    "file": "skills/broken/SKILL.md",
+    "line": 5,
+    "column": 1
+  },
+  {
+    "file": "skills/missing/SKILL.md",
+    "line": 1,
+    "column": 1
+  },
+  {
+    "file": "skills/none/SKILL.md",
+    "line": 1,
+    "column": 1
+  },
+  {
+    "file": "skills/open/SKILL.md",
+    "line": 1,
+    "column": 1
+  }
+]

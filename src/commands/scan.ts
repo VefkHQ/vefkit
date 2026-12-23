@@ -11,10 +11,35 @@ import {
   type ExcludeMatcher,
 } from "../archive/exclude.js";
 import { formatSkippedSummary } from "../archive/run.js";
-import { scanFile as scanBytes, type SecretFinding } from "../archive/secrets.js";
+import {
+  buildSecretRules,
+  disabledRulesNotice,
+  suppressedNotice,
+  scanFile as scanBytes,
+  SECRET_RULES,
+  type SecretFinding,
+  type SecretRule,
+} from "../archive/secrets.js";
 import { walkSource, type SkippedEntry } from "../archive/sync.js";
-import { ConfigError, expandHome } from "../config.js";
-import type { Command } from "./types.js";
+import { applyBaseline, baselineEntries, BASELINE_FILE, mergeBaseline, readBaseline, writeBaseline, type BaselineApplied } from "../baseline.js";
+import { ConfigError, expandHome, loadConfig } from "../config.js";
+import { parseFormat, scanReport, toJson } from "../output.js";
+import { portable, printable, printablePath } from "../printable.js";
+import { scanSarif } from "../sarif.js";
+import type { Command, OptionSpec } from "./types.js";
+
+const options = {
+  exclude: { type: "string", short: "e", multiple: true },
+  "as-archive": { type: "boolean" },
+  gitignore: { type: "boolean" },
+  verbose: { type: "boolean", short: "v" },
+  format: { type: "string", value: ["text", "json", "sarif"] },
+  "write-baseline": { type: "boolean" },
+  baseline: { type: "string", value: "file" },
+  "no-baseline": { type: "boolean" },
+  config: { type: "string", short: "c", value: "file" },
+  help: { type: "boolean", short: "h" },
+} as const satisfies Readonly<Record<string, OptionSpec>>;
 
 const MAX_FILE_SIZE = parseSize("10MB");
 /** An ignore file is configuration, not content: bound how much of it is read. */
@@ -107,8 +132,10 @@ export interface ScanResult {
   skipped: SkippedEntry[];
   /** files with at least one finding; `file` is the path as it is printed */
   secrets: { file: string; findings: SecretFinding[] }[];
-  /** files that were read but could not be checked, such as a gzip that is corrupt or too large once unpacked; also in `skipped` */
+  /** paths nobody looked inside: over the size cap, unreadable, or a gzip that is corrupt or too large once unpacked; also in `skipped` */
   unscanned: { file: string; reason: string }[];
+  /** findings dropped by the built-in sample filter or `secrets.allowPatterns` */
+  suppressed: number;
 }
 
 function plural(n: number, word: string): string {
@@ -133,10 +160,12 @@ export function scanPaths(
   onUnsupportedGitignore?: (where: string, pattern: string) => void,
   /** called when a `.gitignore` exists but cannot be applied (too large or unreadable) */
   onGitignoreNotice?: (where: string, reason: string) => void,
+  /** the secret rules to scan with (custom and disabled rules from a config) */
+  rules: readonly SecretRule[] = SECRET_RULES,
 ): ScanResult {
   const baseMatcher = createExcludeMatcher(exclude, asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES);
   const credentialMatcher = createExcludeMatcher(CREDENTIAL_NAME_PATTERNS, []);
-  const result: ScanResult = { scanned: 0, skipped: [], secrets: [], unscanned: [] };
+  const result: ScanResult = { scanned: 0, skipped: [], secrets: [], unscanned: [], suppressed: 0 };
   const seen = new Set<string>();
   const display = (abs: string) => {
     const rel = path.relative(cwd, abs);
@@ -153,10 +182,13 @@ export function scanPaths(
       return;
     }
     // the same check `vefkit archive` runs: gzip is unpacked in memory first
-    const found = scanBytes(buf, MAX_FILE_SIZE);
+    const found = scanBytes(buf, MAX_FILE_SIZE, true, rules);
+    result.suppressed += found.suppressed;
+    // a binary or non-UTF-8 file is not counted as scanned, but a token found in it is still reported
+    if (found.unscanned !== null && found.findings.length) result.secrets.push({ file: display(abs), findings: found.findings });
     if (found.unscanned !== null) {
       result.skipped.push({ rel: display(abs), reason: found.unscanned });
-      if (found.unscanned !== "binary") result.unscanned.push({ file: display(abs), reason: found.unscanned });
+      if (found.unscanned !== "binary" && found.unscanned !== "not text") result.unscanned.push({ file: display(abs), reason: found.unscanned });
       return;
     }
     result.scanned++;
@@ -293,6 +325,14 @@ export function scanPaths(
       scanFile(abs);
     }
   }
+  // Too large or unreadable means nobody looked inside: list those by name, so
+  // the run cannot call itself clean. Excludes and symlinks are choices, not gaps.
+  const listed = new Set(result.unscanned.map((entry) => entry.file));
+  for (const { rel, reason } of result.skipped) {
+    if (listed.has(rel) || !/^(?:larger than|could not read) /.test(reason)) continue;
+    listed.add(rel);
+    result.unscanned.push({ file: rel, reason });
+  }
   return result;
 }
 
@@ -306,11 +346,13 @@ and reports file, line and rule with the value redacted. Nothing is written.
 Without a path the current folder is scanned.
 
 Folders are walked with the noise excludes (.git, node_modules, build output,
-media, archives) and files over 10 MB are skipped. .env files, key files,
+media, archives) and files over 10 MB are not checked. .env files, key files,
 .npmrc, .netrc and raw .jsonl transcripts are scanned. Use --as-archive to skip
 them the way "vefkit archive" does, e.g. to preview what archive would block.
 A file named directly is always scanned. Symlinks are never followed. Binary
 files and files that cannot be read are counted as skipped, not as scanned.
+Files over 10 MB and paths that cannot be read are listed by name, and the
+run is then not reported as clean.
 A vefkit.config.json in the folder is not read.
 
 --gitignore adds each scanned folder's root .gitignore patterns to that
@@ -332,31 +374,55 @@ Options:
       --as-archive         also skip secret files and transcripts, as archive does
       --gitignore          apply each folder's root .gitignore as extra excludes
   -v, --verbose            list every skipped file
+      --format <text|json|sarif>
+                           report for people (default), one JSON document,
+                           or SARIF 2.1.0 for code scanning
+      --write-baseline     write the findings to .vefkit-baseline.json (rule, path and
+                           a fingerprint; no secret, no preview) and exit 0
+      --baseline <path>    report only findings not in this baseline file
+                           (default: .vefkit-baseline.json when it exists)
+      --no-baseline        ignore the baseline file
+  -c, --config <path>      apply the "secrets" section of this config file
+                           (custom and disabled rules); nothing else is read
   -h, --help               show this help
 
+A baseline hides the findings it lists until the secret is changed or removed;
+it does not make them safe. Rotate them. Entries nothing matches any more are
+listed as resolved, with a hint to rewrite the baseline.
+
 Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
+
+  options,
+  positionals: "file",
 
   async run({ argv, cwd, log }) {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: {
-        exclude: { type: "string", short: "e", multiple: true },
-        "as-archive": { type: "boolean" },
-        gitignore: { type: "boolean" },
-        verbose: { type: "boolean", short: "v" },
-        help: { type: "boolean", short: "h" },
-      },
+      options,
     });
     if (values.help) {
       log(this.usage);
       return 0;
     }
+    const format = parseFormat(values.format, ["text", "json", "sarif"]);
 
+    // A config is read only when it is named: scan stays usable in any folder, with no surprises.
+    const secrets = values.config ? (await loadConfig(cwd, values.config)).secrets : undefined;
+    const weakened = disabledRulesNotice(secrets);
+    const rules = buildSecretRules(secrets);
     const unsupported: { where: string; pattern: string }[] = [];
     const notices: { where: string; reason: string }[] = [];
-    const result = scanPaths(
-      positionals.length ? positionals : ["."],
+    const roots = positionals.length ? positionals : ["."];
+    const writing = values["write-baseline"] === true;
+    if (writing && (format !== "text" || values["no-baseline"])) {
+      throw new ConfigError("--write-baseline cannot be combined with --format json|sarif or --no-baseline");
+    }
+    if (values["no-baseline"] && values.baseline) throw new ConfigError("--baseline and --no-baseline cannot be combined");
+    const baselinePath = path.resolve(cwd, values.baseline ?? BASELINE_FILE);
+    const baselineShown = values.baseline ?? BASELINE_FILE;
+    const scanned = scanPaths(
+      roots,
       cwd,
       values.exclude ?? [],
       values["as-archive"] ?? false,
@@ -367,7 +433,40 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       (where, reason) => {
         notices.push({ where, reason });
       },
+      rules,
     );
+    if (writing) {
+      let entries = baselineEntries(scanned.secrets);
+      // a partial run keeps the entries for files it did not check
+      if (statSync(baselinePath, { throwIfNoEntry: false })?.isFile()) {
+        entries = mergeBaseline(readBaseline(baselinePath), entries, roots, scanned.skipped, cwd);
+      }
+      writeBaseline(baselinePath, entries);
+      log(`Wrote ${entries.length} ${entries.length === 1 ? "entry" : "entries"} to ${printablePath(baselineShown)}. It hides these findings until the secret changes or is removed: rotate them.`);
+      if (scanned.unscanned.length) log(`! ${plural(scanned.unscanned.length, "path")} not checked, so not in the baseline.`);
+      return 0;
+    }
+    let applied: BaselineApplied | undefined;
+    if (!values["no-baseline"] && (values.baseline !== undefined || statSync(baselinePath, { throwIfNoEntry: false })?.isFile())) {
+      applied = applyBaseline(scanned.secrets, readBaseline(baselinePath), roots, scanned.skipped, cwd);
+    }
+    const result: ScanResult = applied ? { ...scanned, secrets: applied.secrets } : scanned;
+    if (format === "sarif") {
+      log(scanSarif(result, rules));
+      return result.secrets.length ? 1 : 0;
+    }
+    if (format === "json") {
+      const report = scanReport(result, notices, secrets?.disabledRules);
+      log(
+        toJson(
+          applied
+            ? { ...report, baseline: { file: portable(baselineShown), suppressed: applied.suppressed, resolved: applied.resolved.map((e) => ({ rule: e.rule, file: e.path })) } }
+            : report,
+        ),
+      );
+      return result.secrets.length ? 1 : 0;
+    }
+    if (weakened) log(`! ${weakened}`);
     const counts = `${plural(result.scanned, "file")} scanned, ${result.skipped.length} skipped`;
 
     if (result.secrets.length) {
@@ -375,7 +474,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       log(`✗ Secret scan: ${plural(total, "finding")} in ${plural(result.secrets.length, "file")}. ${counts}.`);
       const seenRotate = new Set<string>();
       for (const file of result.secrets) {
-        log(`  ${file.file}`);
+        log(`  ${printablePath(file.file)}`);
         for (const f of file.findings) log(`    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`);
       }
       for (const file of result.secrets) {
@@ -388,26 +487,36 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       }
     } else if (result.unscanned.length) {
       // "clean" would hide the files that were never checked
-      log(`! Secret scan: no secrets in the files it could check, but ${plural(result.unscanned.length, "file")} not checked. ${counts}.`);
+      log(`! Secret scan: no secrets in the files it could check, but ${plural(result.unscanned.length, "path")} not checked. ${counts}.`);
     } else {
       log(`✓ Secret scan: clean. ${counts}.`);
     }
+    const letThrough = suppressedNotice(result.suppressed, secrets);
+    if (letThrough) log(`  ${letThrough}.`);
     // A .gitignore we could not apply is a blind spot, so say so without
     // --verbose and without changing the summary line above.
     for (const { where, reason } of notices) {
-      log(`! ${where} was not applied (${reason}); its patterns were ignored.`);
+      log(`! ${printablePath(where)} was not applied (${reason}); its patterns were ignored.`);
+    }
+    if (applied) {
+      log(`  ${plural(applied.suppressed, "finding")} suppressed by baseline ${printablePath(baselineShown)}.`);
+      if (applied.resolved.length) {
+        log(`  Resolved, no longer found (${applied.resolved.length}):`);
+        for (const e of applied.resolved) log(`    ${printablePath(e.path)}  [${e.rule}]`);
+        log("  Run vefkit scan --write-baseline to rewrite the baseline without them.");
+      }
     }
     if (result.unscanned.length) {
       log(`  Not checked for secrets (listed by name):`);
-      for (const file of result.unscanned) log(`    ${file.file}  (${file.reason})`);
+      for (const file of result.unscanned) log(`    ${printablePath(file.file)}  (${file.reason})`);
     }
     if (result.skipped.length) {
       log(formatSkippedSummary(result.skipped));
-      if (values.verbose) for (const entry of result.skipped) log(`    - ${entry.rel}  (${entry.reason})`);
+      if (values.verbose) for (const entry of result.skipped) log(`    - ${printablePath(entry.rel)}  (${entry.reason})`);
     }
     if (values.verbose && unsupported.length) {
       log("  .gitignore patterns not applied (unsupported by vefkit):");
-      for (const { where, pattern } of unsupported) log(`    - ${where}: ${pattern}`);
+      for (const { where, pattern } of unsupported) log(`    - ${printablePath(where)}: ${printable(pattern)}`);
     }
     if (result.secrets.length) {
       log("");

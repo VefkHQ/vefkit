@@ -1,0 +1,24 @@
+# Weekly update pull requests for the actions the workflows use and for the
+# development dependencies. vefkit has no runtime dependencies.
+# https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+version: 2
+updates:
+  # Actions stay pinned to a full commit SHA; Dependabot updates the SHA and
+  # the version in the trailing comment together.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    allow:
+      - dependency-type: "development"
+    ignore:
+      # vefkit supports Node 20. The types of a newer major describe APIs that
+      # Node 20 does not have, so code using them would compile and then fail.
+      # Raise this by hand when the minimum Node version changes.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]

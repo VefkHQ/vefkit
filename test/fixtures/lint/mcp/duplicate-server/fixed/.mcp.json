@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "files": { "command": "npx", "args": ["-y", "server-files"] },
+    "tracker": { "type": "http", "url": "https://mcp.example.com/mcp" },
+    "tracker": { "type": "http", "url": "https://mcp.example.com/v2" }
+  }
+}

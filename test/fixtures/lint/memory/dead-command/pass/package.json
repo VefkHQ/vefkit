@@ -1,0 +1,9 @@
+{
+  "name": "fixture",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "build": "tsc",
+    "lint:fix": "eslint --fix ."
+  }
+}

@@ -79,6 +79,47 @@ function withoutReminders(text: string): string {
   }
 }
 
+const COMMAND_TAGS = ["command-name", "command-message", "command-args"];
+const NOTICE_TAGS = ["local-command-stdout", "local-command-stderr", "local-command-caveat", "task-notification"];
+
+/**
+ * Reads a message that consists of nothing but closed `<tag>…</tag>` blocks
+ * from `tags`, with only whitespace between them, and returns each block's
+ * content by tag. Returns null for anything else, so a message that merely
+ * mentions a tag inside ordinary text, or holds an unclosed tag, is kept as
+ * written. One indexOf per block: an input full of opening tags stays linear.
+ */
+function onlyBlocks(text: string, tags: readonly string[]): Map<string, string> | null {
+  const found = new Map<string, string>();
+  let at = 0;
+  for (;;) {
+    while (at < text.length && /\s/.test(text[at]!)) at++;
+    if (at >= text.length) return found.size ? found : null;
+    const tag = tags.find((name) => text.startsWith(`<${name}>`, at));
+    if (!tag) return null;
+    const start = at + tag.length + 2;
+    const end = text.indexOf(`</${tag}>`, start);
+    if (end < 0) return null;
+    if (!found.has(tag)) found.set(tag, text.slice(start, end));
+    at = end + tag.length + 3;
+  }
+}
+
+/**
+ * Claude Code writes slash commands, local command output and background task
+ * notices as user records. None of them is something the user typed as a
+ * prompt: a command becomes one line under its own heading, the rest is left out.
+ */
+function harnessRecord(text: string): { command: string } | "skip" | null {
+  const command = onlyBlocks(text, COMMAND_TAGS);
+  if (command?.has("command-name")) {
+    const name = command.get("command-name")!.trim();
+    const args = (command.get("command-args") ?? "").trim().replace(/\s+/g, " ");
+    return { command: args ? `${name} ${args}` : name };
+  }
+  return onlyBlocks(text, NOTICE_TAGS) ? "skip" : null;
+}
+
 /** Pure conversion. Only explicitly supported content blocks enter the document. */
 export function renderSession(lines: Iterable<string>, maxBytes: number, toolResultLines = 20): Buffer {
   const page = new SessionPage("claude-code", maxBytes);
@@ -88,7 +129,15 @@ export function renderSession(lines: Iterable<string>, maxBytes: number, toolRes
     if (typeof row.timestamp === "string") page.start(row.timestamp);
     const role = row.type === "user" ? "User" : "Assistant";
     const content = row.message.content;
-    const say = (text: string) => page.append(role, role === "User" ? withoutReminders(text) : text);
+    const say = (raw: string) => {
+      if (role !== "User") return page.append(role, raw);
+      const text = withoutReminders(raw);
+      const harness = harnessRecord(text);
+      if (harness === "skip") return;
+      // its own heading, so a session that starts with /clear is not titled "/clear" in the index
+      if (harness) return page.append("Command", harness.command);
+      page.append(role, text);
+    };
     if (typeof content === "string") say(content);
     if (!Array.isArray(content)) continue;
     // A user record may contain both a tool result and the next instruction.

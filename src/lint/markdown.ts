@@ -1,0 +1,146 @@
+import path from "node:path";
+import type { LintFile } from "./types.js";
+
+/** Markdown helpers shared by the rules. They cover what agent files use, not all of CommonMark. */
+
+export interface MarkdownLine {
+  /** 1-based */
+  line: number;
+  text: string;
+  /** inside a fenced code block, or one of its fence lines */
+  fenced: boolean;
+  /** the info string of the fence this line belongs to, lower case (`bash`), or "" */
+  language: string;
+}
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+
+/** Splits a file into lines and marks the ones inside fenced code blocks. */
+export function markdownLines(lines: readonly string[], firstLine = 1): MarkdownLine[] {
+  const out: MarkdownLine[] = [];
+  let open: { char: string; length: number; language: string } | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const text = lines[i]!;
+    const fence = FENCE.exec(text);
+    if (open) {
+      out.push({ line: i + firstLine, text, fenced: true, language: open.language });
+      if (fence && fence[1]![0] === open.char && fence[1]!.length >= open.length && fence[2]!.trim() === "") open = null;
+      continue;
+    }
+    if (fence && !(fence[1]![0] === "`" && fence[2]!.includes("`"))) {
+      open = { char: fence[1]![0]!, length: fence[1]!.length, language: fence[2]!.trim().split(/\s+/)[0]!.toLowerCase() };
+      out.push({ line: i + firstLine, text, fenced: true, language: open.language });
+      continue;
+    }
+    out.push({ line: i + firstLine, text, fenced: false, language: "" });
+  }
+  return out;
+}
+
+/** Inline code spans on a line: offsets of the whole span and the length of its backtick fence. */
+function spanRanges(text: string): { start: number; end: number; ticks: number }[] {
+  const out: { start: number; end: number; ticks: number }[] = [];
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] !== "`") {
+      i++;
+      continue;
+    }
+    let run = 1;
+    while (text[i + run] === "`") run++;
+    // the closer is the next run of exactly the same length
+    let close = -1;
+    for (let j = i + run; j < text.length; j++) {
+      if (text[j] !== "`") continue;
+      let length = 1;
+      while (text[j + length] === "`") length++;
+      if (length === run) {
+        close = j;
+        break;
+      }
+      j += length - 1;
+    }
+    if (close < 0) {
+      i += run;
+      continue;
+    }
+    out.push({ start: i, end: close + run, ticks: run });
+    i = close + run;
+  }
+  return out;
+}
+
+/** Replaces inline code spans with spaces of the same length, so columns stay valid. */
+export function withoutCodeSpans(text: string): string {
+  let out = text;
+  for (const span of spanRanges(text)) {
+    out = out.slice(0, span.start) + " ".repeat(span.end - span.start) + out.slice(span.end);
+  }
+  return out;
+}
+
+/** The text of every inline code span on a line, with the 1-based column of its first character. */
+export function codeSpans(text: string): { text: string; column: number }[] {
+  return spanRanges(text).map((span) => {
+    const inner = text.slice(span.start + span.ticks, span.end - span.ticks);
+    const lead = inner.length - inner.trimStart().length;
+    return { text: inner.trim(), column: span.start + span.ticks + lead + 1 };
+  });
+}
+
+export interface Heading {
+  line: number;
+  level: number;
+  text: string;
+}
+
+/** ATX headings (`## Title`) outside code blocks. */
+export function headings(lines: readonly MarkdownLine[]): Heading[] {
+  const out: Heading[] = [];
+  for (const entry of lines) {
+    if (entry.fenced) continue;
+    const match = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(entry.text);
+    if (match && match[2]!.trim()) out.push({ line: entry.line, level: match[1]!.length, text: match[2]!.trim() });
+  }
+  return out;
+}
+
+export interface LinkTarget {
+  line: number;
+  column: number;
+  /** the target as written */
+  target: string;
+  /** the file it points to: the target without title, fragment and query, percent-decoded */
+  path: string;
+}
+
+const LINK = /!?\[(?:[^\]\\]|\\.)*\]\(\s*(<[^>\n]*>|[^\s)]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
+
+/** Inline links and images outside code whose target is a relative file path. */
+export function relativeLinks(lines: readonly MarkdownLine[]): LinkTarget[] {
+  const out: LinkTarget[] = [];
+  for (const entry of lines) {
+    if (entry.fenced) continue;
+    const text = withoutCodeSpans(entry.text);
+    for (const match of text.matchAll(LINK)) {
+      let target = match[1]!;
+      if (target.startsWith("<")) target = target.slice(1, -1);
+      // a scheme (https:, mailto:), a protocol-relative URL, an anchor, an absolute or home path: not ours to check
+      if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target) || /^(?:\/|#|~|\?)/.test(target)) continue;
+      let file = target.replace(/[#?].*$/, "");
+      if (!file) continue;
+      try {
+        file = decodeURIComponent(file);
+      } catch {
+        // keep the raw text when it is not valid percent-encoding
+      }
+      out.push({ line: entry.line, column: match.index + match[0].indexOf(match[1]!) + 1, target, path: file });
+    }
+  }
+  return out;
+}
+
+/** Resolves a path written in a file against that file's folder. */
+export function resolveFrom(file: LintFile, relative: string): string {
+  return path.resolve(path.dirname(file.abs), relative);
+}

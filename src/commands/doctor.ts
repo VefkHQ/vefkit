@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import * as git from "../archive/git.js";
 import { ConfigError, expandHome, loadConfig, type VefkitConfig } from "../config.js";
 import { sessionLocations } from "../session-locations.js";
-import type { Command } from "./types.js";
+import type { Command, OptionSpec } from "./types.js";
 
 /** Oldest supported Node major version; the same as `engines.node` in package.json. */
 export const MIN_NODE_MAJOR = 20;
@@ -103,6 +103,13 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorCheck[]> 
 
 const MARK = { ok: "✓", fail: "✗", note: "!" } as const;
 
+const options = {
+  config: { type: "string", short: "c", value: "file" },
+  sessions: { type: "boolean" },
+  home: { type: "string", value: "file" },
+  help: { type: "boolean", short: "h" },
+} as const satisfies Readonly<Record<string, OptionSpec>>;
+
 export const doctorCommand: Command = {
   name: "doctor",
   summary: "Check the archive setup or locate local agent sessions",
@@ -122,15 +129,12 @@ Options:
 Exit codes: 0 everything is fine, 1 at least one check failed, 2 usage error.
 A line that starts with "!" is advice and does not fail the command.`,
 
+  options,
+
   async run({ argv, cwd, log }) {
     const { values } = parseArgs({
       args: argv,
-      options: {
-        config: { type: "string", short: "c" },
-        sessions: { type: "boolean" },
-        home: { type: "string" },
-        help: { type: "boolean", short: "h" },
-      },
+      options,
     });
     if (values.help) {
       log(this.usage);

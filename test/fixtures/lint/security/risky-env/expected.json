@@ -1,0 +1,17 @@
+[
+  {
+    "file": ".claude/settings.json",
+    "line": 2,
+    "column": 12
+  },
+  {
+    "file": ".mcp.json",
+    "line": 3,
+    "column": 58
+  },
+  {
+    "file": ".mcp.json",
+    "line": 4,
+    "column": 43
+  }
+]
