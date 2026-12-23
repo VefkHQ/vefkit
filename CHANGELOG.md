@@ -11,7 +11,7 @@ release notes can credit its author.
 
 ### Added
 
-- `vefkit scan --write-baseline` writes `.vefkit-baseline.json` (a sorted fingerprint, rule id and path per finding, no secret and no preview); `scan` then reports only findings not in it, counts the suppressed ones and lists entries that no longer match as resolved. `--baseline <path>` reads another file and `--no-baseline` ignores it (#43). By @mehmetalikaner in #PR.
+- `vefkit scan --write-baseline` writes `.vefkit-baseline.json` (a sorted fingerprint, rule id and path per finding, no secret and no preview); `scan` then reports only findings not in it, counts the suppressed ones and lists entries that no longer match as resolved. `--baseline <path>` reads another file and `--no-baseline` ignores it (#43). By @mehmetalikaner in #210.
 - Three short guides in `docs/guides/`: keep Claude Code sessions after 30 days,
   find API keys in transcripts, and check `CLAUDE.md`, `AGENTS.md`, skills and
   `.mcp.json`; linked from the top of the README.
