@@ -96,7 +96,7 @@ test("archive --format json: a dry run, a commit, a clean run and a blocked run 
     assert.equal(blocked.doc.status, "blocked");
     assert.deepEqual(blocked.doc.secrets, [
       {
-        file: path.join(notes, "a.md"),
+        file: portable(path.join(notes, "a.md")),
         line: 2,
         rule: "github-token",
         description: "GitHub token",

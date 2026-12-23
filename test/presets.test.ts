@@ -116,7 +116,7 @@ test("a dry run prints the folder the preset resolved, and a missing tool folder
   const absent = parseArchiveConfig({ sources }, repo, home, {});
   runArchive(absent, { dryRun: true }, (l) => lines.push(l));
   assert.ok(
-    lines.includes(`- ${path.join(home, ".claude", "projects")} (claude-code preset, default folder) → claude-code/  skipped (source folder missing)`),
+    lines.includes(`- ${portable(path.join(home, ".claude", "projects"))} (claude-code preset, default folder) → claude-code/  skipped (source folder missing)`),
     lines.join("\n"),
   );
 });
