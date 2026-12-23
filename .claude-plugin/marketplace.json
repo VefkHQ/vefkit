@@ -8,7 +8,7 @@
     {
       "name": "vefkit",
       "source": "./",
-      "description": "Archive AI sessions and notes into git with a secret scan in front of every commit."
+      "description": "Copy Claude Code sessions and AI notes into your own git repo, with a secret scan before anything is copied. Never pushes unless you ask."
     }
   ],
   "description": "Plugin marketplace for vefkit: the archive skill for AI coding agents."

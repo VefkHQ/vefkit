@@ -3,13 +3,10 @@
 Coding agents save sessions as plain text. A key you pasted, or a tool printed,
 stays in those files. This checks them on your machine:
 
-> `npx github:VefkHQ/vefkit` builds and runs the `main` branch. The npm release
-> 0.1.0 does not have `scan` or `doctor` yet.
-
 ```bash
-npx github:VefkHQ/vefkit scan ~/.claude/projects    # Claude Code
-npx github:VefkHQ/vefkit scan ~/.codex/sessions     # Codex
-npx github:VefkHQ/vefkit scan .                     # any folder, no git repo needed
+npx @vefkhq/vefkit scan ~/.claude/projects    # Claude Code
+npx @vefkhq/vefkit scan ~/.codex/sessions     # Codex
+npx @vefkhq/vefkit scan .                     # any folder, no git repo needed
 ```
 
 ```text
@@ -21,7 +18,7 @@ npx github:VefkHQ/vefkit scan .                     # any folder, no git repo ne
 
 The value is masked, nothing is changed and nothing is sent anywhere. The exit
 code is `1` when something is found, so it works in scripts. Not sure where your
-agents keep sessions? Run `npx github:VefkHQ/vefkit doctor --sessions`.
+agents keep sessions? Run `npx @vefkhq/vefkit doctor --sessions`.
 
 ## I found a key. What now?
 

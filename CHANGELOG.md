@@ -9,6 +9,32 @@ release notes can credit its author.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
+`vefkit scan`, `lint`, `doctor`, `index`, `rules` and `completion` are new, and
+`archive` turns Claude Code, Codex, Antigravity, OpenCode and Muse Code sessions
+into Markdown pages.
+
+### Upgrading from 0.1.0
+
+Run `vefkit archive --dry-run` first and read the lines that start with `-`.
+
+- **Archive files such as `*.tar`, `*.tgz`, `*.bz2`, `*.xz`, `*.7z` and `*.rar` are
+  now excluded.** With `mirror` on (the default), copies that 0.1.0 archived are
+  removed from the archive on the next run; they stay in the git history. To
+  keep them, add for example `"!*.tar"` to `archive.exclude`.
+- **More files can block a run.** The scan now also looks at file names, inside
+  gzip files, at base64 values and at more token formats, so a run that passed
+  with 0.1.0 can stop with exit code `1`.
+- **An unknown key in the `archive` section is a config error** (exit code `2`)
+  with a suggestion. 0.1.0 ignored it.
+- **`!` patterns no longer re-include protected files** (`.env`, `*.pem`,
+  `*.key`, `.npmrc`, `.netrc`, `.ssh`, SSH keys, keystores and `.git`); such a
+  config is an error.
+- **`vefkit.config.mjs` and `vefkit.config.js` need `--config <path>`.** Only
+  `vefkit.config.json` is found on its own.
+- **When none of the source folders exist, the exit code is `2`** (was `3`).
+
 ### Added
 
 - `vefkit scan --write-baseline` writes `.vefkit-baseline.json` (a sorted fingerprint, rule id and path per finding, no secret and no preview); `scan` then reports only findings not in it, counts the suppressed ones and lists entries that no longer match as resolved. `--baseline <path>` reads another file and `--no-baseline` ignores it (#43). By @mehmetalikaner in #210.

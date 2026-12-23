@@ -58,8 +58,7 @@ What vefkit protects against, and what it does not, is in the
 
 ## Verifying a release
 
-Starting with the first version published through the release workflow
-(see [docs/releasing.md](docs/releasing.md)), npm releases are built on GitHub
+Starting with 0.2.0 (see [docs/releasing.md](docs/releasing.md)), npm releases are built on GitHub
 Actions and carry a provenance statement: a signed record of the repository,
 commit and workflow run that produced the package. No npm token is involved.
 

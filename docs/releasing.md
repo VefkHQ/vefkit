@@ -34,11 +34,14 @@ revoke any old automation token.
 
 ## Each release
 
-1. Try the workflow without publishing: Actions, "Release", "Run workflow".
-   This runs the build, the tests and `npm publish --dry-run`.
-2. In one commit on `main`: set the version in `package.json` and
-   `package-lock.json`, and move the "Unreleased" entries in `CHANGELOG.md`
-   under the new version and date.
+1. Prepare the release commit on a branch: set the version in `package.json`,
+   `package-lock.json` and `.claude-plugin/plugin.json`, move the "Unreleased"
+   entries in `CHANGELOG.md` under the new version and date, and update the
+   version in the README (`rev:` in the pre-commit example).
+2. Try the workflow without publishing: Actions, "Release", "Run workflow", and
+   choose that branch. This runs the build, the tests and
+   `npm publish --dry-run`, which fails for a version that npm already has. Then
+   put the commit on `main`.
 3. Tag that commit and push the tag: `git tag v1.2.3 && git push origin v1.2.3`.
    The workflow fails early if the tag is not `v` plus the `package.json` version.
 4. Approve the `npm` environment when the run asks for it. Dependencies are

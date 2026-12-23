@@ -17,9 +17,6 @@ Neither brings back a session that is already deleted.
 
 You need Node 20+ and git.
 
-> `npx github:VefkHQ/vefkit` builds and runs the `main` branch. The npm release
-> 0.1.0 does not have the `claude-code` preset yet.
-
 ```bash
 mkdir ai-archive && cd ai-archive && git init
 ```
@@ -38,8 +35,8 @@ Save this as `vefkit.config.json`:
 `"mirror": false` keeps a page after Claude Code deletes the original.
 
 ```bash
-npx github:VefkHQ/vefkit archive --dry-run   # shows the plan, writes nothing
-npx github:VefkHQ/vefkit archive             # scans, copies, commits
+npx @vefkhq/vefkit archive --dry-run   # shows the plan, writes nothing
+npx @vefkhq/vefkit archive             # scans, copies, commits
 ```
 
 You get one Markdown page per session and an `INDEX.md` per project with the

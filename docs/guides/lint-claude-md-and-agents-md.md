@@ -1,11 +1,8 @@
 # Check CLAUDE.md, AGENTS.md, skills and .mcp.json for mistakes
 
-> `npx github:VefkHQ/vefkit` builds and runs the `main` branch. The npm release
-> 0.1.0 does not have `lint` yet.
-
 ```bash
-npx github:VefkHQ/vefkit lint            # the current folder
-npx github:VefkHQ/vefkit lint --fix      # also apply the safe fixes
+npx @vefkhq/vefkit lint            # the current folder
+npx @vefkhq/vefkit lint --fix      # also apply the safe fixes
 ```
 
 No config, no account, no model call. Example:
@@ -26,7 +23,7 @@ skills/x/SKILL.md
 | `.mcp.json` | invalid JSON, wrong server fields, hard-coded keys, plain `http://` servers |
 | all of them | invisible Unicode characters, `curl … \| sh`, instructions hidden in HTML comments |
 
-`npx github:VefkHQ/vefkit lint --explain <rule>` shows why a rule exists and the
+`npx @vefkhq/vefkit lint --explain <rule>` shows why a rule exists and the
 document it is based on.
 
 In CI, the exit code is `1` on an error; `--format json` and

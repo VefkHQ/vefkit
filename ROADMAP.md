@@ -3,7 +3,7 @@
 Live status and priorities are on the
 [public roadmap board](https://github.com/orgs/VefkHQ/projects/2). This file is
 the short version: what shipped, what is next, and the ideas we want to keep but
-are not working on. Last checked: 2026-12-22.
+are not working on. Last checked: 2026-12-23.
 
 vefkit is one CLI whose commands grow over time. Each command solves one chore
 around AI-assisted work, ships on its own, and shares the same config file
@@ -11,33 +11,24 @@ around AI-assisted work, ships on its own, and shares the same config file
 
 | Version | Theme | Status |
 | --- | --- | --- |
-| v0.1.0 | `vefkit archive`, `vefkit init` | published on npm as [`@vefkhq/vefkit`](https://www.npmjs.com/package/@vefkhq/vefkit) |
-| v0.1.x | `vefkit scan`, `rules`, `doctor`, `index`, more secret rules, hardening | on `main`, not yet on npm |
-| v0.2 | `vefkit lint` | in progress |
+| v0.1.0 | `vefkit archive`, `vefkit init` | on npm |
+| v0.2.0 | `scan`, `lint`, `doctor`, `index`, `rules`, `completion`, session pages for five agents, hardening | on npm as [`@vefkhq/vefkit`](https://www.npmjs.com/package/@vefkhq/vefkit) |
+| next | open issues in the [v0.1.x](https://github.com/VefkHQ/vefkit/milestone/1) and [v0.2](https://github.com/VefkHQ/vefkit/milestone/2) milestones | in progress |
 | later | ideas below, `vefkit fleet`, `vefkit docs` | not scheduled |
 
-## v0.1.x: `archive` and `scan`
+## Next
 
-Copy AI session exports and notes into a git repo, scan for secrets, commit.
-What is already on `main` is listed in the [CHANGELOG](CHANGELOG.md). Open work
-is in the [v0.1.x milestone](https://github.com/VefkHQ/vefkit/milestone/1).
+- Windows as a required CI platform ([#7](https://github.com/VefkHQ/vefkit/issues/7))
+- `vefkit scan -` reads standard input ([#131](https://github.com/VefkHQ/vefkit/issues/131))
+- The column of each finding ([#130](https://github.com/VefkHQ/vefkit/issues/130))
+- Assignments inside JSON-escaped strings ([#133](https://github.com/VefkHQ/vefkit/issues/133)) and unquoted `KEY=value` lines ([#9](https://github.com/VefkHQ/vefkit/issues/9))
+- A GitHub Action that runs `scan` and `lint` ([#23](https://github.com/VefkHQ/vefkit/issues/23))
 
 Known limits:
 
-- Windows is not covered by CI yet ([#7](https://github.com/VefkHQ/vefkit/issues/7)).
 - The secret scan is pattern-based: known token formats and `key = "value"` assignments, no entropy analysis.
 - One archive repo per config file.
-
-## v0.2: `lint`
-
-Catch mistakes in the files that steer coding agents, before the agent does.
-Open work is in the [v0.2 milestone](https://github.com/VefkHQ/vefkit/milestone/2).
-
-- `CLAUDE.md` / `AGENTS.md`: broken file references, oversized files, contradicting rules, secrets ([#13](https://github.com/VefkHQ/vefkit/issues/13))
-- Skills (`SKILL.md`): frontmatter, missing or vague `description`, dead links to bundled files ([#14](https://github.com/VefkHQ/vefkit/issues/14))
-- `.mcp.json`: schema, duplicate server names, hard-coded tokens ([#15](https://github.com/VefkHQ/vefkit/issues/15))
-- Machine-readable output and a non-zero exit code for CI ([#12](https://github.com/VefkHQ/vefkit/issues/12), [#19](https://github.com/VefkHQ/vefkit/issues/19))
-- `--fix` for the safe cases ([#21](https://github.com/VefkHQ/vefkit/issues/21))
+- Cursor sessions cannot be converted yet ([#11](https://github.com/VefkHQ/vefkit/issues/11)).
 
 ## Later
 

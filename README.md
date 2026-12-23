@@ -17,19 +17,18 @@ npm install -g @vefkhq/vefkit
 
 ## What do you want to do?
 
-| I want to | Command | Version |
-| --- | --- | --- |
-| Copy session exports and notes into a git repo, with a secret scan first | `npx @vefkhq/vefkit archive --dry-run` ([quickstart](#30-second-quickstart)) | npm 0.1.0 |
-| Check a folder for API keys and tokens | `npx github:VefkHQ/vefkit scan .` ([guide](docs/guides/scan-ai-transcripts-for-api-keys.md)) | `main` |
-| Keep Claude Code sessions as Markdown pages | [guide](docs/guides/keep-claude-code-sessions.md) | `main` |
-| Check `CLAUDE.md`, `AGENTS.md`, skills and `.mcp.json` | `npx github:VefkHQ/vefkit lint` ([guide](docs/guides/lint-claude-md-and-agents-md.md)) | `main` |
-| Find where your agents store sessions | `npx github:VefkHQ/vefkit doctor --sessions` | `main` |
+| I want to | Command |
+| --- | --- |
+| Copy session exports and notes into a git repo, with a secret scan first | `npx @vefkhq/vefkit archive --dry-run` ([quickstart](#30-second-quickstart)) |
+| Keep Claude Code sessions as Markdown pages | [guide](docs/guides/keep-claude-code-sessions.md) |
+| Check a folder, or old transcripts, for API keys and tokens | `npx @vefkhq/vefkit scan .` ([guide](docs/guides/scan-ai-transcripts-for-api-keys.md)) |
+| Check `CLAUDE.md`, `AGENTS.md`, skills and `.mcp.json` | `npx @vefkhq/vefkit lint` ([guide](docs/guides/lint-claude-md-and-agents-md.md)) |
+| Find where your agents store sessions | `npx @vefkhq/vefkit doctor --sessions` |
+| Block a commit that holds a secret | [pre-commit hook](#block-secrets-at-commit-time) |
 
-**The npm release is 0.1.0 and has two commands: `archive` and `init`.** This
-README follows `main`, which is ahead of it: the other commands, and the options
-listed under *Unreleased* in the [CHANGELOG](CHANGELOG.md), are not on npm yet.
-To use them today, put `npx github:VefkHQ/vefkit` in place of `vefkit`. It builds
-and runs `main`, needs git and Node 20+, and the first run takes longer.
+Coming from 0.1.0? Read [Upgrading from 0.1.0](CHANGELOG.md#upgrading-from-010)
+first. This README follows `main`; what is not on npm yet is listed under
+*Unreleased* in the [CHANGELOG](CHANGELOG.md).
 
 [30-second quickstart ↓](#30-second-quickstart)
 
@@ -103,20 +102,20 @@ vefkit archive              # copy, scan, commit
 ✓ commit 3f9a2c1  claude-exports: sync 12 files (+12 ~0 -0)
 ```
 
-The starter file has two placeholder sources for you to edit. On `main`,
+The starter file has two placeholder sources for you to edit.
 `vefkit init ~/Documents/claude-exports` writes the config with that folder
 already in it; it takes any number of folders.
 
 To locate existing sessions before choosing a source, run
 [`vefkit doctor --sessions`](#find-saved-sessions).
 
-Just want to check a folder for secrets? `npx github:VefkHQ/vefkit scan .` needs no setup.
+Just want to check a folder for secrets? `npx @vefkhq/vefkit scan .` needs no setup.
 
 To run it every day without thinking about it, copy a cron, launchd or systemd
 recipe from [docs/recipes.md](docs/recipes.md). The same page has a hook that
 [runs it after every Claude Code session](docs/recipes.md#run-after-every-claude-code-session).
 
-Add `--push` to push after the commit, or, on `main`, `--pull --push` to catch up with another machine first (see [Two machines](#two-machines)). If the push fails, for example because there is no remote or the branch has no upstream, vefkit prints the `git remote add` or `git push -u` line to run; the commit stays local. Without installing: `npx @vefkhq/vefkit archive --dry-run`.
+Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first (see [Two machines](#two-machines)). If the push fails, for example because there is no remote or the branch has no upstream, vefkit prints the `git remote add` or `git push -u` line to run; the commit stays local. Without installing: `npx @vefkhq/vefkit archive --dry-run`.
 
 ## Browse the whole archive
 
@@ -709,7 +708,7 @@ The line is printed every run when `allowPatterns` is set.
 The same rules run on their own, with no config file and no git repo:
 
 ```bash
-npx github:VefkHQ/vefkit scan .    # the current folder, without installing
+npx @vefkhq/vefkit scan .    # the current folder, without installing
 vefkit scan notes/ deploy.md       # folders and single files
 vefkit scan . --exclude "vendor/"  # can be repeated
 vefkit scan . --gitignore          # also skip what .gitignore ignores
@@ -806,7 +805,7 @@ framework, add this to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/VefkHQ/vefkit
-    rev: main              # the hook ships after v0.1.0; use the release that has it
+    rev: v0.2.0
     hooks:
       - id: vefkit-scan
 ```
@@ -1177,8 +1176,7 @@ vefkit scan . --format sarif > vefkit.sarif
 - Exit codes are the same as in text mode: `1` when there are findings.
 
 A workflow that uploads the report to GitHub code scanning with
-[`github/codeql-action/upload-sarif`](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github).
-It needs the first npm release after 0.1.0, which has no `scan` command:
+[`github/codeql-action/upload-sarif`](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github):
 
 ```yaml
 name: vefkit
@@ -1406,8 +1404,7 @@ and [Why archive?](#why-archive).
 Wondering whether gitleaks, chezmoi or gitwatch fits better? See
 [How vefkit compares](docs/comparison.md).
 
-npm has `archive` and `init` (0.1.0). `scan`, `lint`, `doctor`, `index` and
-`rules` are on `main` and come with the next releases. See [ROADMAP.md](ROADMAP.md) and the
+What shipped is in the [CHANGELOG](CHANGELOG.md); for what is next, see [ROADMAP.md](ROADMAP.md) and the
 live [public roadmap board](https://github.com/orgs/VefkHQ/projects/2).
 
 ## Contributing
