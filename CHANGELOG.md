@@ -11,7 +11,7 @@ release notes can credit its author.
 
 ### Added
 
-- The secret scan looks inside base64: values of 24 or more characters are decoded (`archive.decodeDepth`, default 1, up to 3; 0 is off) and the decoded text is scanned with the same rules, reported on the original line as "inside base64". Payloads of `data:image/`, `data:audio/` and `data:video/` URLs and values that are not UTF-8 text are skipped, and one file decodes at most 8 MiB (#73). By @mehmetalikaner in #211.
+- `vefkit scan --write-baseline` writes `.vefkit-baseline.json` (a sorted fingerprint, rule id and path per finding, no secret and no preview); `scan` then reports only findings not in it, counts the suppressed ones and lists entries that no longer match as resolved. `--baseline <path>` reads another file and `--no-baseline` ignores it (#43). By @mehmetalikaner in #210.
 - Three short guides in `docs/guides/`: keep Claude Code sessions after 30 days,
   find API keys in transcripts, and check `CLAUDE.md`, `AGENTS.md`, skills and
   `.mcp.json`; linked from the top of the README.
@@ -220,6 +220,15 @@ release notes can credit its author.
   shipped in the package). `vefkit init` writes a `$schema` line that points to
   it, so editors offer completion and inline errors. The line is optional and
   vefkit never fetches the schema (#10).
+- `secrets.allowPatterns` in the config: a finding whose value matches one of
+  the regular expressions is dropped. A built-in filter also drops tokens that
+  are clearly documentation samples (`AKIAIOSFODNN7EXAMPLE`, `PLACEHOLDER`,
+  `YOUR_`, eight `x` in a row). `scan` and `archive` print how many findings
+  were let through, and both JSON documents carry it as `suppressed`
+  (#70). By @mehmetalikaner in #207.
+- `archive` reads Codex sessions: `sessionFormat: "codex"` turns each `rollout-*.jsonl` into a Markdown page (prompts, replies, one line per tool call), and the `codex` preset archives `$CODEX_HOME/sessions` (default `~/.codex/sessions`). Unknown or broken lines are skipped, `.jsonl.zst` files are skipped and counted (#196). By @mehmetalikaner in #209.
+- `.github/workflows/scorecard.yml` runs OpenSSF Scorecard weekly and on pushes to `main`; results appear under Security → Code scanning (#86). By @mehmetalikaner in #204.
+- The secret scan looks inside base64: values of 24 or more characters are decoded (`archive.decodeDepth`, default 1, up to 3; 0 is off) and the decoded text is scanned with the same rules, reported on the original line as "inside base64". Payloads of `data:image/`, `data:audio/` and `data:video/` URLs and values that are not UTF-8 text are skipped, a value that `base64` wrapped over several lines (76 or 64 columns) is joined first and reported on its first line, the sample filter and `allowPatterns` apply to decoded text too, and a file that reaches the 8 MiB decode limit is listed as not fully checked instead of clean (#73). By @mehmetalikaner in #211.
 
 ### Changed
 

@@ -4,19 +4,19 @@ import path from "node:path";
  * Source presets: a name instead of a `from` path, for tools whose session
  * folder is documented and whose sessions vefkit can read.
  *
- * A preset is added only when both hold. Codex and Cursor keep sessions as
- * raw `.jsonl` transcripts that vefkit has no reader for yet, so a preset for
- * them would archive nothing; `vefkit doctor --sessions` shows where they are.
+ * A preset is added only when both hold. Cursor keeps sessions as raw
+ * `.jsonl` transcripts that vefkit has no reader for yet, so a preset for it
+ * would archive nothing; `vefkit doctor --sessions` shows where they are.
  */
 export interface Preset {
   /** the folder to archive, absolute */
   from: string;
-  sessionFormat: "claude-code";
+  sessionFormat: "claude-code" | "codex";
   /** where the folder came from, for messages: an environment variable or the default */
   origin: string;
 }
 
-export const PRESET_NAMES = ["claude-code"] as const;
+export const PRESET_NAMES = ["claude-code", "codex"] as const;
 export type PresetName = (typeof PRESET_NAMES)[number];
 
 export class PresetError extends Error {}
@@ -38,6 +38,16 @@ export function folderFromEnv(name: string, env: NodeJS.ProcessEnv, home: string
 
 /** Resolves a preset name to its folder on this machine. */
 export function resolvePreset(name: PresetName, home: string, env: NodeJS.ProcessEnv): Preset {
+  if (name === "codex") {
+    // Codex writes sessions/YYYY/MM/DD/rollout-*.jsonl under CODEX_HOME, default ~/.codex:
+    // https://learn.chatgpt.com/docs/config-file/environment-variables
+    const configured = folderFromEnv("CODEX_HOME", env, home);
+    return {
+      from: path.join(configured ?? path.join(home, ".codex"), "sessions"),
+      sessionFormat: "codex",
+      origin: configured ? "CODEX_HOME" : "default folder",
+    };
+  }
   // Claude Code keeps one folder per project under <config dir>/projects, and
   // CLAUDE_CONFIG_DIR moves the config dir: https://code.claude.com/docs/en/claude-directory
   const configured = folderFromEnv("CLAUDE_CONFIG_DIR", env, home);

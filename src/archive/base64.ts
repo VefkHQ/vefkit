@@ -42,11 +42,14 @@ const UTF8 = new TextDecoder("utf-8", { fatal: true });
 export interface DecodeBudget {
   depth: number;
   bytesLeft: number;
+  /** a value was left undecoded because the byte limit was reached */
+  truncated: boolean;
 }
 
 export const newDecodeBudget = (depth: number = DEFAULT_DECODE_DEPTH): DecodeBudget => ({
   depth,
   bytesLeft: MAX_DECODED_BYTES,
+  truncated: false,
 });
 
 function decodeToken(token: string): string | null {
@@ -74,6 +77,7 @@ export function* base64Texts(line: string, budget: DecodeBudget, level = 1): Gen
   for (const value of tokens(line)) {
     const size = Math.floor((value.length * 3) / 4);
     if (size > budget.bytesLeft) {
+      budget.truncated = true;
       budget.bytesLeft = 0; // the limit is reached: nothing later in the file is decoded
       return;
     }
@@ -83,4 +87,41 @@ export function* base64Texts(line: string, budget: DecodeBudget, level = 1): Gen
     yield text;
     yield* base64Texts(text, budget, level + 1);
   }
+}
+
+// `base64` wraps at 76 columns (Linux, MIME), `openssl base64` and PEM at 64.
+const WRAP_WIDTHS = [76, 64];
+const BASE64_LINE = /^[A-Za-z0-9+/_-]+$/;
+const BASE64_TAIL = /^[A-Za-z0-9+/_-]*={0,2}$/;
+const MEDIA_PAYLOAD_END = /data:(?:image|audio|video)\/[\w.+-]+(?:;[\w.=+-]+)*;base64,[A-Za-z0-9+/_=-]*$/i;
+
+/**
+ * Wrapped base64: runs of consecutive full-width lines (76 or 64 characters of
+ * the alphabet) plus one shorter last line. `starts` maps the first line of
+ * each run to its lines joined into one text; `members` holds every line of a
+ * run, which is decoded only as part of that text. A run that follows the head
+ * of an image, audio or video `data:` URL is a file and is left out. One pass,
+ * and the joined text is decoded under the same byte limit as any other value.
+ */
+export function wrappedBase64(lines: readonly string[]): { starts: Map<number, string>; members: Set<number> } {
+  const starts = new Map<number, string>();
+  const members = new Set<number>();
+  for (let i = 0; i < lines.length; ) {
+    const width = lines[i]!.length;
+    if (!WRAP_WIDTHS.includes(width) || !BASE64_LINE.test(lines[i]!)) {
+      i++;
+      continue;
+    }
+    let end = i + 1; // exclusive
+    while (end < lines.length && lines[end]!.length === width && BASE64_LINE.test(lines[end]!)) end++;
+    const tail = lines[end];
+    const hasTail = tail !== undefined && tail.length > 0 && tail.length < width && BASE64_TAIL.test(tail) && tail.replace(/=+$/, "").length % 4 !== 1;
+    if (hasTail) end++;
+    if (end - i >= 2 && !(i > 0 && MEDIA_PAYLOAD_END.test(lines[i - 1]!))) {
+      starts.set(i, lines.slice(i, end).join(""));
+      for (let k = i; k < end; k++) members.add(k);
+    }
+    i = end;
+  }
+  return { starts, members };
 }

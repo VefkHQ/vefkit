@@ -200,7 +200,7 @@ test("a symlink given as a path is skipped too", { skip: noSymlinks }, async () 
   writeFileSync(path.join(outside, "secret.md"), `token: ${FAKE_TOKEN}\n`);
   symlinkSync(outside, path.join(dir, "link"), "dir");
   const result = scanPaths(["link"], dir);
-  assert.deepEqual(result, { scanned: 0, skipped: [{ rel: "link", reason: "symlink" }], secrets: [], unscanned: [] });
+  assert.deepEqual(result, { scanned: 0, skipped: [{ rel: "link", reason: "symlink" }], secrets: [], unscanned: [], suppressed: 0 });
 });
 
 test("a binary file is skipped and not counted as scanned", async () => {

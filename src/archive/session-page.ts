@@ -1,7 +1,7 @@
 import type { SessionFormat } from "../config.js";
 
 export const sessionNames: Record<SessionFormat, string> = {
-  "claude-code": "Claude Code", antigravity: "Antigravity", opencode: "OpenCode", muse: "Muse Code",
+  "claude-code": "Claude Code", antigravity: "Antigravity", opencode: "OpenCode", muse: "Muse Code", codex: "Codex",
 };
 
 /** Markers distinguish each reader's output, including when mirror mode is on. */

@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { TextDecoder } from "node:util";
-import { base64Texts, DEFAULT_DECODE_DEPTH, newDecodeBudget, type DecodeBudget } from "./base64.js";
+import { base64Texts, DEFAULT_DECODE_DEPTH, newDecodeBudget, wrappedBase64, type DecodeBudget } from "./base64.js";
 
 /**
  * Secret detection for `vefkit archive`.
@@ -18,6 +19,8 @@ export interface SecretRule {
   group?: number;
   /** official vendor page for revoking or rotating this credential */
   rotate?: string;
+  /** `secrets.allowPatterns` of the config: a value that matches one is not a finding */
+  allow?: readonly RegExp[];
 }
 
 export interface SecretFinding {
@@ -26,6 +29,8 @@ export interface SecretFinding {
   line: number;
   /** redacted excerpt, safe to print */
   preview: string;
+  /** SHA-256 of the matched text, for `scan --write-baseline`; never printed or serialised by a report */
+  digest?: string;
   /** official vendor page for revoking or rotating this credential */
   rotate?: string;
 }
@@ -193,6 +198,25 @@ export const SECRET_RULES: readonly SecretRule[] = [
 const PLACEHOLDER =
   /^(?:x+|\*+|\.+|<.*>|\$\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|redacted|dummy|sample|process\.env|os\.environ|xxxx/i;
 
+/**
+ * Built-in filter for rules that match a token format on its own (no capture
+ * group). Narrow on purpose: a real key must never contain these by chance, so
+ * the words are upper case as in vendor documentation (`AKIAIOSFODNN7EXAMPLE`)
+ * and a run of `x` needs eight characters. A key that was only altered at the
+ * end of a documented sample is still a finding.
+ */
+const SAMPLE_TOKEN = /EXAMPLE|PLACEHOLDER|YOUR[_-]|x{8}|X{8}/;
+
+/** Longest part of a value that an `allowPatterns` regex sees. It bounds the work; it does not make a nested quantifier such as `(a+)+$` safe. */
+const ALLOW_INPUT_LIMIT = 512;
+
+/** True when the value is a documented sample or matches one of the rule's `allowPatterns`. */
+function isSuppressed(rule: SecretRule, value: string): boolean {
+  if (rule.group === undefined && rule.id !== "private-key" && SAMPLE_TOKEN.test(value)) return true;
+  const head = value.slice(0, ALLOW_INPUT_LIMIT);
+  return rule.allow?.some((pattern) => pattern.test(head)) ?? false;
+}
+
 function looksLikePlaceholder(value: string): boolean {
   if (PLACEHOLDER.test(value)) return true;
   // a single repeated character or a plain word is not a secret
@@ -279,14 +303,28 @@ export function scanText(
   /** decode base64 values (levels and byte limit for this text); omitted: base64 is not looked into */
   decode?: DecodeBudget,
 ): SecretFinding[] {
+  return scanLines(text, rules, honorMarkers, decode).findings;
+}
+
+/** `scanText` that also counts the findings dropped by the built-in sample filter or `allowPatterns`. */
+function scanLines(
+  text: string,
+  rules: readonly SecretRule[],
+  honorMarkers: boolean,
+  decode?: DecodeBudget,
+): { findings: SecretFinding[]; suppressed: number } {
   const findings: SecretFinding[] = [];
+  let suppressed = 0;
   const lines = text.split(/\r\n|\r|\n/);
+  // base64 that `base64` wrapped over several lines: decoded as one text, reported on its first line
+  const wrapped64 = decode && decode.depth > 0 ? wrappedBase64(lines) : null;
   const skip = (i: number) =>
     honorMarkers && (SAME_LINE_ALLOW.test(lines[i]!) || (i > 0 && NEXT_LINE_ALLOW.test(lines[i - 1]!)));
   for (let i = 0; i < lines.length; i++) {
     if (skip(i)) continue;
     const line = lines[i]!;
     const seen = new Set<string>();
+    const dropped = new Set<string>();
     const report = (rule: SecretRule, secret: string, note = "") => {
       // report each secret once per line, by the most specific rule
       if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) return;
@@ -296,6 +334,7 @@ export function scanText(
         description: rule.description + note,
         line: i + 1,
         preview: redact(secret),
+        digest: createHash("sha256").update(secret).digest("hex"),
         ...(rule.rotate ? { rotate: rule.rotate } : {}),
       });
     };
@@ -308,6 +347,12 @@ export function scanText(
           // only the catch-all rule reads a path or a variable name as "not a secret";
           // a value matched by its own format (an AWS secret key may start with "/") is one
           if (rule.id === "generic-secret" && looksLikeReference(secret)) continue;
+          if (isSuppressed(rule, secret)) {
+            // the decoded spelling of a dropped value is not a second one
+            if (!dropped.has(secret) && !dropped.has(plainForm(secret))) suppressed++;
+            dropped.add(secret);
+            continue;
+          }
           report(rule, secret, note);
         }
       }
@@ -321,7 +366,12 @@ export function scanText(
     }
     if (decode) {
       // the finding stays on this line; the decoded text is only where it was found
-      for (const decoded of base64Texts(line, decode)) scan(decoded, " (inside base64)");
+      const block = wrapped64?.starts.get(i);
+      if (block !== undefined) {
+        for (const decoded of base64Texts(block, decode)) scan(decoded, " (inside base64)");
+      } else if (!wrapped64?.members.has(i)) {
+        for (const decoded of base64Texts(line, decode)) scan(decoded, " (inside base64)");
+      }
     }
     const wrapped = joinWrapped(lines, i, skip);
     if (!wrapped) continue;
@@ -331,11 +381,17 @@ export function scanText(
       rule.regex.lastIndex = 0;
       for (const m of wrapped.text.matchAll(rule.regex)) {
         if (m.index > wrapped.at - 8 || m.index + m[0].length < wrapped.at + 8) continue;
-        if (!looksLikePlaceholder(m[0])) report(rule, m[0]);
+        if (looksLikePlaceholder(m[0])) continue;
+        if (isSuppressed(rule, m[0])) {
+          if (!dropped.has(m[0])) suppressed++;
+          dropped.add(m[0]);
+          continue;
+        }
+        report(rule, m[0]);
       }
     }
   }
-  return findings;
+  return { findings, suppressed };
 }
 
 /** Decodes a text file (UTF-16 with a BOM, UTF-8 otherwise), or null for binary data. */
@@ -347,8 +403,13 @@ export function decodeText(buf: Uint8Array): string | null {
   return new TextDecoder("utf-8").decode(buf);
 }
 
+/** Why a file is listed as not fully scanned when its base64 values were not all decoded. */
+export const BASE64_LIMIT_REASON = "base64 values over the decode limit";
+
 export interface FileScan {
   findings: SecretFinding[];
+  /** findings dropped by the built-in sample filter or `secrets.allowPatterns` */
+  suppressed: number;
   /** why the file could not be read, or null when it was scanned */
   unscanned: string | null;
 }
@@ -372,10 +433,15 @@ export function scanFile(
     try {
       content = gunzipSync(buf, { maxOutputLength: maxBytes });
     } catch {
-      return { findings: [], unscanned: "gzip file that is corrupt or larger than the size limit once decompressed" };
+      return { findings: [], suppressed: 0, unscanned: "gzip file that is corrupt or larger than the size limit once decompressed" };
     }
   }
   const budget = newDecodeBudget(decodeDepth);
+  // a file that hit the decode limit was not fully checked, whatever else is true of it
+  const done = (r: { findings: SecretFinding[]; suppressed: number }, unscanned: string | null): FileScan => ({
+    ...r,
+    unscanned: budget.truncated ? BASE64_LIMIT_REASON : unscanned,
+  });
   const text = decodeText(content);
   // One NUL byte must not switch the scan off. Token formats are ASCII, so
   // read the bytes as Latin-1 and drop the NULs, which also turns UTF-16
@@ -383,15 +449,15 @@ export function scanFile(
   // not fully scanned.
   if (text === null) {
     const readable = Buffer.from(content).toString("latin1").replaceAll("\0", "");
-    return { findings: scanText(readable, rules, honorMarkers, budget), unscanned: "binary" };
+    return done(scanLines(readable, rules, honorMarkers, budget), "binary");
   }
   // Text in another encoding (Latin-1, Windows-1252) decodes to replacement
   // characters. Token formats are ASCII, so the findings are still right, but
   // the file is counted as "not text" instead of passing as a clean scan.
   if (!isUtf16(content) && !isValidUtf8(content)) {
-    return { findings: scanText(text, rules, honorMarkers, budget), unscanned: "not text" };
+    return done(scanLines(text, rules, honorMarkers, budget), "not text");
   }
-  return { findings: scanText(text, rules, honorMarkers, budget), unscanned: null };
+  return done(scanLines(text, rules, honorMarkers, budget), null);
 }
 
 const isUtf16 = (buf: Uint8Array) => (buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff);
@@ -410,27 +476,40 @@ export function scanBuffer(buf: Uint8Array): SecretFinding[] {
   return text === null ? [] : scanText(text);
 }
 
-/** The `secrets` section of the config: built-in rules to switch off and the user's own rules. */
+/** The `secrets` section of the config: built-in rules to switch off, the user's own rules and values to let through. */
 export interface SecretsConfig {
   disabledRules: string[];
+  /** regular expressions; a finding whose value matches one is dropped (and counted) */
+  allowPatterns?: string[];
   rules: { id: string; description: string; pattern: string; flags: string }[];
 }
 
 /** The rules a run scans with: the built-in ones that are not disabled, then the custom ones. */
 export function buildSecretRules(config?: SecretsConfig): readonly SecretRule[] {
-  if (!config || (config.disabledRules.length === 0 && config.rules.length === 0)) return SECRET_RULES;
+  if (!config || (config.disabledRules.length === 0 && config.rules.length === 0 && !config.allowPatterns?.length)) return SECRET_RULES;
+  const allow = (config.allowPatterns ?? []).map((pattern) => new RegExp(pattern));
+  const withAllow = <T extends SecretRule>(rule: T): T => (allow.length ? { ...rule, allow } : rule);
   return [
-    ...SECRET_RULES.filter((rule) => !config.disabledRules.includes(rule.id)),
-    ...config.rules.map((rule) => ({
-      id: rule.id,
-      description: rule.description,
-      // every rule is used with matchAll, which needs the global flag
-      regex: new RegExp(rule.pattern, `g${rule.flags}`),
-    })),
+    ...SECRET_RULES.filter((rule) => !config.disabledRules.includes(rule.id)).map(withAllow),
+    ...config.rules.map((rule) =>
+      withAllow({
+        id: rule.id,
+        description: rule.description,
+        // every rule is used with matchAll, which needs the global flag
+        regex: new RegExp(rule.pattern, `g${rule.flags}`),
+      }),
+    ),
   ];
 }
 
 /** One line that keeps a weakened scan visible, or null when no rule is disabled. */
 export function disabledRulesNotice(config?: SecretsConfig): string | null {
   return config?.disabledRules.length ? `secret rules disabled: ${config.disabledRules.join(", ")}` : null;
+}
+
+/** One line for the summary: how many findings were let through, or null when nothing was and no pattern is set. */
+export function suppressedNotice(count: number, config?: SecretsConfig): string | null {
+  if (count === 0 && !config?.allowPatterns?.length) return null;
+  const by = config?.allowPatterns?.length ? "the built-in sample filter or secrets.allowPatterns" : "the built-in sample filter";
+  return `${count} ${count === 1 ? "finding" : "findings"} let through by ${by}`;
 }
