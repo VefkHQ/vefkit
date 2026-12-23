@@ -128,3 +128,9 @@ test("the feature form has the optional fields of the issue standard, and CONTRI
   const parts = [...standard.matchAll(/^\d\. \*\*(.+?)\*\*/gm)].map((m) => m[1]);
   assert.deepEqual(parts, ["Outcome", "Files to touch", "Test to copy", "Checklist", "Not in scope", "Done when", "Size"]);
 });
+
+test("CI runs the test suite in the image the dev container uses", () => {
+  const { image } = JSON.parse(readFileSync(".devcontainer/devcontainer.json", "utf8")) as { image: string };
+  const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+  assert.ok(ci.includes(`    container: ${image}\n`), `ci.yml has no job in ${image}`);
+});

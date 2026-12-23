@@ -56,6 +56,19 @@ jobs:
       - run: npm run build
       - run: npm test
 
+  # The image of .devcontainer/devcontainer.json, so that a Codespace keeps
+  # passing the test suite: same image, same `npm ci`.
+  devcontainer:
+    name: Dev container image
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/devcontainers/javascript-node:22-bookworm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: node --version
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
   changelog:
     name: CHANGELOG line
     # Pull requests only: a push to main has already been through this check.
