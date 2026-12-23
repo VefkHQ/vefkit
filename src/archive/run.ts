@@ -369,14 +369,15 @@ function archiveRepo(
         seenDigests: (rel) =>
           new Set(
             scan.secrets
-              .find((s) => s.rel === path.join(plan.source.to, rel))
+              .find((s) => s.rel === path.posix.join(plan.source.to, rel))
               ?.findings.map((f) => f.digest)
               .filter((d): d is string => Boolean(d)) ?? [],
           ),
       });
       result.suppressed += scannedSettings.suppressed;
       for (const group of scannedSettings.groups) {
-        const rel = path.join(plan.source.to, group.file);
+        // `rel` in a plan is `/`-separated on every system
+        const rel = path.posix.join(plan.source.to, group.file);
         if (!toCopy.has(rel) || isAllowed(rel)) continue;
         result.secrets.push({
           rel,

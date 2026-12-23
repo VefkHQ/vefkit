@@ -20,6 +20,12 @@ release notes can credit its author.
 - CONTRIBUTING.md: the secret rule walk-through is shorter and a test keeps its
   sample snippet equal to the real one (#52).
 
+### Fixed
+
+- `vefkit archive` on Windows checks the approved commands in
+  `.claude/settings.json` and `.claude/settings.local.json`. The two paths were
+  compared with different separators, so the check was skipped there.
+
 ## [0.2.0] - 2026-12-23
 
 `vefkit scan`, `lint`, `doctor`, `index`, `rules` and `completion` are new, and
