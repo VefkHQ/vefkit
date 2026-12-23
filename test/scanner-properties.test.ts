@@ -44,6 +44,7 @@ function buildSamples(): Record<string, Sample> {
     "private-key": { text: `-----BEGIN ${"RSA"} PRIVATE KEY-----` },
     "aws-access-key": { text: "AKIA" + rep("Q7ZX2M4N", 16) },
     "github-token": { text: "ghp" + "_" + rep(MIXED, 36) },
+    "gitlab-token": { text: "glp" + "at-" + rep(MIXED + "_-", 20) },
     "aws-secret-key": { text: "aws_secret_" + "access_key = " + awsSecret, secret: awsSecret },
     "anthropic-key": { text: "sk-" + "ant-" + "api03-" + rep(MIXED, 40) },
     "openai-key": { text: "sk-" + "proj-" + rep(MIXED, 40) },

@@ -74,6 +74,13 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://github.com/settings/tokens",
   },
   {
+    id: "gitlab-token",
+    description: "GitLab access token",
+    // Newer tokens end in "." plus 9 characters.
+    regex: /\bglpat-(?:[A-Za-z0-9_-]{27,}\.[0-9a-z]{9}\b|[A-Za-z0-9_-]{20,})/g,
+    rotate: "https://docs.gitlab.com/user/profile/personal_access_tokens/",
+  },
+  {
     id: "anthropic-key",
     description: "Anthropic API key",
     regex: /\bsk-ant-[A-Za-z0-9_-]{24,}/g,

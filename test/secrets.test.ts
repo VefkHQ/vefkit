@@ -12,6 +12,7 @@ const samples: Record<string, string> = {
   "private-key": `-----BEGIN ${"RSA"} PRIVATE KEY-----`,
   "aws-access-key": "AKIA" + rep("Q7ZX2M4N", 16),
   "github-token": "ghp" + "_" + rep(MIXED, 36),
+  "gitlab-token": "glp" + "at-" + rep(MIXED + "_-", 20),
   "aws-secret-key": "aws_secret_" + "access_key = " + rep("wJalrXUtnFEMI/K7MDENG+bPxRfiCY", 40),
   "anthropic-key": "sk-" + "ant-" + "api03-" + rep(MIXED, 40),
   "openai-key": "sk-" + "proj-" + rep(MIXED, 40),
@@ -39,6 +40,13 @@ for (const [rule, secret] of Object.entries(samples)) {
     assert.equal(findings[0]!.line, 2);
   });
 }
+
+test("detects a newer GitLab token, including the part after the dot", () => {
+  const secret = "glp" + "at-" + rep(MIXED + "_-", 27) + "." + rep("0a1b2c3d4", 9);
+  const findings = scanText(`token is ${secret}.`);
+  assert.deepEqual(findings.map((f) => f.rule), ["gitlab-token"]);
+  assert.ok(findings[0]!.preview.endsWith(`(${secret.length} chars)`), findings[0]!.preview);
+});
 
 test("detects a password inside a URL", () => {
   const findings = scanText(`DATABASE_URL=postgres://admin:${rep(MIXED, 12)}@db.internal:5432/app`);
@@ -82,6 +90,8 @@ test("ignores placeholders and prose", () => {
     `sk-or-v1-${rep("0A1B2C3D4E5F6789", 64)}`,
     `connect to localhost:8080 for the dev server`,
     `order 123456789:${rep(MIXED, 20)} shipped`,
+    `gitlab: ${"glp" + "at-"}${rep(MIXED, 19)}`,
+    `gitlab: ${"glp" + "at-"}${"x".repeat(20)}`,
     `https://discord.com/api/webhooks/`,
     `https://discord.com/api/webhooks/123456789012345678/`,
     `https://discord.com/api/webhooks/<id>/<token>`,
