@@ -349,6 +349,17 @@ test("a gzip file too large once unpacked is archived but reported as not scanne
   assert.ok(lines.some((l) => l.includes("1 file archived without a secret scan")));
 });
 
+test("a file that reaches the base64 decode limit is archived but listed as not fully scanned", () => {
+  config.maxFileSize = 64 << 20;
+  config.decodeDepth = 2; // two levels of 4 MiB spend more than the 8 MiB decode limit
+  const level1 = Buffer.from("x".repeat(4 * 1024 * 1024)).toString("base64");
+  write(path.join(notes, "wide.md"), Buffer.from(level1).toString("base64"));
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.deepEqual(result.unscanned.map((u) => [u.rel, u.reason]), [["notes/wide.md", "base64 values over the decode limit"]]);
+  assert.ok(lines.some((l) => l.includes("1 file archived without a secret scan")));
+});
+
 test("binary files are archived with a notice that they were not scanned; text-only runs show nothing", () => {
   write(path.join(notes, "photo.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 1]));
   const result = runArchive(config, {}, log);
