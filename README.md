@@ -658,6 +658,43 @@ the folder holding them — though git metadata (`.git/`) is never walked and an
 explicit `-e` still wins. Only the first 1 MB of `.gitignore` is read; a larger
 or unreadable one is not applied and is reported in the output.
 
+### Adopt it in a repo that already has findings
+
+A team that turns `vefkit scan` on in an old repo gets every old finding on day
+one. A baseline records them, so only new ones fail from then on:
+
+```bash
+vefkit scan . --write-baseline   # writes .vefkit-baseline.json, exits 0
+vefkit scan .                    # reads it: only findings not in it, exits 1 if any
+```
+
+```text
+✓ Secret scan: clean. 42 files scanned, 3 skipped.
+  2 findings suppressed by baseline .vefkit-baseline.json.
+  Resolved, no longer found (1):
+    notes/old.md  [github-token]
+  Run vefkit scan --write-baseline to rewrite the baseline without them.
+```
+
+The file lists, sorted, a fingerprint, the rule id and the path of each finding.
+The fingerprint is a SHA-256 of rule id, path and the matched text, so a finding
+that moves to another line stays suppressed and a changed secret is new. No
+secret value, preview or line number is stored, and writing the baseline twice
+gives the same bytes. Commit it. `scan` reads `.vefkit-baseline.json` in the
+folder it runs from when it exists; `--baseline <path>` reads another file (and
+fails if it is missing or not a baseline) and `--no-baseline` ignores it.
+`--write-baseline` writes every current finding. Entries for files that run did
+not check (outside the paths given, excluded, skipped) are kept, so a partial
+run never drops them. The same secret repeated in one file is one entry. Entries
+for files that were not checked are never listed as resolved. With `--format json` the document
+gains `"baseline": { "file", "suppressed", "resolved" }`.
+
+**A baseline hides real secrets.** Everything in it is still in the repository
+until someone rotates it. Treat the baseline as a to-do list, not as approval,
+and rotate the credentials it lists. A short or guessable secret can be
+confirmed by someone who already knows the rule and the path, so keep the file
+as private as the repository.
+
 ### Block secrets at commit time
 
 The same rules can stop a commit. With the [pre-commit](https://pre-commit.com)
@@ -1123,6 +1160,9 @@ vefkit scan [path...] [options]
   -v, --verbose            list every skipped file
       --format <text|json|sarif>
                            text (default), one JSON document, or SARIF 2.1.0
+      --write-baseline     write .vefkit-baseline.json and exit 0
+      --baseline <path>    report only findings not in this baseline
+      --no-baseline        ignore the baseline file
   -c, --config <path>      apply the "secrets" section of this config file
 
 vefkit doctor [options]  check Node, git, the config, the archive repo and

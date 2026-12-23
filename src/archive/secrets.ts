@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { TextDecoder } from "node:util";
 
@@ -25,6 +26,8 @@ export interface SecretFinding {
   line: number;
   /** redacted excerpt, safe to print */
   preview: string;
+  /** SHA-256 of the matched text, for `scan --write-baseline`; never printed or serialised by a report */
+  digest?: string;
   /** official vendor page for revoking or rotating this credential */
   rotate?: string;
 }
@@ -293,6 +296,7 @@ export function scanText(
         description: rule.description,
         line: i + 1,
         preview: redact(secret),
+        digest: createHash("sha256").update(secret).digest("hex"),
         ...(rule.rotate ? { rotate: rule.rotate } : {}),
       });
     };

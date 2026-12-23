@@ -94,7 +94,7 @@ test("buildSecretRules drops disabled rules and appends custom ones", () => {
   assert.ok(!rules.some((rule) => rule.id === "github-token"));
   assert.deepEqual(scanText(`a ${FAKE_TOKEN} b`, rules), []);
   // the custom finding has the same shape as a built-in one, and the "i" flag applies
-  assert.deepEqual(scanText(`key ${ACME_KEY.toUpperCase()}`, rules), [
+  assert.deepEqual(scanText(`key ${ACME_KEY.toUpperCase()}`, rules).map(({ digest, ...finding }) => finding), [
     { rule: "acme-key", description: "ACME internal key", line: 1, preview: "ACME******** (37 chars)" },
   ]);
   assert.equal(disabledRulesNotice({ disabledRules: ["jwt", "github-token"], rules: [] }), "secret rules disabled: jwt, github-token");

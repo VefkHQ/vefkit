@@ -11,6 +11,7 @@ release notes can credit its author.
 
 ### Added
 
+- `vefkit scan --write-baseline` writes `.vefkit-baseline.json` (a sorted fingerprint, rule id and path per finding, no secret and no preview); `scan` then reports only findings not in it, counts the suppressed ones and lists entries that no longer match as resolved. `--baseline <path>` reads another file and `--no-baseline` ignores it (#43). By @mehmetalikaner in #PR.
 - `npm run bench` times the plan and scan phases on generated data (many small files, few large files, pathological lines), with `docs/performance.md` for the reference numbers and a `Benchmark` workflow that prints the table on pull requests that touch the scanner (#111). By @mehmetalikaner in #205.
 - `vefkit-scan` pre-commit hook (`.pre-commit-hooks.yaml`): blocks a commit that stages a secret, scanning only the staged files, with a README section for the pre-commit framework and a plain git hook. By @viftode4 in #202.
 - Claude Code skill `skills/vefkit-archive` and a plugin marketplace manifest, so Claude Code can install it with `/plugin marketplace add VefkHQ/vefkit` (#22).
