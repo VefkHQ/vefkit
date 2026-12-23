@@ -184,11 +184,99 @@ test("the schema and the README describe the secrets section", () => {
   const schema = JSON.parse(readFileSync("schema/vefkit.config.schema.json", "utf8")) as {
     properties: { secrets: { properties: Record<string, { items?: { properties?: object } }> } };
   };
-  assert.deepEqual(Object.keys(schema.properties.secrets.properties), ["disabledRules", "rules"]);
+  assert.deepEqual(Object.keys(schema.properties.secrets.properties), ["disabledRules", "allowPatterns", "rules"]);
   assert.deepEqual(Object.keys(schema.properties.secrets.properties.rules!.items!.properties!), ["id", "description", "pattern", "flags"]);
   const readme = readFileSync("README.md", "utf8");
   const example = /"secrets": \{[\s\S]*?\n  \}/.exec(readme)![0];
   const parsed = parseSecretsConfig((JSON.parse(`{${example}}`) as { secrets: unknown }).secrets);
   assert.deepEqual(parsed.disabledRules, ["jwt"]);
   assert.deepEqual(scanText(ACME_KEY, buildSecretRules(parsed)).map((f) => f.rule), ["acme-key"]);
+});
+
+// ---- allowPatterns and the built-in sample filter ----
+
+const rep = (part: string, n: number) => part.repeat(n);
+// assembled at runtime, like every token-shaped value in the tests
+const SAMPLE_AWS = "AKIA" + "IOSFODNN7" + "EXAMPLE";
+const REAL_AWS = "AKIA" + rep("Q7ZX2M4N", 2);
+const ENC_VALUE = "ENC[" + "AES256_GCM,data:" + rep("a1B2c3", 6) + "]";
+
+test("allowPatterns: a match drops the finding, no match keeps it, an empty list changes nothing", () => {
+  const text = `api_key = "${ENC_VALUE}"\napi_key = "${"Zq8Kp3" + "Wx9Lm2" + "Vb7Nc4" + "Td5Yh6"}"`;
+  const rules = buildSecretRules({ disabledRules: [], allowPatterns: ["^ENC\\["], rules: [] });
+  assert.deepEqual(scanText(text, rules).map((f) => f.line), [2]);
+  assert.deepEqual(scanText(text, buildSecretRules({ disabledRules: [], allowPatterns: [], rules: [] })).map((f) => f.line), [1, 2]);
+  assert.deepEqual(scanText(text).map((f) => f.line), [1, 2]);
+  // custom rules honour the list too
+  const custom = buildSecretRules({ disabledRules: [], allowPatterns: ["k3k3$"], rules: [{ ...ACME_RULE, flags: "" }] });
+  assert.deepEqual(scanText(`${ACME_KEY}\nacme_${rep("z9", 16)}`, custom).map((f) => f.line), [2]);
+});
+
+test("allowPatterns: invalid, too long, empty and non-string entries are config errors that name the entry", () => {
+  const bad: [unknown, RegExp][] = [
+    [["ok", "a("], /secrets\.allowPatterns\[1\] is not a valid regular expression/],
+    [["x".repeat(201)], /secrets\.allowPatterns\[0\] is longer than 200/],
+    [[".*"], /secrets\.allowPatterns\[0\] matches the empty string/],
+    [[""], /secrets\.allowPatterns\[0\] must be a non-empty string/],
+    [[5], /secrets\.allowPatterns\[0\] must be a non-empty string/],
+    ["^ENC", /secrets\.allowPatterns must be an array/],
+  ];
+  for (const [allowPatterns, message] of bad) assert.throws(() => parseSecretsConfig({ allowPatterns }), (err) => err instanceof ConfigError && message.test(err.message));
+  assert.deepEqual(parseSecretsConfig({ allowPatterns: [] }).allowPatterns, []);
+});
+
+test("sample filter: a documented sample is let through, a lookalike is still a finding", () => {
+  const cases: [string, string, boolean][] = [
+    // [name, token, suppressed]
+    ["EXAMPLE", SAMPLE_AWS, true],
+    ["one character changed at the end", SAMPLE_AWS.slice(0, -1) + "F", false],
+    ["lower case example", "AKIA" + "iosfodnn7example".toUpperCase().replace("EXAMPLE", "EXAMPLF"), false],
+    ["eight X", "AKIA" + rep("X", 16), true],
+    ["seven X", "AKIA" + rep("X", 7) + "Q7ZX2M4N9", false],
+    ["PLACEHOLDER in a GitHub token", "ghp" + "_" + "PLACEHOLDER" + rep("aB3dE6gH9", 3), true],
+    ["the same token without it", "ghp" + "_" + rep("aB3dE6gH9", 4), false],
+    ["YOUR_ in an OpenAI key", "sk-" + "proj-" + "YOUR_" + rep("aB3dE6gH9", 5), true],
+  ];
+  for (const [name, token, suppressed] of cases) {
+    assert.equal(scanText(`key ${token}`).length, suppressed ? 0 : 1, name);
+  }
+  assert.equal(scanText(`key ${REAL_AWS}`).length, 1);
+  // the private key header has no value to be a sample
+  assert.equal(scanText("-----BEGIN " + "PRIVATE KEY-----").length, 1);
+});
+
+test("sample filter and allowPatterns are counted; scan and archive print and report the count", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-allow-scan-"));
+  write(path.join(dir, "notes/a.md"), `aws ${SAMPLE_AWS}\nenc api_key = "${ENC_VALUE}"\nreal ${REAL_AWS}\n`);
+  write(path.join(dir, "vefkit.config.json"), JSON.stringify({ secrets: { allowPatterns: ["^ENC\\["] } }));
+
+  const plain = await run(scanCommand, dir, ["notes"]);
+  assert.equal(plain.code, 1);
+  assert.match(plain.out, /line 2: /);
+  assert.match(plain.out, /^ {2}1 finding let through by the built-in sample filter\.$/m);
+
+  const configured = await run(scanCommand, dir, ["notes", "--config", "vefkit.config.json"]);
+  assert.equal(configured.code, 1);
+  assert.match(configured.out, /1 finding in 1 file/);
+  assert.match(configured.out, /line 3: AWS access key/);
+  assert.match(configured.out, /2 findings let through by the built-in sample filter or secrets\.allowPatterns/);
+  const json = JSON.parse((await run(scanCommand, dir, ["notes", "-c", "vefkit.config.json", "--format", "json"])).out) as { suppressed: number };
+  assert.equal(json.suppressed, 2);
+
+  // a clean fixture: sample and ENC value only
+  write(path.join(dir, "clean/a.md"), `aws ${SAMPLE_AWS}\nenc api_key = "${ENC_VALUE}"\n`);
+  const clean = await run(scanCommand, dir, ["clean", "--config", "vefkit.config.json"]);
+  assert.equal(clean.code, 0);
+  assert.match(clean.out, /clean/);
+
+  const { repo } = archive({ allowPatterns: ["^ENC\\["] }, { "a.md": `aws ${SAMPLE_AWS}\nenc api_key = "${ENC_VALUE}"\n` });
+  const archived = await run(archiveCommand, repo);
+  assert.equal(archived.code, 0);
+  assert.match(archived.out, /2 findings let through by the built-in sample filter or secrets\.allowPatterns/);
+});
+
+test("sample filter also applies to a custom rule without a capture group", () => {
+  const rules = buildSecretRules({ disabledRules: [], rules: [{ ...ACME_RULE, flags: "" }] });
+  assert.equal(scanText("acme" + "_" + "EXAMPLE" + rep("k3", 12) + "ab", rules).length, 0);
+  assert.equal(scanText(ACME_KEY, rules).length, 1);
 });

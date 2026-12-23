@@ -524,7 +524,8 @@ tokens, Twilio API key SIDs, Telegram bot tokens, OpenRouter keys, Replicate tok
 URLs, passwords in `curl -u user:password` commands, `Authorization: Bearer`
 headers, and hard-coded
 `api_key = "…"` style assignments. Obvious placeholders (`your_api_key`,
-`<token>`, `xxxx…`) are ignored. So are values of such assignments that point
+`<token>`, `xxxx…`) are ignored, and so are vendor sample keys such as
+`AKIAIOSFODNN7EXAMPLE` (see [Allow patterns](#allow-patterns-and-the-sample-filter)). So are values of such assignments that point
 at a secret instead of being one: a file path, a URL without credentials, a
 `${VAR}` reference or an upper-case variable name such as `ANTHROPIC_API_KEY`.
 The assignment rule reads at most 64 characters of a key name on each side of
@@ -585,6 +586,7 @@ covers both:
 {
   "secrets": {
     "disabledRules": ["jwt"],
+    "allowPatterns": ["^ENC\\["],
     "rules": [
       { "id": "acme-key", "description": "ACME internal key", "pattern": "\\bacme_[a-z0-9]{32}\\b" }
     ]
@@ -609,6 +611,35 @@ covers both:
 `vefkit scan` reads no config by default; pass `--config <path>` to scan with
 the same rules. Patterns run on every line of every scanned file: keep them
 anchored and simple, because a slow expression slows the whole run.
+
+### Allow patterns and the sample filter
+
+Two things drop a finding by its value, and both are counted:
+
+- `allowPatterns` is a list of regular expressions (JavaScript source, no
+  flags, at most 200 characters each). A finding whose value matches one is
+  dropped. The value is the secret itself: the whole token for a token format,
+  the quoted value for `api_key = "…"` style rules, and it is cut to its first
+  512 characters before the match. In the example above, `^ENC\[` lets
+  encrypted `ENC[AES256_GCM,…]` values through. A pattern that does not
+  compile, that is too long or that matches the empty string is a config error
+  (exit code `2`) that names the entry. Keep patterns anchored and simple: a wide
+  one such as `.` hides every secret in the run, and the length limits bound
+  the work but do not make a nested quantifier such as `(a+)+$` safe.
+- The built-in sample filter drops a token that is clearly a documentation
+  sample: a value of a token format that contains `EXAMPLE`, `PLACEHOLDER`,
+  `YOUR_` or `YOUR-` in upper case (`AKIAIOSFODNN7EXAMPLE`), or eight `x`
+  or `X` in a row. It is on for every run, is not configurable and also applies to your
+  own `secrets.rules`, so keep those narrow. Values of
+  `api_key = "…"` style rules already skipped the usual placeholders
+  (`your_api_key`, `<token>`, `${VAR}`, `changeme`); that did not change.
+  A key that only looks like a sample, such as one with its last character
+  changed, is still a finding.
+
+`vefkit scan` and `vefkit archive` print how many findings were let through,
+for example `2 findings let through by the built-in sample filter or
+secrets.allowPatterns`, and the JSON documents carry the count as `suppressed`.
+The line is printed every run when `allowPatterns` is set.
 
 ### Scan any folder
 
@@ -957,6 +988,7 @@ vefkit archive --dry-run --format json | jq '.status'
   "allowed": [],
   "unscanned": [{ "file": "notes/logo.png", "reason": "binary" }],
   "disabledRules": [],
+  "suppressed": 0,
   "commit": null,
   "pushed": false
 }
@@ -996,7 +1028,8 @@ vefkit archive --dry-run --format json | jq '.status'
   ],
   "unscanned": [{ "file": "backup.gz", "reason": "gzip could not be read" }],
   "notices": [],
-  "disabledRules": []
+  "disabledRules": [],
+  "suppressed": 0
 }
 ```
 
@@ -1006,6 +1039,10 @@ vefkit archive --dry-run --format json | jq '.status'
 - `notices` holds messages about a `.gitignore` that could not be applied.
 - `disabledRules`, in both documents, lists the built-in secret rules that the
   config switched off (see [Custom rules and disabled rules](#custom-rules-and-disabled-rules)).
+
+- `suppressed`, in both documents, is the number of findings dropped by the
+  built-in sample filter or `secrets.allowPatterns`. For `archive` it counts
+  the final scan of the files that would be committed.
 
 Keys are only added in a minor release; removing or renaming one is a breaking
 change. For the lint document see [Lint output](#lint-output).

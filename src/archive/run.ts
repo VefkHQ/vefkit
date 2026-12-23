@@ -5,7 +5,7 @@ import { ArchiveIndex, INDEX, reportIndex } from "./catalog.js";
 import * as git from "./git.js";
 import { printablePath } from "../printable.js";
 import { acquireLock } from "./lock.js";
-import { buildSecretRules, disabledRulesNotice, scanFile, type SecretsConfig } from "./secrets.js";
+import { buildSecretRules, disabledRulesNotice, scanFile, suppressedNotice, type SecretsConfig } from "./secrets.js";
 import { sessionNames } from "./session-page.js";
 import {
   applyPlan,
@@ -51,6 +51,8 @@ export interface ArchiveResult {
   allowed: string[];
   /** files archived without a readable scan (binary, not UTF-8 text, or gzip that is corrupt or too large), with the reason */
   unscanned: { rel: string; reason: string }[];
+  /** findings dropped by the built-in sample filter or `secrets.allowPatterns` in the final scan */
+  suppressed: number;
   commit?: { hash: string; message: string };
   pushed: boolean;
 }
@@ -305,7 +307,7 @@ function archiveRepo(
   pulled: boolean,
   report: Logger,
 ): ArchiveResult {
-  const result: ArchiveResult = { status: "no-changes", plans, secrets: [], allowed: [], unscanned: [], pushed: false };
+  const result: ArchiveResult = { status: "no-changes", plans, secrets: [], allowed: [], unscanned: [], suppressed: 0, pushed: false };
   if (options.dryRun) log("Dry run: nothing will be copied, committed or pushed.");
   if (pulled && config.mirror) {
     log('! "mirror": true removes files that exist only on the other machine; use "mirror": false or per-machine "to" folders (see README "Two machines").');
@@ -391,6 +393,7 @@ function archiveRepo(
     const file = path.join(config.repo, change.path);
     const generated = config.sources.some((s) => s.sessions && change.path.startsWith(`${s.to}/`));
     const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize, !generated, rules);
+    result.suppressed += scan.suppressed;
     result.unscanned = result.unscanned.filter((u) => u.rel !== change.path);
     if (scan.unscanned) result.unscanned.push({ rel: change.path, reason: scan.unscanned });
     if (scan.findings.length) result.secrets.push({ rel: change.path, file, findings: scan.findings });
@@ -401,6 +404,8 @@ function archiveRepo(
     result.status = "blocked";
     return result;
   }
+  const letThrough = suppressedNotice(result.suppressed, options.secrets);
+  if (letThrough) log(`${letThrough}.`);
 
   if (staged.length === 0) {
     log("No changes to commit.");

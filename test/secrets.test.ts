@@ -233,10 +233,10 @@ test("long but realistic key names are still detected", () => {
 test("scanFile reads gzip, reports binary and oversized gzip as unscanned", () => {
   const token = samples["github-token"]!;
   assert.deepEqual(scanFile(gzipSync(`x\nkey: ${token}\n`), 1 << 20).findings.map((f) => [f.rule, f.line]), [["github-token", 2]]);
-  assert.deepEqual(scanFile(gzipSync("plain text"), 1 << 20), { findings: [], unscanned: null });
+  assert.deepEqual(scanFile(gzipSync("plain text"), 1 << 20), { findings: [], suppressed: 0, unscanned: null });
   assert.equal(scanFile(gzipSync(Buffer.alloc(10000, "a")), 1000).unscanned?.startsWith("gzip file"), true);
   assert.equal(scanFile(Buffer.from([0x1f, 0x8b, 0x08, 0, 0, 0]), 1 << 20).unscanned?.startsWith("gzip file"), true);
-  assert.deepEqual(scanFile(Buffer.from([0x89, 0x50, 0x00, 0x01]), 1 << 20), { findings: [], unscanned: "binary" });
+  assert.deepEqual(scanFile(Buffer.from([0x89, 0x50, 0x00, 0x01]), 1 << 20), { findings: [], suppressed: 0, unscanned: "binary" });
 });
 
 test("a NUL byte or UTF-16 without a BOM does not hide a token from scanFile", () => {
@@ -254,7 +254,7 @@ test("a NUL byte or UTF-16 without a BOM does not hide a token from scanFile", (
     assert.ok(!JSON.stringify(scan).includes(token));
   }
   assert.equal(scan2(cases[0]!), 2);
-  assert.deepEqual(scanFile(Buffer.alloc(4096, 0), 1 << 20), { findings: [], unscanned: "binary" });
+  assert.deepEqual(scanFile(Buffer.alloc(4096, 0), 1 << 20), { findings: [], suppressed: 0, unscanned: "binary" });
 });
 
 test("generic-secret skips paths, URLs, variable references and variable names, and still finds a real value", () => {
@@ -309,7 +309,7 @@ test("encodings and line endings: the same findings for every decodable file, an
   const latin1 = scanFile(Buffer.from(text, "latin1"), 1 << 20);
   assert.equal(latin1.unscanned, "not text");
   assert.deepEqual(latin1.findings.map((f) => [f.rule, f.line]), [["github-token", 2]], "the token is still found");
-  assert.deepEqual(scanFile(Buffer.from("r\u00e9sum\u00e9 notes\n", "latin1"), 1 << 20), { findings: [], unscanned: "not text" });
+  assert.deepEqual(scanFile(Buffer.from("r\u00e9sum\u00e9 notes\n", "latin1"), 1 << 20), { findings: [], suppressed: 0, unscanned: "not text" });
   // gzip of Latin-1 text is opened first and judged the same way
   assert.equal(scanFile(gzipSync(Buffer.from("caf\u00e9\n", "latin1")), 1 << 20).unscanned, "not text");
 });
