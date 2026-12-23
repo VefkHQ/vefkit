@@ -552,7 +552,7 @@ output, in normal, `--verbose` and `--dry-run` runs alike.
 
 Detected: private key blocks, AWS access keys, AWS secret access keys, GitHub tokens, Anthropic and
 OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, Stripe live keys, npm
-tokens, Twilio API key SIDs, Telegram bot tokens, OpenRouter keys, Replicate tokens, Hugging Face tokens, SendGrid keys, JWTs, passwords inside
+tokens, Twilio API key SIDs, Telegram bot tokens, OpenRouter keys, Replicate tokens, Hugging Face tokens, SendGrid keys, Groq API keys, JWTs, passwords inside
 URLs, passwords in `curl -u user:password` commands, `Authorization: Bearer`
 headers, GitLab access tokens, and hard-coded
 `api_key = "…"` style assignments. Obvious placeholders (`your_api_key`,

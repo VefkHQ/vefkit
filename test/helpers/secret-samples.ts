@@ -146,6 +146,14 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       UUID,
     ],
   },
+  "groq-key": {
+    match: ["gsk" + "_" + rep(MIXED, 52)],
+    noMatch: [
+      `gsk_`,
+      `gsk_${rep(MIXED, 39)}`,
+      `gsk_client_config`,
+    ],
+  },
   "curl-user-password": {
     match: ["curl -u " + "admin:" + rep(MIXED, 18) + " https://api.internal/v1/jobs"],
     noMatch: [

@@ -246,6 +246,7 @@ release notes can credit its author.
   appears in JSON (`entry`) and SARIF (`claude-permission-allow` rule). The
   command itself is never printed and the settings files are only read (#171).
   By @OussamaBouali88 in #172.
+- Secret rule `groq-key`: `gsk_` followed by 52 letters and digits (#97). By @OussamaBouali88 in #213.
 
 ### Changed
 

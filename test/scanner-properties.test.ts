@@ -67,6 +67,7 @@ function buildSamples(): Record<string, Sample> {
     "replicate-token": { text: "r8" + "_" + rep(MIXED, 37) },
     "huggingface-token": { text: "hf" + "_" + rep(MIXED, 34) },
     "sendgrid-key": { text: "SG" + "." + rep(MIXED + "_-", 22) + "." + rep(MIXED + "_-", 43) },
+    "groq-key": { text: "gsk" + "_" + rep(MIXED, 52) },
     "curl-user-password": { text: "curl -u " + "admin:" + curlPassword + " https://api.internal/v1", secret: curlPassword },
     "bearer-token": { text: "Authorization: " + "Bearer " + bearer, secret: bearer },
     jwt: { text: "eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30) },

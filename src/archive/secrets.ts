@@ -202,6 +202,15 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://app.sendgrid.com/settings/api_keys",
   },
   {
+    // "gsk_" followed by 52 letters and digits. The prefix is confirmed in
+    // Groq's security onboarding guide; the length is from the issue report.
+    id: "groq-key",
+    description: "Groq API key",
+    regex: /\bgsk_[A-Za-z0-9]{52}\b/g,
+    previewPrefix: "gsk_",
+    rotate: "https://console.groq.com/keys",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.

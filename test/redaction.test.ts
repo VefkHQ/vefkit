@@ -62,6 +62,7 @@ function buildSamples(): Record<string, RuleSample> {
     "openrouter-key": whole("sk-" + "or-v1-" + rep("0a1b2c3d4e5f6789", 64)),
     "replicate-token": whole("r8" + "_" + rep(MIXED, 37)),
     "sendgrid-key": whole("SG" + "." + rep(MIXED + "_-", 22) + "." + rep(MIXED + "_-", 43)),
+    "groq-key": whole("gsk" + "_" + rep(MIXED, 52)),
     "curl-user-password": {
       line: "curl -u " + "admin:" + curlPassword + " https://api.internal/v1/jobs",
       secret: curlPassword,
