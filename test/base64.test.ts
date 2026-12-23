@@ -213,3 +213,12 @@ test("baseline: a finding inside base64 is suppressed on the next scan, and the 
   assert.equal(after.code, 0);
   assert.match(after.out, /1 finding suppressed by baseline/);
 });
+
+test("a stray short line after wrapped base64 does not hide a token in the full-width lines", () => {
+  const text = wrap("PAD=" + "x".repeat(40) + "\nGITHUB_TOKEN=" + token + "\n" + "y".repeat(200), 76);
+  for (const after of ["---", "EOF", "abcd"]) {
+    const found = scan(`${text}\n${after}\n`).findings;
+    assert.equal(found.length, 1, after);
+    assert.equal(found[0]!.line, 1);
+  }
+});

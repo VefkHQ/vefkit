@@ -368,7 +368,17 @@ function scanLines(
       // the finding stays on this line; the decoded text is only where it was found
       const block = wrapped64?.starts.get(i);
       if (block !== undefined) {
-        for (const decoded of base64Texts(block, decode)) scan(decoded, " (inside base64)");
+        let any = false;
+        for (const decoded of base64Texts(block.text, decode)) {
+          any = true;
+          scan(decoded, " (inside base64)");
+        }
+        // joined text that is not text (a stray line after the run, such as `---`): decode the lines one by one
+        if (!any) {
+          for (let k = i; k < block.end; k++) {
+            for (const decoded of base64Texts(lines[k]!, decode)) scan(decoded, " (inside base64)");
+          }
+        }
       } else if (!wrapped64?.members.has(i)) {
         for (const decoded of base64Texts(line, decode)) scan(decoded, " (inside base64)");
       }

@@ -98,13 +98,13 @@ const MEDIA_PAYLOAD_END = /data:(?:image|audio|video)\/[\w.+-]+(?:;[\w.=+-]+)*;b
 /**
  * Wrapped base64: runs of consecutive full-width lines (76 or 64 characters of
  * the alphabet) plus one last line (shorter, or full-width with `=` padding). `starts` maps the first line of
- * each run to its lines joined into one text; `members` holds every line of a
+ * each run to its lines joined into one text and the line after the run; `members` holds every line of a
  * run, which is decoded only as part of that text. A run that follows the head
  * of an image, audio or video `data:` URL is a file and is left out. One pass,
  * and the joined text is decoded under the same byte limit as any other value.
  */
-export function wrappedBase64(lines: readonly string[]): { starts: Map<number, string>; members: Set<number> } {
-  const starts = new Map<number, string>();
+export function wrappedBase64(lines: readonly string[]): { starts: Map<number, { text: string; end: number }>; members: Set<number> } {
+  const starts = new Map<number, { text: string; end: number }>();
   const members = new Set<number>();
   for (let i = 0; i < lines.length; ) {
     const width = lines[i]!.length;
@@ -118,7 +118,7 @@ export function wrappedBase64(lines: readonly string[]): { starts: Map<number, s
     const hasTail = tail !== undefined && tail.length > 0 && tail.length <= width && BASE64_TAIL.test(tail) && tail.replace(/=+$/, "").length % 4 !== 1;
     if (hasTail) end++;
     if (end - i >= 2 && !(i > 0 && MEDIA_PAYLOAD_END.test(lines[i - 1]!))) {
-      starts.set(i, lines.slice(i, end).join(""));
+      starts.set(i, { text: lines.slice(i, end).join(""), end });
       for (let k = i; k < end; k++) members.add(k);
     }
     i = end;
