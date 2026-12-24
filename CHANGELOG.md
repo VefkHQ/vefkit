@@ -14,6 +14,9 @@ release notes can credit its author.
 - A GitHub Action in this repository: `uses: VefkHQ/vefkit@<ref>` runs `scan`
   or `lint`, fails the step on a finding and shows it on its file and line in
   the pull request, redacted. It needs no token (#23).
+- `vefkit scan -` reads standard input and scans it, reported as `(stdin)`.
+  Input over 10 MB is refused, and nothing is read when no input is piped.
+  By @viftode4 in #214.
 
 ### Changed
 
