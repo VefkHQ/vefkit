@@ -712,3 +712,54 @@ test("a malformed settings file is left to the ordinary scan and does not crash"
   writeFileSync(file, "{ not json");
   assert.equal((await run(dir)).code, 0);
 });
+
+async function* piped(...chunks: (string | Buffer)[]): AsyncIterable<Uint8Array | string> {
+  for (const chunk of chunks) yield chunk;
+}
+
+async function runStdin(cwd: string, input: AsyncIterable<Uint8Array | string>, argv: string[] = ["-"]) {
+  const lines: string[] = [];
+  const code = await scanCommand.run({ argv, cwd, log: (line) => lines.push(line), stdin: input });
+  return { code, lines };
+}
+
+test("scan - reports a token on standard input as (stdin) and exits 1", async () => {
+  const dir = fixture();
+  const { code, lines } = await runStdin(dir, piped(`token: ${FAKE_TOKEN}\n`));
+  assert.equal(code, 1);
+  const out = lines.join("\n");
+  assert.match(out, /\(stdin\)/);
+  assert.ok(!out.includes(FAKE_TOKEN), "the secret value must stay redacted");
+});
+
+test("scan - clean standard input exits 0 and counts one file", async () => {
+  const dir = fixture();
+  const { code, lines } = await runStdin(dir, piped("nothing secret here\n"));
+  assert.equal(code, 0);
+  assert.ok(lines.some((l) => /1 file scanned/.test(l)), lines.join("\n"));
+});
+
+test("scan - standard input is combined with a path", async () => {
+  const dir = fixture();
+  const { code, lines } = await runStdin(dir, piped(`token: ${FAKE_TOKEN}\n`), ["notes", "-"]);
+  assert.equal(code, 1);
+  assert.match(lines.join("\n"), /\(stdin\)/);
+});
+
+test("scan - standard input over 10 MB is refused with a usage error and not scanned", async () => {
+  const dir = fixture();
+  const big = Buffer.alloc(10 * 1024 * 1024 + 1, 0x61);
+  await assert.rejects(runStdin(dir, piped(big)), ConfigError);
+});
+
+test("scan - a terminal with nothing piped does not wait and says how to pipe", async () => {
+  const dir = fixture();
+  const tty = Object.assign(piped(), { isTTY: true });
+  await assert.rejects(runStdin(dir, tty), /nothing is piped in/);
+});
+
+test("scan - a vefkit-allow comment on a standard input line is honoured", async () => {
+  const dir = fixture();
+  const { code } = await runStdin(dir, piped(`token: ${FAKE_TOKEN} // vefkit-allow\n`));
+  assert.equal(code, 0);
+});

@@ -379,6 +379,21 @@ export function scanPaths(
   return result;
 }
 
+/** Reads standard input to the end, refusing it as soon as it passes `limit`. */
+async function readStdinBounded(input: AsyncIterable<Uint8Array | string>, limit: number): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of input) {
+    const buf = Buffer.from(chunk);
+    total += buf.length;
+    if (total > limit) {
+      throw new ConfigError(`standard input is larger than ${formatSize(limit)}; nothing was scanned`);
+    }
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks);
+}
+
 export const scanCommand: Command = {
   name: "scan",
   summary: "Run the secret rules on any folder or file; no config or git repo needed",
@@ -386,7 +401,9 @@ export const scanCommand: Command = {
 
 Scans folders and files for secrets with the same rules "vefkit archive" uses
 and reports file, line and rule with the value redacted. Nothing is written.
-Without a path the current folder is scanned.
+Without a path the current folder is scanned. A path of "-" reads standard
+input (reported as "(stdin)"), e.g. pbpaste | vefkit scan -. Standard input
+over 10 MB is refused, and it is not read when nothing is piped in.
 
 Folders are walked with the noise excludes (.git, node_modules, build output,
 media, archives) and files over 10 MB are not checked. .env files, key files,
@@ -444,7 +461,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
   options,
   positionals: "file",
 
-  async run({ argv, cwd, log }) {
+  async run({ argv, cwd, log, stdin }) {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
@@ -465,7 +482,13 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     const mask = (s: string) => redactText(s, rules);
     const unsupported: { where: string; pattern: string }[] = [];
     const notices: { where: string; reason: string }[] = [];
-    const roots = positionals.length ? positionals : ["."];
+    // "-" is standard input, not a path: it is read below, after the paths.
+    const readsStdin = positionals.includes("-");
+    const roots = positionals.length ? positionals.filter((p) => p !== "-") : ["."];
+    const input = stdin ?? (readsStdin ? (process.stdin as AsyncIterable<Uint8Array | string>) : undefined);
+    if (readsStdin && (input as NodeJS.ReadStream | undefined)?.isTTY) {
+      throw new ConfigError('"-" reads standard input, but nothing is piped in; try: pbpaste | vefkit scan -');
+    }
     const writing = values["write-baseline"] === true;
     if (writing && (format !== "text" || values["no-baseline"])) {
       throw new ConfigError("--write-baseline cannot be combined with --format json|sarif or --no-baseline");
@@ -489,6 +512,19 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       loaded?.archive?.decodeDepth,
       secrets,
     );
+    if (readsStdin && input) {
+      const buf = await readStdinBounded(input, MAX_FILE_SIZE);
+      const found = scanBytes(buf, MAX_FILE_SIZE, true, rules, loaded?.archive?.decodeDepth);
+      scanned.suppressed += found.suppressed;
+      if (found.unscanned !== null && found.findings.length) scanned.secrets.push({ file: "(stdin)", findings: found.findings });
+      if (found.unscanned !== null) {
+        scanned.skipped.push({ rel: "(stdin)", reason: found.unscanned });
+        if (found.unscanned !== "binary" && found.unscanned !== "not text") scanned.unscanned.push({ file: "(stdin)", reason: found.unscanned });
+      } else {
+        scanned.scanned++;
+        if (found.findings.length) scanned.secrets.push({ file: "(stdin)", findings: found.findings });
+      }
+    }
     if (writing) {
       let entries = baselineEntries(scanned.secrets);
       // a partial run keeps the entries for files it did not check

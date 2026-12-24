@@ -3,6 +3,8 @@ export interface CommandContext {
   argv: string[];
   cwd: string;
   log: (line: string) => void;
+  /** standard input for a command that takes "-" (default process.stdin) */
+  stdin?: AsyncIterable<Uint8Array | string>;
 }
 
 export interface OptionSpec {
