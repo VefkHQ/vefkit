@@ -35,7 +35,7 @@ release notes can credit its author.
 ### Security
 
 - `archive` never copies the agent login files `.credentials.json` and
-  `.codex/auth.json`, and a `!` pattern cannot bring them back (#182).
+  `.codex/auth.json`, and a `!` pattern cannot bring them back. By @ozgurdayanir in #215.
 
 ## [0.2.0] - 2026-12-23
 
