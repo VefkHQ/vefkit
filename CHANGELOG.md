@@ -35,6 +35,11 @@ release notes can credit its author.
   `.claude/settings.json` and `.claude/settings.local.json`. The two paths were
   compared with different separators, so the check was skipped there.
 
+### Security
+
+- `archive` never copies the agent login files `.credentials.json` and
+  `.codex/auth.json`, and a `!` pattern cannot bring them back. By @ozgurdayanir in #215.
+
 ## [0.2.0] - 2026-12-23
 
 `vefkit scan`, `lint`, `doctor`, `index`, `rules` and `completion` are new, and

@@ -59,6 +59,14 @@ export const NOISE_EXCLUDES: readonly string[] = [
 ];
 
 /**
+ * Login files of coding agents that need their parent folder to be recognised:
+ * `auth.json` is a common name, so only the one inside `.codex` counts. These
+ * also match against the walked folder's own name, so a source pointed straight
+ * at `~/.codex` is covered too.
+ */
+const AGENT_LOGIN_PATHS: readonly string[] = ["**/.codex/auth.json"];
+
+/**
  * Secrets and raw transcripts: never archived (`vefkit archive`), but scanned
  * by `vefkit scan`, which only skips the noise group by default.
  */
@@ -72,6 +80,8 @@ export const SECRET_EXCLUDES: readonly string[] = [
   "*.pfx",
   "id_rsa*",
   "id_ed25519*",
+  ".credentials.json",
+  ...AGENT_LOGIN_PATHS,
   "*.jsonl",
   "*.jsonl.gz",
 ];
@@ -105,6 +115,8 @@ export const HARD_EXCLUDES: readonly string[] = [
   "id_ed25519*",
   ".npmrc",
   ".netrc",
+  ".credentials.json", // Claude Code login
+  ...AGENT_LOGIN_PATHS, // Codex login
 ];
 
 /**
@@ -122,7 +134,7 @@ function normalizeFsName(name: string): string {
 const PROTECTED_ROOT_NAMES = new Set([".git", ".ssh"]);
 
 /** Literal names whose Windows trailing-dot/space variants must still match. */
-const PROTECTED_LITERAL_NAMES = new Set([...PROTECTED_ROOT_NAMES, ".env", ".npmrc", ".netrc"]);
+const PROTECTED_LITERAL_NAMES = new Set([...PROTECTED_ROOT_NAMES, ".env", ".npmrc", ".netrc", ".credentials.json"]);
 
 /**
  * How a compiled pattern normalises the paths it is matched against.
@@ -170,6 +182,8 @@ interface CompiledPattern {
   dirOnly: boolean;
   /** true when the pattern is matched against the basename only */
   nameOnly: boolean;
+  /** true when the walked folder's name counts as part of the path */
+  seesRoot: boolean;
   /** how the paths matched by this pattern are normalised */
   normalize: NormalizeMode;
   regex: RegExp;
@@ -217,20 +231,23 @@ function compile(pattern: string, normalize: NormalizeMode = "none"): CompiledPa
   if (normalize === "protected") p = p.split("/").map((seg) => normalizeSegment(seg, "protected")).join("/");
   if (!p) return null;
   const nameOnly = !anchored && !p.includes("/");
-  return { source: pattern, negate, dirOnly, nameOnly, normalize, regex: globToRegex(p) };
+  const seesRoot = AGENT_LOGIN_PATHS.includes(pattern);
+  return { source: pattern, negate, dirOnly, nameOnly, seesRoot, normalize, regex: globToRegex(p) };
 }
 
 export interface ExcludeMatcher {
   /**
    * @param relPath path relative to the source root, with `/` separators
+   * @param rootName name of the source root folder, used only to recognise the
+   * agent login files that are identified by their parent folder
    * @returns the pattern that excludes the entry, or null when it is kept
    */
-  match(relPath: string, isDirectory: boolean): string | null;
+  match(relPath: string, isDirectory: boolean, rootName?: string): string | null;
   /**
    * @returns the HARD_EXCLUDES pattern protecting the entry, or null when the
    * entry is not protected. Checked after `match` because it always wins.
    */
-  matchProtected(relPath: string, isDirectory: boolean): string | null;
+  matchProtected(relPath: string, isDirectory: boolean, rootName?: string): string | null;
 }
 
 function compileAll(patterns: readonly string[], normalize: NormalizeMode = "none"): CompiledPattern[] {
@@ -239,11 +256,12 @@ function compileAll(patterns: readonly string[], normalize: NormalizeMode = "non
     .filter((p): p is CompiledPattern => p !== null);
 }
 
-function matches(p: CompiledPattern, relPath: string, isDirectory: boolean): boolean {
+function matches(p: CompiledPattern, relPath: string, isDirectory: boolean, rootName?: string): boolean {
   if (p.dirOnly && !isDirectory) return false;
+  const fullPath = p.seesRoot && rootName ? `${rootName}/${relPath}` : relPath;
   // Normalise only as required by the pattern: protected names keep their
   // Windows trailing-dot/space handling, ordinary names are matched literally.
-  const normalized = relPath
+  const normalized = fullPath
     .split("/")
     .map((segment) => normalizeSegment(segment, p.normalize))
     .join("/");
@@ -252,10 +270,15 @@ function matches(p: CompiledPattern, relPath: string, isDirectory: boolean): boo
 }
 
 /** Last match wins, so a `!` pattern cancels an earlier exclusion. */
-function matchedBy(patterns: readonly CompiledPattern[], relPath: string, isDirectory: boolean): string | null {
+function matchedBy(
+  patterns: readonly CompiledPattern[],
+  relPath: string,
+  isDirectory: boolean,
+  rootName?: string,
+): string | null {
   let excludedBy: string | null = null;
   for (const p of patterns) {
-    if (matches(p, relPath, isDirectory)) excludedBy = p.negate ? null : p.source;
+    if (matches(p, relPath, isDirectory, rootName)) excludedBy = p.negate ? null : p.source;
   }
   return excludedBy;
 }
@@ -271,11 +294,11 @@ export function createExcludeMatcher(
   const hard = compileAll(HARD_EXCLUDES, "all");
 
   return {
-    match(relPath, isDirectory) {
-      return matchedBy(patterns, relPath, isDirectory);
+    match(relPath, isDirectory, rootName) {
+      return matchedBy(patterns, relPath, isDirectory, rootName);
     },
-    matchProtected(relPath, isDirectory) {
-      return matchedBy(hard, relPath, isDirectory);
+    matchProtected(relPath, isDirectory, rootName) {
+      return matchedBy(hard, relPath, isDirectory, rootName);
     },
   };
 }
@@ -298,7 +321,11 @@ export function findProtectedReinclude(extra: readonly string[]): string | null 
   // Re-include probing is protected-name matching: a Windows variant such as
   // `!.git.` still targets `.git`, so both sides normalise fully here.
   const hard = compileAll(HARD_EXCLUDES, "all");
-  const protectedNames = HARD_EXCLUDES.filter((p) => !p.trim().startsWith("!")).map(exampleFor);
+  // The agent login files are not probed this way: a broad `!*.json` would hit
+  // them and become a config error, although the protection wins anyway. A `!`
+  // pattern that names one is still caught through its own example path.
+  const agentLogins = [".credentials.json", ...AGENT_LOGIN_PATHS];
+  const protectedNames = HARD_EXCLUDES.filter((p) => !p.trim().startsWith("!") && !agentLogins.includes(p)).map(exampleFor);
 
   for (const raw of extra) {
     const p = compile(raw, "all");

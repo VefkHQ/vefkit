@@ -450,6 +450,7 @@ Built in, no configuration needed:
 
 - **Secrets and credentials:** `.env`, `.env.*` (except `.env.example`), `*.pem`,
   `*.key`, `*.p12`, `*.pfx`, `*.keystore`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.netrc`
+- **Agent logins:** `.credentials.json` (Claude Code), `.codex/auth.json` (Codex)
 - **Dependencies and build output:** `.git/`, `node_modules/`, `dist/`, `build/`,
   `out/`, `.next/`, `.nuxt/`, `.astro/`, `.vercel/`, `.turbo/`, `.cache/`,
   `coverage/`, `__pycache__/`, `.venv/`, `venv/`
@@ -492,6 +493,10 @@ The protected patterns are:
 - `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.keystore`
 - `id_rsa*`, `id_ed25519*`
 - `.npmrc`, `.netrc`
+- `.credentials.json`, the Claude Code login
+- `auth.json` inside a `.codex` folder, the Codex login, also when the source is
+  the `.codex` folder itself. An `auth.json` anywhere else is archived, so a
+  `CODEX_HOME` with another name needs its own `exclude` line
 
 A source whose path contains a `.git` or `.ssh` folder **at any depth** is a
 config error: `~/.ssh/keys` and `repo/.git/hooks` are refused as well as a root

@@ -100,6 +100,7 @@ export function walkSource(
    */
   onExcludedDir?: (rel: string, abs: string, pattern: string) => void,
 ): void {
+  const rootName = path.basename(path.resolve(root));
   const visit = (dir: string, relDir: string) => {
     let entries;
     try {
@@ -122,13 +123,13 @@ export function walkSource(
       // user pattern and can never be negated. Only callers that opt out (the
       // secret scan) skip them to look at `.env`, `*.pem`, `id_rsa*`, etc.
       if (enforceProtected) {
-        const protectedBy = matcher.matchProtected(rel, isDir);
+        const protectedBy = matcher.matchProtected(rel, isDir, rootName);
         if (protectedBy) {
           skipped.push({ rel: isDir ? `${rel}/` : rel, reason: `protected (${protectedBy})` });
           continue;
         }
       }
-      const pattern = matcher.match(rel, isDir);
+      const pattern = matcher.match(rel, isDir, rootName);
       if (pattern) {
         const reason = reasonForExclude ? reasonForExclude(pattern) : `excluded by ${pattern}`;
         skipped.push({ rel: isDir ? `${rel}/` : rel, reason });
@@ -214,11 +215,11 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
       // folder also contains artifacts, media and nested agent transcripts.
       const sessions: ExcludeMatcher = {
         ...rules,
-        match(rel, directory) {
+        match(rel, directory, rootName) {
           if (directory && format === "antigravity" &&
               !/^[^/]+(?:\/\.system_generated(?:\/logs)?)?$/.test(rel)) return "outside the transcript path";
           if (directory && exports && rel.includes("/")) return "outside the export folder";
-          return rules.match(rel, directory);
+          return rules.match(rel, directory, rootName);
         },
       };
       walkSource(source.from, sessions, Infinity, (rel, abs, size) => {

@@ -217,6 +217,7 @@ export function scanPaths(
     insideSsh: boolean,
     relDir: string,
     userMatcher: ExcludeMatcher,
+    rootName: string,
   ) => {
     let entries;
     try {
@@ -228,15 +229,15 @@ export function scanPaths(
       const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
       const abs = path.join(dir, entry.name);
       if (entry.isSymbolicLink()) continue;
-      if (userMatcher.match(rel, entry.isDirectory())) continue; // an explicit -e still wins
+      if (userMatcher.match(rel, entry.isDirectory(), rootName)) continue; // an explicit -e still wins
       if (entry.isDirectory()) {
         if (isGitMetadataName(entry.name)) continue;
-        walkIgnoredForCredentials(abs, insideSsh || isSshName(entry.name), rel, userMatcher);
+        walkIgnoredForCredentials(abs, insideSsh || isSshName(entry.name), rel, userMatcher, rootName);
         continue;
       }
       if (!entry.isFile()) continue;
       // Inside .ssh every file is a credential (config, known_hosts, keys, ...).
-      if (!insideSsh && !credentialMatcher.match(entry.name, false)) continue;
+      if (!insideSsh && !credentialMatcher.match(rel, false, rootName)) continue;
       const stat = lstatSync(abs, { throwIfNoEntry: false });
       if (!stat || !stat.isFile()) continue;
       if (stat.size > MAX_FILE_SIZE) {
@@ -286,17 +287,17 @@ export function scanPaths(
         // explicit exclude still wins. This is the same `baseMatcher` the
         // ignored-folder walk below uses, so both levels behave identically.
         matcher = {
-          match(rel, isDir) {
-            if (!isDir && credentialMatcher.match(rel, false)) return baseMatcher.match(rel, isDir);
-            return augmented.match(rel, isDir);
+          match(rel, isDir, rootName) {
+            if (!isDir && credentialMatcher.match(rel, false, rootName)) return baseMatcher.match(rel, isDir, rootName);
+            return augmented.match(rel, isDir, rootName);
           },
-          matchProtected: (rel, isDir) => augmented.matchProtected(rel, isDir),
+          matchProtected: (rel, isDir, rootName) => augmented.matchProtected(rel, isDir, rootName),
         };
         reasonForExclude = (pattern) => (ignored.has(pattern) ? "ignored by .gitignore" : `excluded by ${pattern}`);
         onExcludedDir = (rel, dirAbs, pattern) => {
           if (!ignored.has(pattern)) return; // only folders skipped because of .gitignore
           if (isGitMetadataName(path.basename(dirAbs))) return; // never walk git internals
-          walkIgnoredForCredentials(dirAbs, isSshName(path.basename(dirAbs)), rel, baseMatcher);
+          walkIgnoredForCredentials(dirAbs, isSshName(path.basename(dirAbs)), rel, baseMatcher, path.basename(abs));
         };
       }
       const skipped: SkippedEntry[] = [];
@@ -407,7 +408,7 @@ over 10 MB is refused, and it is not read when nothing is piped in.
 
 Folders are walked with the noise excludes (.git, node_modules, build output,
 media, archives) and files over 10 MB are not checked. .env files, key files,
-.npmrc, .netrc and raw .jsonl transcripts are scanned. Use --as-archive to skip
+.npmrc, .netrc, agent login files and raw .jsonl transcripts are scanned. Use --as-archive to skip
 them the way "vefkit archive" does, e.g. to preview what archive would block.
 A file named directly is always scanned. Symlinks are never followed. Binary
 files and files that cannot be read are counted as skipped, not as scanned.
