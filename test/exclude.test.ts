@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createExcludeMatcher, formatSize, HARD_EXCLUDES, isProtectedPath, parseSize } from "../src/archive/exclude.js";
+import { createExcludeMatcher, findProtectedReinclude, formatSize, HARD_EXCLUDES, isProtectedPath, parseSize } from "../src/archive/exclude.js";
 
 const m = createExcludeMatcher();
 const excluded = (p: string, dir = false) => m.match(p, dir) !== null;
@@ -56,6 +56,8 @@ test("HARD_EXCLUDES protects every listed name as a file", () => {
     "id_ed25519",
     ".npmrc",
     ".netrc",
+    ".claude/.credentials.json",
+    "home/.codex/auth.json",
   ];
   assert.equal(files.length, HARD_EXCLUDES.filter((p) => !p.startsWith("!")).length);
   for (const p of files) assert.ok(protectedEntry(p), `${p} must be protected`);
@@ -177,6 +179,32 @@ test("the moved credential patterns are hard excludes, not ordinary ones", () =>
     assert.equal(excluded(p), false, `${p} is not in DEFAULT_EXCLUDES`);
     assert.ok(protectedEntry(p), `${p} is in HARD_EXCLUDES`);
   }
+});
+
+test("agent login files are protected at any depth, in any case", () => {
+  for (const p of [".credentials.json", "a/b/.Credentials.JSON", ".codex/auth.json", "a/.CODEX/Auth.json", ".codex./auth.json "]) {
+    assert.ok(protectedEntry(p), p);
+  }
+  // `auth.json` is an ordinary name outside `.codex`
+  for (const p of ["auth.json", "notes/auth.json", "codex/auth.json", ".codex/sub/auth.json"]) {
+    assert.equal(protectedEntry(p), false, p);
+    assert.equal(excluded(p), false, p);
+  }
+  // the walked folder itself can be `.codex`
+  assert.equal(m.matchProtected("auth.json", false, ".codex"), "**/.codex/auth.json");
+  assert.equal(m.match("auth.json", false, ".codex"), "**/.codex/auth.json");
+  assert.equal(m.matchProtected("auth.json", false, "web"), null);
+});
+
+test("agent login files cannot be re-included", () => {
+  const custom = createExcludeMatcher(["!.credentials.json", "!.codex/auth.json", "!**/auth.json"]);
+  assert.ok(custom.matchProtected(".credentials.json", false));
+  assert.ok(custom.matchProtected(".codex/auth.json", false));
+  for (const p of ["!.credentials.json", "!home/.credentials.json", "!.codex/auth.json", "!**/.codex/auth.json"]) {
+    assert.equal(findProtectedReinclude([p]), p, p);
+  }
+  // broad patterns that merely cover them stay valid: protection wins anyway
+  assert.equal(findProtectedReinclude(["!*.json", "!**/auth.json"]), null);
 });
 
 test("reports which pattern excluded an entry", () => {

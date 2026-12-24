@@ -102,6 +102,20 @@ test("--as-archive skips the secret group in a folder walk, as archive does", as
   assert.equal((await run(dir, ["--as-archive", ".env"])).code, 1);
 });
 
+test("agent login files are read by scan and skipped with --as-archive", async () => {
+  const dir = fixture();
+  const home = path.join(dir, ".codex");
+  mkdirSync(home);
+  writeFileSync(path.join(home, "auth.json"), `{"t":"${FAKE_TOKEN}"}\n`);
+  writeFileSync(path.join(dir, ".credentials.json"), `{"t":"${FAKE_TOKEN}"}\n`);
+  for (const argv of [[], [".codex"]]) assert.equal((await run(dir, argv)).code, 1);
+  for (const argv of [["--as-archive"], ["--as-archive", ".codex"]]) assert.equal((await run(dir, argv)).code, 0);
+  // an ignored .codex folder must not hide the login from --gitignore
+  writeFileSync(path.join(dir, ".gitignore"), ".codex/\n");
+  const { lines } = await run(dir, ["--gitignore"]);
+  assert.ok(lines.some((l) => l.includes("auth.json")));
+});
+
 test("--exclude skips matching files and can be repeated", async () => {
   const dir = fixture();
   writeFileSync(path.join(dir, "notes", "deploy.md"), `token: ${FAKE_TOKEN}\n`);

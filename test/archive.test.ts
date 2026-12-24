@@ -163,6 +163,22 @@ test(".npmrc, .netrc and keystores are protected even with a ! re-include", () =
   assert.ok(rels.includes("notes/ideas.md"), "ordinary files are still planned");
 });
 
+test("agent login files are never planned, also when the source is .codex itself", () => {
+  write(path.join(notes, ".claude/.credentials.json"), "{}\n");
+  write(path.join(notes, ".codex/auth.json"), "{}\n");
+  write(path.join(notes, "web/auth.json"), "{}\n");
+  const rels = planArchive(config).flatMap((p) => p.add).map((f) => f.rel);
+  assert.ok(!rels.some((r) => r.includes(".credentials.json") || r.includes(".codex/auth.json")));
+  assert.ok(rels.includes("notes/web/auth.json"), "an auth.json outside .codex is archived");
+
+  const home = path.join(root, "home", ".codex");
+  write(path.join(home, "auth.json"), "{}\n");
+  write(path.join(home, "memory.md"), "notes\n");
+  const [plan] = planArchive({ ...config, sources: [{ from: home, to: "codex", area: "codex" }] });
+  assert.deepEqual(plan!.add.map((f) => f.rel), ["codex/memory.md"]);
+  assert.deepEqual(plan!.skipped, [{ rel: "auth.json", reason: "protected (**/.codex/auth.json)" }]);
+});
+
 test(".ssh below a source root is protected, even with a ! re-include", () => {
   write(path.join(notes, ".ssh/config"), "Host example\n");
   write(path.join(notes, "nested/.ssh/id_rsa"), "not a real key\n");
