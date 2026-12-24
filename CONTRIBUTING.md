@@ -150,9 +150,11 @@ rule; replace `npm` with your service in every step.
    length, another vendor's prefix, a UUID or a git SHA. Every sample is put
    together when the test runs, so no file holds a string that looks like a
    live token. `rep(MIXED, 36)` gives 36 letters and digits.
-4. **The property test**, in `test/scanner-properties.test.ts`: add the same
-   sample to `buildSamples`:
+4. **The property and redaction tests**: add the same sample to `buildSamples` in
+   `test/scanner-properties.test.ts`:
    `"npm-token": { text: "npm" + "_" + rep(MIXED, 36) },`
+   and in `test/redaction.test.ts`:
+   `"npm-token": whole("npm" + "_" + rep(MIXED, 36)),`
 5. **The docs**: add the service to the "Detected:" sentence in `README.md`,
    and a line under "Unreleased", "Added" in `CHANGELOG.md`, with your handle
    and the pull request number once you have it:
