@@ -712,6 +712,7 @@ npx @vefkhq/vefkit scan .    # the current folder, without installing
 vefkit scan notes/ deploy.md       # folders and single files
 vefkit scan . --exclude "vendor/"  # can be repeated
 vefkit scan . --gitignore          # also skip what .gitignore ignores
+pbpaste | vefkit scan -            # standard input, reported as (stdin)
 ```
 
 ```text
