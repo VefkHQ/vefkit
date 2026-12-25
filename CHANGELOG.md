@@ -11,6 +11,8 @@ release notes can credit its author.
 
 ### Added
 
+- A `cloudflare-token` secret rule for Cloudflare API tokens (`cfk_`, `cfut_`,
+  `cfat_` prefixes, 40 or more characters after the prefix), closes #223.
 - A GitHub Action in this repository: `uses: VefkHQ/vefkit@<ref>` runs `scan`
   or `lint`, fails the step on a finding and shows it on its file and line in
   the pull request, redacted. It needs no token (#23).

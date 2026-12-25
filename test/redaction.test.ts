@@ -55,6 +55,7 @@ function buildSamples(): Record<string, RuleSample> {
       secret: discordToken,
     },
     "stripe-key": whole("sk_" + "live_" + rep(MIXED, 24)),
+    "cloudflare-token": whole("cfut_" + rep(MIXED, 40)),
     "npm-token": whole("npm" + "_" + rep(MIXED, 36)),
     "twilio-key": whole("S" + "K" + rep("a1b2c3d4e5f6", 32)),
     "telegram-bot-token": whole("123456789" + ":" + rep(MIXED + "_-", 35)),

@@ -152,6 +152,15 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://www.npmjs.com/settings/tokens",
   },
   {
+    // Cloudflare documents three prefixes (cfk_ global key, cfut_ user token, cfat_ account token) and
+    // gives neither the alphabet nor the checksum length; accept letters, digits, _ and - after the prefix, 40 or more.
+    id: "cloudflare-token",
+    description: "Cloudflare API token",
+    regex: /\b(?:cfk|cfut|cfat)_[A-Za-z0-9_-]{40,}/g,
+    previewPrefix: "cf",
+    rotate: "https://dash.cloudflare.com/profile/api-tokens",
+  },
+  {
     id: "twilio-key",
     description: "Twilio API key SID",
     regex: /\bSK[0-9a-fA-F]{32}\b/g,
