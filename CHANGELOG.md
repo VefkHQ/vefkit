@@ -17,6 +17,9 @@ release notes can credit its author.
 - `vefkit scan -` reads standard input and scans it, reported as `(stdin)`.
   Input over 10 MB is refused, and nothing is read when no input is piped.
   By @viftode4 in #214.
+- Secret scan now detects DigitalOcean personal access and OAuth tokens
+  (`digitalocean-token`), covering the `dop_v1_`, `doo_v1_` and `dor_v1_`
+  prefixes (#225).
 
 ### Changed
 
