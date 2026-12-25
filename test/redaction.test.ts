@@ -56,6 +56,7 @@ function buildSamples(): Record<string, RuleSample> {
     },
     "stripe-key": whole("sk_" + "live_" + rep(MIXED, 24)),
     "npm-token": whole("npm" + "_" + rep(MIXED, 36)),
+    "digitalocean-token": whole("dop_v1_" + rep("0a1b2c3d4e5f6789", 64)),
     "twilio-key": whole("S" + "K" + rep("a1b2c3d4e5f6", 32)),
     "telegram-bot-token": whole("123456789" + ":" + rep(MIXED + "_-", 35)),
     jwt: whole("eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30)),
