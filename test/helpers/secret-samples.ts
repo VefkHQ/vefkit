@@ -154,6 +154,10 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       `gsk_client_config`,
     ],
   },
+  "pypi-token": {
+    match: ["pypi" + "-" + rep(MIXED, 85)],
+    noMatch: ["pypi" + "-" + rep(MIXED, 84), "pypi-publish-helper", UUID],
+  },
   "curl-user-password": {
     match: ["curl -u " + "admin:" + rep(MIXED, 18) + " https://api.internal/v1/jobs"],
     noMatch: [

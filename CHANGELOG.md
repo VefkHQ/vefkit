@@ -11,6 +11,8 @@ release notes can credit its author.
 
 ### Added
 
+- A `pypi-token` secret rule for PyPI API tokens (`pypi-` followed by 85 or more
+  characters), closes #224.
 - A GitHub Action in this repository: `uses: VefkHQ/vefkit@<ref>` runs `scan`
   or `lint`, fails the step on a finding and shows it on its file and line in
   the pull request, redacted. It needs no token (#23).
