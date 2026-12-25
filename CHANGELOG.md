@@ -20,7 +20,7 @@ release notes can credit its author.
 - `vefkit scan --staged` checks what `git commit` is about to record, not the
   files on disk. The plain git hook in the README is now that one line; the old
   one missed a secret that was staged and then removed only from the file.
-  By @mehmetalikaner in #PR.
+  By @mehmetalikaner in #235.
 
 ### Changed
 
