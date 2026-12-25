@@ -63,6 +63,7 @@ function buildSamples(): Record<string, RuleSample> {
     "replicate-token": whole("r8" + "_" + rep(MIXED, 37)),
     "sendgrid-key": whole("SG" + "." + rep(MIXED + "_-", 22) + "." + rep(MIXED + "_-", 43)),
     "groq-key": whole("gsk" + "_" + rep(MIXED, 52)),
+    "grafana-token": whole("glsa" + "_" + rep(MIXED, 32) + "_" + "0a1b2c3d"),
     "curl-user-password": {
       line: "curl -u " + "admin:" + curlPassword + " https://api.internal/v1/jobs",
       secret: curlPassword,

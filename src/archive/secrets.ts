@@ -211,6 +211,14 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://console.groq.com/keys",
   },
   {
+    // Grafana service account tokens: 32 alphanumeric characters and an 8-character lowercase CRC32 checksum.
+    id: "grafana-token",
+    description: "Grafana service account token",
+    regex: /\bglsa_[A-Za-z0-9]{32}_[0-9a-f]{8}\b/g,
+    previewPrefix: "glsa_",
+    rotate: "https://grafana.com/docs/grafana/latest/administration/service-accounts/",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.

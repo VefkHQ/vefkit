@@ -154,6 +154,14 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       `gsk_client_config`,
     ],
   },
+  "grafana-token": {
+    match: ["glsa" + "_" + rep(MIXED, 32) + "_" + "0a1b2c3d"],
+    noMatch: [
+      "glsa" + "_" + rep(MIXED, 31) + "_" + "0a1b2c3d",
+      "glsa" + "_" + rep(MIXED, 32) + "_" + "0a1b2c",
+      UUID,
+    ],
+  },
   "curl-user-password": {
     match: ["curl -u " + "admin:" + rep(MIXED, 18) + " https://api.internal/v1/jobs"],
     noMatch: [
