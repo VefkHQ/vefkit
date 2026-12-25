@@ -100,6 +100,10 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     match: ["npm" + "_" + rep(MIXED, 36)],
     noMatch: ["npm" + "_" + rep(MIXED, 35), "pypi-" + rep(MIXED, 36), UUID],
   },
+  "digitalocean-token": {
+    match: ["dop_v1_" + rep("0a1b2c3d4e5f6789", 64), "doo_v1_" + rep("0a1b2c3d4e5f6789", 64), "dor_v1_" + rep("0a1b2c3d4e5f6789", 64)],
+    noMatch: ["dop_v1_" + rep("0a1b2c3d4e5f6789", 63), "dox_v1_" + rep("0a1b2c3d4e5f6789", 64), rep("0a1b2c3d4e5f6789", 64)],
+  },
   "twilio-key": {
     match: ["S" + "K" + rep("a1b2c3d4e5f6", 32)],
     noMatch: ["S" + "K" + rep("a1b2c3d4e5f6", 31), "A" + "C" + rep("a1b2c3d4e5f6", 32), GIT_SHA],
