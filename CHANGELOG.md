@@ -22,7 +22,7 @@ release notes can credit its author.
 
 - `vefkit scan` no longer says "clean" when it read no file (an empty folder,
   or only binary files). It prints `! Secret scan: nothing was checked.` with
-  the same counts, and the exit code stays 0 (#228).
+  the same counts, and the exit code stays 0 (#228). By @viftode4 in #230.
 - The feature request form has optional "Files to touch" and "Done when"
   fields, and CONTRIBUTING.md has a "Filing issues" section with the parts
   every `good first issue` has (#56).
