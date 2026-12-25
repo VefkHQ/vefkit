@@ -214,7 +214,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     // Grafana service account tokens: 32 alphanumeric characters and an 8-character lowercase CRC32 checksum.
     id: "grafana-token",
     description: "Grafana service account token",
-    regex: /\\bglsa_[A-Za-z0-9]{32}_[0-9a-f]{8}\\b/g,
+    regex: /\bglsa_[A-Za-z0-9]{32}_[0-9a-f]{8}\b/g,
     previewPrefix: "glsa_",
     rotate: "https://grafana.com/docs/grafana/latest/administration/service-accounts/",
   },
