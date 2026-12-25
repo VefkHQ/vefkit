@@ -20,7 +20,7 @@ release notes can credit its author.
 
 - A mistyped long option gets a hint, as a mistyped command already does:
   `vefkit scan --exlude=x .` prints `Did you mean "--exclude"?` before the
-  usage text. The exit code stays 2.
+  usage text. The exit code stays 2. By @viftode4 in #229.
 
 ### Changed
 
