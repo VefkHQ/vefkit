@@ -56,16 +56,75 @@ export interface ClaudePermissionOptions {
   allow?: readonly RegExp[];
 }
 
+/** True for `.claude/settings.json` and `.claude/settings.local.json`, in any folder; `rel` is `/`-separated. */
+export function isClaudeSettingsPath(rel: string): boolean {
+  return CLAUDE_SETTINGS_FILES.some((file) => rel === file || rel.endsWith(`/${file}`));
+}
+
 /**
- * Reads each settings file and checks every `permissions.allow` string as its
- * own unit. Findings carry the key path (`permissions.allow[0]`) and the
+ * Checks every `permissions.allow` string in the bytes of one settings file as
+ * its own unit. Findings carry the key path (`permissions.allow[0]`) and the
  * SHA-256 `digest` of the matched value (for `scan --write-baseline`) instead
  * of a line number, and a preview that contains neither the command nor the
  * credential. Environment-variable and placeholder references are not
  * findings, values already reported by another rule are not repeated, and
- * `vefkit-allow` inside an entry accepts a known false positive. A missing,
- * unreadable, oversized or malformed file is skipped: the ordinary file scan
- * still applies the secret rules to its text.
+ * `vefkit-allow` inside an entry accepts a known false positive. Oversized or
+ * malformed content gives no findings: the ordinary file scan still applies
+ * the secret rules to its text.
+ */
+export function checkClaudeSettings(
+  buf: Uint8Array,
+  options: { seenDigests?: ReadonlySet<string>; allow?: readonly RegExp[] } = {},
+): { findings: SecretFinding[]; suppressed: number } {
+  const findings: SecretFinding[] = [];
+  let suppressed = 0;
+  const none = { findings, suppressed };
+  if (buf.length > MAX_CLAUDE_SETTINGS_SIZE) return none;
+  const text = decodeText(buf);
+  if (text === null) return none;
+  let settings: unknown;
+  try {
+    settings = JSON.parse(text);
+  } catch {
+    return none;
+  }
+  if (typeof settings !== "object" || settings === null || Array.isArray(settings)) return none;
+  const permissions = (settings as Record<string, unknown>)["permissions"];
+  if (typeof permissions !== "object" || permissions === null || Array.isArray(permissions)) return none;
+  const allow = (permissions as Record<string, unknown>)["allow"];
+  if (!Array.isArray(allow)) return none;
+
+  allow.forEach((entry, index) => {
+    if (typeof entry !== "string") return;
+    // An entry has no line number, so `vefkit-allow` in the entry string is
+    // the per-entry way out for a known false positive.
+    if (hasAllowMarker(entry)) return;
+    const match = INLINE_AUTHORIZATION.exec(entry);
+    if (!match) return;
+    const [, scheme, value] = match;
+    if (IS_REFERENCE.test(value!)) return;
+    const digest = createHash("sha256").update(value!).digest("hex");
+    // `bearer-token` and the other rules already report this value by line.
+    if (options.seenDigests?.has(digest)) return;
+    if (matchesAllowPatterns(value!, options.allow)) {
+      suppressed++;
+      return;
+    }
+    findings.push({
+      rule: CLAUDE_PERMISSION_RULE_ID,
+      description: `Approved command embeds an inline Authorization ${scheme} credential`,
+      line: 0,
+      preview: `Authorization ${scheme} ******** (${value!.length} chars)`,
+      digest,
+      entry: `permissions.allow[${index}]`,
+    });
+  });
+  return { findings, suppressed };
+}
+
+/**
+ * Runs `checkClaudeSettings` on the settings files of `folder`. A missing or
+ * unreadable file is skipped.
  */
 export function scanClaudePermissions(
   folder: string,
@@ -77,52 +136,15 @@ export function scanClaudePermissions(
     const abs = path.join(folder, rel);
     const stat = statSync(abs, { throwIfNoEntry: false });
     if (!stat || !stat.isFile() || stat.size > MAX_CLAUDE_SETTINGS_SIZE) continue;
-    let text: string | null;
+    let buf: Buffer;
     try {
-      text = decodeText(readFileSync(abs));
+      buf = readFileSync(abs);
     } catch {
       continue;
     }
-    if (text === null) continue;
-    let settings: unknown;
-    try {
-      settings = JSON.parse(text);
-    } catch {
-      continue;
-    }
-    if (typeof settings !== "object" || settings === null || Array.isArray(settings)) continue;
-    const permissions = (settings as Record<string, unknown>)["permissions"];
-    if (typeof permissions !== "object" || permissions === null || Array.isArray(permissions)) continue;
-    const allow = (permissions as Record<string, unknown>)["allow"];
-    if (!Array.isArray(allow)) continue;
-
-    const findings: SecretFinding[] = [];
-    allow.forEach((entry, index) => {
-      if (typeof entry !== "string") return;
-      // An entry has no line number, so `vefkit-allow` in the entry string is
-      // the per-entry way out for a known false positive.
-      if (hasAllowMarker(entry)) return;
-      const match = INLINE_AUTHORIZATION.exec(entry);
-      if (!match) return;
-      const [, scheme, value] = match;
-      if (IS_REFERENCE.test(value!)) return;
-      const digest = createHash("sha256").update(value!).digest("hex");
-      // `bearer-token` and the other rules already report this value by line.
-      if (options.seenDigests?.(rel).has(digest)) return;
-      if (matchesAllowPatterns(value!, options.allow)) {
-        suppressed++;
-        return;
-      }
-      findings.push({
-        rule: CLAUDE_PERMISSION_RULE_ID,
-        description: `Approved command embeds an inline Authorization ${scheme} credential`,
-        line: 0,
-        preview: `Authorization ${scheme} ******** (${value!.length} chars)`,
-        digest,
-        entry: `permissions.allow[${index}]`,
-      });
-    });
-    if (findings.length) groups.push({ file: rel, findings });
+    const checked = checkClaudeSettings(buf, { seenDigests: options.seenDigests?.(rel), allow: options.allow });
+    suppressed += checked.suppressed;
+    if (checked.findings.length) groups.push({ file: rel, findings: checked.findings });
   }
   return { groups, suppressed };
 }

@@ -718,6 +718,7 @@ vefkit scan notes/ deploy.md       # folders and single files
 vefkit scan . --exclude "vendor/"  # can be repeated
 vefkit scan . --gitignore          # also skip what .gitignore ignores
 pbpaste | vefkit scan -            # standard input, reported as (stdin)
+vefkit scan --staged               # what git commit is about to record
 ```
 
 ```text
@@ -822,12 +823,14 @@ touches, not the whole tree. Without the framework, a plain git hook in
 
 ```sh
 #!/bin/sh
-git diff --cached --name-only -z --diff-filter=ACMR | xargs -0 -r vefkit scan --
+vefkit scan --staged
 ```
 
-`-z` keeps unusual file names (such as `çay.md`) unquoted, `-r` does nothing
-when no file is staged, and `--` stops a name that starts with `-` being read
-as an option. The plain hook exits non-zero (`123`, from `xargs`) when it finds a secret.
+`--staged` reads the staged content, not the files on disk, so a secret that
+was staged and then removed only from the file is still found. It covers the
+whole repo from any subfolder, skips deleted files, and also checks files in
+folders a normal scan leaves out, such as `dist/`; `--exclude` still applies.
+Staged symlinks and submodules are counted as skipped.
 
 The hook exits `1` when it finds a secret, which stops the commit. The
 framework passes only files that exist in the commit, so deleted paths are not
@@ -1306,6 +1309,7 @@ vefkit scan [path...] [options]
   -e, --exclude <pattern>  skip matching files or folders; can be repeated
       --gitignore          apply each folder's root .gitignore as excludes
       --as-archive         also skip secret files and transcripts, as archive does
+      --staged             scan what is staged in git, not the files on disk
   -v, --verbose            list every skipped file
       --format <text|json|sarif>
                            text (default), one JSON document, or SARIF 2.1.0

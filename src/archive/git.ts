@@ -11,7 +11,7 @@ export class GitError extends Error {
   }
 }
 
-function git(cwd: string, args: string[]): string {
+function git(cwd: string, args: string[], input?: string): string {
   try {
     // Paths come from the config and the file system, never from a person
     // typing a pathspec: `*`, `?`, `[` and a leading `:` are part of the name.
@@ -20,7 +20,8 @@ function git(cwd: string, args: string[]): string {
     return execFileSync("git", ["--literal-pathspecs", "-c", "core.quotepath=false", ...args], {
       cwd,
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
+      ...(input === undefined ? {} : { input }),
+      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       maxBuffer: 64 * 1024 * 1024,
     });
   } catch (err) {
@@ -174,6 +175,53 @@ export function stagedBytes(repo: string, rel: string): Buffer {
     const e = err as { stderr?: Buffer | string; message: string };
     throw new GitError(`git show failed for ${rel}: ${String(e.stderr || e.message).trim()}`);
   }
+}
+
+export interface StagedFile {
+  /** path relative to the top of the repo, `/`-separated */
+  path: string;
+  kind: "file" | "symlink" | "submodule" | "unmerged";
+  /** size in bytes of the staged content; 0 unless `kind` is "file" */
+  size: number;
+}
+
+/** The top folder of the work tree that holds `cwd`. Throws GitError outside one. */
+export function workTreeRoot(cwd: string): string {
+  // `--show-cdup` ("../" or empty) keeps the caller's spelling of the path;
+  // `--show-toplevel` resolves symlinks, so its paths would not be under `cwd`.
+  const [inside, up = ""] = git(cwd, ["rev-parse", "--is-inside-work-tree", "--show-cdup"]).split("\n");
+  if (inside !== "true") throw new GitError("not inside a git work tree");
+  return path.resolve(cwd, up);
+}
+
+/**
+ * What `git commit` would add or change, for the whole repo. Works before the
+ * first commit. A rename is listed under its new name and a deletion is left
+ * out. Every git call runs in `cwd`: inside a hook GIT_INDEX_FILE can be
+ * relative to it, and names the temporary index of `git commit -a`.
+ */
+export function stagedFiles(cwd: string): StagedFile[] {
+  // T is a type change, e.g. a symlink replaced by a regular file; U is a conflict.
+  const out = git(cwd, ["diff", "--cached", "--raw", "--no-abbrev", "--no-renames", "--no-relative", "--diff-filter=AMTU", "-z"]);
+  const fields = out.split("\0");
+  const files: StagedFile[] = [];
+  const blobs: { file: StagedFile; id: string }[] = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    // ":<old mode> <new mode> <old id> <new id> <status>", then the path
+    const [, mode, , id, status] = fields[i]!.split(" ");
+    const kind = status === "U" ? "unmerged" : mode === "120000" ? "symlink" : mode === "160000" ? "submodule" : "file";
+    const file: StagedFile = { path: fields[i + 1]!, kind, size: 0 };
+    files.push(file);
+    if (kind === "file") blobs.push({ file, id: id! });
+  }
+  if (blobs.length) {
+    // one process for all sizes, so a huge file is never read into memory
+    const sizes = git(cwd, ["cat-file", "--batch-check=%(objectsize)"], blobs.map((b) => `${b.id}\n`).join("")).split("\n");
+    blobs.forEach(({ file }, i) => {
+      file.size = Number(sizes[i]);
+    });
+  }
+  return files;
 }
 
 export function unstage(repo: string, paths: readonly string[]): void {

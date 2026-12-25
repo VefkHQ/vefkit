@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { CLAUDE_PERMISSION_RULE_ID, scanClaudePermissions } from "../archive/claude-settings.js";
+import { checkClaudeSettings, CLAUDE_PERMISSION_RULE_ID, isClaudeSettingsPath, scanClaudePermissions } from "../archive/claude-settings.js";
 import {
   createExcludeMatcher,
   DEFAULT_EXCLUDES,
@@ -11,6 +11,7 @@ import {
   parseSize,
   type ExcludeMatcher,
 } from "../archive/exclude.js";
+import { GitError, stagedBytes, stagedFiles, workTreeRoot } from "../archive/git.js";
 import { formatSkippedSummary } from "../archive/run.js";
 import {
   allowPatterns,
@@ -22,6 +23,7 @@ import {
   scanFile as scanBytes,
   SECRET_RULES,
   type SecretsConfig,
+  type FileScan,
   type SecretFinding,
   type SecretRule,
 } from "../archive/secrets.js";
@@ -37,6 +39,7 @@ const options = {
   exclude: { type: "string", short: "e", multiple: true },
   "as-archive": { type: "boolean" },
   gitignore: { type: "boolean" },
+  staged: { type: "boolean" },
   verbose: { type: "boolean", short: "v" },
   format: { type: "string", value: ["text", "json", "sarif"] },
   "write-baseline": { type: "boolean" },
@@ -143,6 +146,23 @@ export interface ScanResult {
   suppressed: number;
 }
 
+/** Adds the scan of one file (or standard input) to the result, under the name it is printed with. */
+function record(result: ScanResult, file: string, found: FileScan): void {
+  result.suppressed += found.suppressed;
+  // a binary or non-UTF-8 file is not counted as scanned, but a token found in it is still reported
+  if (found.findings.length) result.secrets.push({ file, findings: found.findings });
+  if (found.unscanned === null) {
+    result.scanned++;
+    return;
+  }
+  result.skipped.push({ rel: file, reason: found.unscanned });
+  if (found.unscanned !== "binary" && found.unscanned !== "not text") result.unscanned.push({ file, reason: found.unscanned });
+}
+
+function tooLarge(size: number): string {
+  return `larger than ${formatSize(MAX_FILE_SIZE)} (${formatSize(size)})`;
+}
+
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
@@ -191,17 +211,7 @@ export function scanPaths(
       return;
     }
     // the same check `vefkit archive` runs: gzip is unpacked in memory first
-    const found = scanBytes(buf, MAX_FILE_SIZE, true, rules, decodeDepth);
-    result.suppressed += found.suppressed;
-    // a binary or non-UTF-8 file is not counted as scanned, but a token found in it is still reported
-    if (found.unscanned !== null && found.findings.length) result.secrets.push({ file: display(abs), findings: found.findings });
-    if (found.unscanned !== null) {
-      result.skipped.push({ rel: display(abs), reason: found.unscanned });
-      if (found.unscanned !== "binary" && found.unscanned !== "not text") result.unscanned.push({ file: display(abs), reason: found.unscanned });
-      return;
-    }
-    result.scanned++;
-    if (found.findings.length) result.secrets.push({ file: display(abs), findings: found.findings });
+    record(result, display(abs), scanBytes(buf, MAX_FILE_SIZE, true, rules, decodeDepth));
   };
 
   /**
@@ -241,10 +251,7 @@ export function scanPaths(
       const stat = lstatSync(abs, { throwIfNoEntry: false });
       if (!stat || !stat.isFile()) continue;
       if (stat.size > MAX_FILE_SIZE) {
-        result.skipped.push({
-          rel: display(abs),
-          reason: `larger than ${formatSize(MAX_FILE_SIZE)} (${formatSize(stat.size)})`,
-        });
+        result.skipped.push({ rel: display(abs), reason: tooLarge(stat.size) });
         continue;
       }
       scanFile(abs);
@@ -361,10 +368,7 @@ export function scanPaths(
     } else if (!stat.isFile()) {
       result.skipped.push({ rel: display(abs), reason: "not a regular file" });
     } else if (stat.size > MAX_FILE_SIZE) {
-      result.skipped.push({
-        rel: display(abs),
-        reason: `larger than ${formatSize(MAX_FILE_SIZE)} (${formatSize(stat.size)})`,
-      });
+      result.skipped.push({ rel: display(abs), reason: tooLarge(stat.size) });
     } else {
       scanFile(abs);
     }
@@ -378,6 +382,72 @@ export function scanPaths(
     result.unscanned.push({ file: rel, reason });
   }
   return result;
+}
+
+/**
+ * Runs the secret rules on what `git commit` is about to record: the staged
+ * content of every added or changed file in the repo, never the files on disk.
+ * Like files named directly, staged files are always scanned; only `exclude`
+ * leaves some out. `files` lists every staged path, for the baseline.
+ */
+export function scanStaged(
+  cwd: string,
+  exclude: readonly string[] = [],
+  rules: readonly SecretRule[] = SECRET_RULES,
+  decodeDepth?: number,
+  secrets?: SecretsConfig,
+): { result: ScanResult; files: string[] } {
+  let root: string;
+  try {
+    root = workTreeRoot(cwd);
+  } catch (err) {
+    if (err instanceof GitError) throw new ConfigError(`--staged needs a git repository (${err.message})`);
+    throw err;
+  }
+  const matcher = createExcludeMatcher(exclude, []);
+  const excludedBy = (rel: string) => {
+    const parts = rel.split("/");
+    for (let i = 1; i <= parts.length; i++) {
+      const pattern = matcher.match(parts.slice(0, i).join("/"), i < parts.length, path.basename(root));
+      if (pattern) return pattern;
+    }
+    return null;
+  };
+  const result: ScanResult = { scanned: 0, skipped: [], secrets: [], unscanned: [], suppressed: 0 };
+  const files: string[] = [];
+  for (const staged of stagedFiles(cwd)) {
+    const abs = path.join(root, staged.path);
+    // always relative ("../a.md" from a subfolder): an absolute path would end up in a baseline
+    const file = path.relative(cwd, abs);
+    files.push(abs);
+    const notChecked = (reason: string) => {
+      result.skipped.push({ rel: file, reason });
+      result.unscanned.push({ file, reason });
+    };
+    const pattern = excludedBy(staged.path);
+    if (pattern) {
+      result.skipped.push({ rel: file, reason: `excluded by ${pattern}` });
+    } else if (staged.kind === "unmerged") {
+      notChecked("unresolved merge conflict");
+    } else if (staged.kind !== "file") {
+      result.skipped.push({ rel: file, reason: staged.kind });
+    } else if (staged.size > MAX_FILE_SIZE) {
+      notChecked(tooLarge(staged.size));
+    } else {
+      const buf = stagedBytes(cwd, staged.path);
+      const found = scanBytes(buf, MAX_FILE_SIZE, true, rules, decodeDepth);
+      if (isClaudeSettingsPath(staged.path) && !secrets?.disabledRules.includes(CLAUDE_PERMISSION_RULE_ID)) {
+        const checked = checkClaudeSettings(buf, {
+          allow: allowPatterns(secrets),
+          seenDigests: new Set(found.findings.flatMap((f) => (f.digest ? [f.digest] : []))),
+        });
+        found.findings.push(...checked.findings);
+        found.suppressed += checked.suppressed;
+      }
+      record(result, file, found);
+    }
+  }
+  return { result, files };
 }
 
 /** Reads standard input to the end, refusing it as soon as it passes `limit`. */
@@ -416,6 +486,11 @@ Files over 10 MB and paths that cannot be read are listed by name, and the
 run is then not reported as clean.
 A vefkit.config.json in the folder is not read.
 
+--staged scans what "git commit" is about to record instead: the staged content
+of every added or changed file in the repo, not the files on disk. Use it in a
+git pre-commit hook. It takes no path; -e patterns are matched from the top of
+the repo.
+
 The permissions.allow entries in .claude/settings.local.json and
 .claude/settings.json are checked as commands in their own right. A command
 that embeds a credential is reported by its key path (permissions.allow[0]),
@@ -440,6 +515,7 @@ Options:
   -e, --exclude <pattern>  skip matching files or folders; can be repeated
       --as-archive         also skip secret files and transcripts, as archive does
       --gitignore          apply each folder's root .gitignore as extra excludes
+      --staged             scan what is staged in git, not the files on disk
   -v, --verbose            list every skipped file
       --format <text|json|sarif>
                            report for people (default), one JSON document,
@@ -485,7 +561,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     const notices: { where: string; reason: string }[] = [];
     // "-" is standard input, not a path: it is read below, after the paths.
     const readsStdin = positionals.includes("-");
-    const roots = positionals.length ? positionals.filter((p) => p !== "-") : ["."];
+    let roots = positionals.length ? positionals.filter((p) => p !== "-") : ["."];
     const input = stdin ?? (readsStdin ? (process.stdin as AsyncIterable<Uint8Array | string>) : undefined);
     if (readsStdin && (input as NodeJS.ReadStream | undefined)?.isTTY) {
       throw new ConfigError('"-" reads standard input, but nothing is piped in; try: pbpaste | vefkit scan -');
@@ -495,36 +571,41 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       throw new ConfigError("--write-baseline cannot be combined with --format json|sarif or --no-baseline");
     }
     if (values["no-baseline"] && values.baseline) throw new ConfigError("--baseline and --no-baseline cannot be combined");
+    if (values.staged && (positionals.length || values["as-archive"] || values.gitignore)) {
+      throw new ConfigError("--staged scans everything that is staged; it cannot be combined with a path, --as-archive or --gitignore");
+    }
     const baselinePath = path.resolve(cwd, values.baseline ?? BASELINE_FILE);
     const baselineShown = values.baseline ?? BASELINE_FILE;
-    const scanned = scanPaths(
-      roots,
-      cwd,
-      values.exclude ?? [],
-      values["as-archive"] ?? false,
-      values.gitignore === true,
-      (where, pattern) => {
-        unsupported.push({ where, pattern });
-      },
-      (where, reason) => {
-        notices.push({ where, reason });
-      },
-      rules,
-      loaded?.archive?.decodeDepth,
-      secrets,
-    );
+    let scanned: ScanResult;
+    if (values.staged) {
+      const staged = scanStaged(cwd, values.exclude ?? [], rules, loaded?.archive?.decodeDepth, secrets);
+      if (staged.files.length === 0 && format === "text") {
+        log("✓ Secret scan: nothing to check, no added or changed file is staged.");
+        return 0;
+      }
+      scanned = staged.result;
+      roots = staged.files; // the baseline speaks only for the files this run looked at
+    } else {
+      scanned = scanPaths(
+        roots,
+        cwd,
+        values.exclude ?? [],
+        values["as-archive"] ?? false,
+        values.gitignore === true,
+        (where, pattern) => {
+          unsupported.push({ where, pattern });
+        },
+        (where, reason) => {
+          notices.push({ where, reason });
+        },
+        rules,
+        loaded?.archive?.decodeDepth,
+        secrets,
+      );
+    }
     if (readsStdin && input) {
       const buf = await readStdinBounded(input, MAX_FILE_SIZE);
-      const found = scanBytes(buf, MAX_FILE_SIZE, true, rules, loaded?.archive?.decodeDepth);
-      scanned.suppressed += found.suppressed;
-      if (found.unscanned !== null && found.findings.length) scanned.secrets.push({ file: "(stdin)", findings: found.findings });
-      if (found.unscanned !== null) {
-        scanned.skipped.push({ rel: "(stdin)", reason: found.unscanned });
-        if (found.unscanned !== "binary" && found.unscanned !== "not text") scanned.unscanned.push({ file: "(stdin)", reason: found.unscanned });
-      } else {
-        scanned.scanned++;
-        if (found.findings.length) scanned.secrets.push({ file: "(stdin)", findings: found.findings });
-      }
+      record(scanned, "(stdin)", scanBytes(buf, MAX_FILE_SIZE, true, rules, loaded?.archive?.decodeDepth));
     }
     if (writing) {
       let entries = baselineEntries(scanned.secrets);

@@ -17,6 +17,10 @@ release notes can credit its author.
 - `vefkit scan -` reads standard input and scans it, reported as `(stdin)`.
   Input over 10 MB is refused, and nothing is read when no input is piped.
   By @viftode4 in #214.
+- `vefkit scan --staged` checks what `git commit` is about to record, not the
+  files on disk. The plain git hook in the README is now that one line; the old
+  one missed a secret that was staged and then removed only from the file.
+  By @mehmetalikaner in #PR.
 
 ### Changed
 
