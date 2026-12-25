@@ -57,6 +57,7 @@ function buildSamples(): Record<string, Sample> {
     },
     "stripe-key": { text: "sk_" + "live_" + rep(MIXED, 24) },
     "npm-token": { text: "npm" + "_" + rep(MIXED, 36) },
+    "digitalocean-token": { text: "dop_v1_" + rep("0a1b2c3d4e5f6789", 64) },
     "twilio-key": { text: "S" + "K" + rep("a1b2c3d4e5f6", 32) },
     "telegram-bot-token": { text: "123456789" + ":" + rep(MIXED + "_-", 35) },
     "discord-webhook": {
