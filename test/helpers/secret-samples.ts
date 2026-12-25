@@ -96,6 +96,10 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     match: ["sk_" + "live_" + rep(MIXED, 24)],
     noMatch: ["sk_" + "test_" + rep(MIXED, 24), "sk_" + "live_" + rep(MIXED, 12), UUID],
   },
+  "cloudflare-token": {
+    match: ["cfut_" + rep(MIXED, 40), "cfat_" + rep(MIXED, 40)],
+    noMatch: ["cfut_" + rep(MIXED, 39), "xcfut_" + rep(MIXED, 40), UUID],
+  },
   "npm-token": {
     match: ["npm" + "_" + rep(MIXED, 36)],
     noMatch: ["npm" + "_" + rep(MIXED, 35), "pypi-" + rep(MIXED, 36), UUID],

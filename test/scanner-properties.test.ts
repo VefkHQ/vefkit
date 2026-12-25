@@ -56,6 +56,7 @@ function buildSamples(): Record<string, Sample> {
         "/B" + rep(MIXED, 12) + "/" + rep(MIXED, 12),
     },
     "stripe-key": { text: "sk_" + "live_" + rep(MIXED, 24) },
+    "cloudflare-token": { text: "cfut_" + rep(MIXED, 40) },
     "npm-token": { text: "npm" + "_" + rep(MIXED, 36) },
     "twilio-key": { text: "S" + "K" + rep("a1b2c3d4e5f6", 32) },
     "telegram-bot-token": { text: "123456789" + ":" + rep(MIXED + "_-", 35) },
