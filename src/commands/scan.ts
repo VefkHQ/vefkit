@@ -585,6 +585,9 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     } else if (result.unscanned.length) {
       // "clean" would hide the files that were never checked
       log(`! Secret scan: no secrets in the files it could check, but ${plural(result.unscanned.length, "path")} not checked. ${counts}.`);
+    } else if (result.scanned === 0) {
+      // Nothing was read (every path was binary, empty or skipped), so "clean" would claim a check that never ran
+      log(`! Secret scan: nothing was checked. ${counts}.`);
     } else {
       log(`✓ Secret scan: clean. ${counts}.`);
     }

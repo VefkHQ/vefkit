@@ -229,7 +229,17 @@ test("a binary file is skipped and not counted as scanned", async () => {
   assert.match(lines[1]!, /1 binary/);
 
   const single = await run(dir, ["notes/image.png"]);
-  assert.equal(single.lines[0], "✓ Secret scan: clean. 0 files scanned, 1 skipped.");
+  assert.equal(single.code, 0);
+  assert.equal(single.lines[0], "! Secret scan: nothing was checked. 0 files scanned, 1 skipped.");
+  assert.doesNotMatch(single.lines.join("\n"), /clean/);
+});
+
+test("an empty folder says nothing was checked, not clean, and exits 0", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-scan-empty-"));
+  const { code, lines } = await run(dir);
+  assert.equal(code, 0);
+  assert.equal(lines[0], "! Secret scan: nothing was checked. 0 files scanned, 0 skipped.");
+  assert.doesNotMatch(lines.join("\n"), /clean/);
 });
 
 test("a text file with a NUL byte is still checked: its token is reported and the exit code is 1", async () => {
