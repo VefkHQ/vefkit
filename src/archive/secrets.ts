@@ -210,15 +210,16 @@ export const SECRET_RULES: readonly SecretRule[] = [
     previewPrefix: "gsk_",
     rotate: "https://console.groq.com/keys",
   },
+  {
     id: "digitalocean-token",
     description: "DigitalOcean access token",
     regex: /\b(?:dop|doo|dor)_v1_[0-9a-f]{64}\b/g,
     rotate: "https://cloud.digitalocean.com/account/api/tokens",
   },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.
-  {
     id: "curl-user-password",
     description: "Password in a curl command",
     regex: /\bcurl\b[^\n]{0,300}?\s(?:-u|--user)[\s=]+\\?["']?[^\s:"'$\\]{1,64}:([^\s"'$\\]{4,})/g,
