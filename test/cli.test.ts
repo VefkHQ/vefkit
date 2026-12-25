@@ -72,6 +72,29 @@ test("an unrelated typo prints no suggestion and still exits 2", async () => {
   assert.match(lines[2]!, /^vefkit \d+\.\d+\.\d+/);
 });
 
+test("a close typo in a long option prints the suggestion before the usage and exits 2", async () => {
+  const code = await main(["scan", "--exlude=x", "."]);
+  assert.equal(code, 2);
+  assert.equal(errors.length, 3);
+  assert.match(errors[0]!, /^vefkit scan: Unknown option '--exlude'/);
+  assert.equal(errors[1], 'Did you mean "--exclude"?');
+  assert.match(errors[2]!, /^\nUsage: vefkit scan/);
+});
+
+test("a close typo in a long option works for another command and suggests --help too", async () => {
+  assert.equal(await main(["archive", "--dryrun", "."]), 2);
+  assert.equal(errors[1], 'Did you mean "--dry-run"?');
+  errors.length = 0;
+  assert.equal(await main(["scan", "--hepl"]), 2);
+  assert.equal(errors[1], 'Did you mean "--help"?');
+});
+
+test("a long option with nothing close prints no suggestion", async () => {
+  assert.equal(await main(["scan", "--zzzzzzzzzz"]), 2);
+  assert.equal(errors.length, 2);
+  assert.doesNotMatch(errors.join("\n"), /Did you mean/);
+});
+
 // The exit codes below are the ones the README documents; scripts and CI jobs depend on them.
 
 test("no arguments, --help and help print every command and exit 0", async () => {

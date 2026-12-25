@@ -5,8 +5,18 @@ import { GitError } from "./archive/git.js";
 import { redactText, setRedactionRules } from "./archive/secrets.js";
 import { closest } from "./closest.js";
 import { commands } from "./commands/index.js";
+import type { Command } from "./commands/types.js";
 import { ConfigError } from "./config.js";
 import { version } from "./version.js";
+
+/** "Did you mean" for a mistyped long option of a command, or undefined when nothing is close. */
+function optionHint(message: string, command: Command): string | undefined {
+  const typed = /Unknown option '([^']+)'/.exec(message)?.[1];
+  if (!typed?.startsWith("--")) return undefined;
+  const candidates = ["--help", ...Object.keys(command.options).map((option) => `--${option}`)];
+  const suggestion = closest(typed, candidates);
+  return suggestion ? `Did you mean "${suggestion}"?` : undefined;
+}
 
 function help(): string {
   const width = Math.max(...commands.map((c) => c.name.length));
@@ -51,6 +61,8 @@ export async function main(argv: string[]): Promise<number> {
     const e = err as Error & { code?: string };
     const usage = e instanceof ConfigError || e.code?.startsWith("ERR_PARSE_ARGS");
     console.error(redactText(`vefkit ${name}: ${String(e.message)}`));
+    const hint = e.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? optionHint(String(e.message), command) : undefined;
+    if (hint) console.error(redactText(hint));
     if (e.code?.startsWith("ERR_PARSE_ARGS")) console.error(redactText(`\n${command.usage}`));
     if (!usage && !(e instanceof GitError) && process.env.VEFKIT_DEBUG) console.error(redactText(String(e.stack)));
     return usage ? 2 : 3;

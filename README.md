@@ -1345,7 +1345,8 @@ to create a second config even with `--force`.
 It exits `1` when a check fails; a line that starts with `!` is advice only.
 
 A mistyped command gets a hint: `vefkit archvie` prints `Did you mean "archive"?`
-before the help.
+before the help. A mistyped long option gets one too: `vefkit scan --exlude=x .`
+prints `Did you mean "--exclude"?` before the usage.
 
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
 error, `3` git or file system error, or another `vefkit archive` already running
