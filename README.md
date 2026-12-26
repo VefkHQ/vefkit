@@ -571,10 +571,17 @@ around the keyword is not matched. A `.` or `-` in the name starts the count aga
 
 Two rules read what is typed into a shell, which is where a session transcript
 keeps most of its secrets: `command-password` finds a password given as an
-argument to `sshpass -p`, `docker login -p`/`--password`, `redis-cli -a`, and
-`--password` of `mysql`, `mysqldump`, `mariadb` and `wget`; `api-key-header`
+argument to `sshpass -p`, `docker login -p`/`--password`, `redis-cli -a`,
+`--password` of `mysql`, `mysqldump`, `mariadb` and `wget`, `-pPASSWORD` of
+the three MySQL clients, `kubectl --from-literal` for a name that contains
+`password`, `secret`, `token` or `api_key`, and `aws configure set
+aws_secret_access_key`; `api-key-header`
 finds the value of an `X-API-Key` header. A shell variable (`-p "$PASSWORD"`)
-and `--password-stdin` are not findings.
+and `--password-stdin` are not findings. For the short flags (`-p` of the MySQL
+clients, `-a` of `redis-cli`) the name has to be the command itself: at the
+start of a line, after `;`, `|`, `&`, a quote, `run:` or `RUN`, with `sudo`,
+`env`, a path or `docker exec` in front. A container called `mysql` in
+`docker run --name mysql -p3306:3306` or a file called `mysql.c` is not one.
 
 `basic-auth-header` finds an `Authorization: Basic` value, but only when it is
 valid base64 that decodes to printable `user:password` text with a password of

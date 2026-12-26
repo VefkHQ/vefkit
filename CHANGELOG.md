@@ -68,6 +68,10 @@ release notes can credit its author.
   valid base64 of `user:password`. The decoded text is never printed; the
   samples that documentation uses are not findings. A value that the check of
   approved commands in a Claude settings file also sees is reported once.
+- `command-password` also finds `mysql -pPASSWORD` (and `mysqldump`,
+  `mariadb`), `kubectl --from-literal=password=…` for a name that contains
+  `password`, `secret`, `token` or `api_key`, and `aws configure set
+  aws_secret_access_key`.
 
 ### Changed
 

@@ -59,6 +59,18 @@ export function hasAllowMarker(line: string): boolean {
   return SAME_LINE_ALLOW.test(line);
 }
 
+/**
+ * Where a command name is the command and not a word: at the start of a line
+ * (after a prompt or a list dash), after `;`, `|`, `&`, `(`, a backtick or a
+ * quote, after the colon of `run:` or `command:`, or after `RUN`. `sudo`,
+ * `env NAME=value`, `docker exec <container>` and a path may come before the
+ * name. A file name (`mysql.tgz`), the value of `--name` or an image name is
+ * none of these.
+ */
+const COMMAND_START = String.raw`(?:^\s*|[;|&(\x60"']\s*|:\s+|\bRUN\s+)(?:[$#>-]\s+)?(?:sudo\s+(?:-\w+\s+)*)?(?:env\s+(?:[A-Za-z_]\w*=\S*\s+)+)?(?:docker\s+(?:compose\s+)?exec\s+(?:-\S+\s+)*\S+\s+)?(?:[\w.\/-]*\/)?`;
+/** From the command name to one of its flags, without leaving the command (`;`, `|`, `&`); bounded so a long line stays linear. */
+const FLAG_GAP = String.raw`(?=\s)[^\n;|&]{0,200}?\s`;
+
 export const SECRET_RULES: readonly SecretRule[] = [
   {
     id: "private-key",
@@ -333,11 +345,21 @@ export const SECRET_RULES: readonly SecretRule[] = [
     // A password typed as an argument of a command that takes one: it stays
     // in the shell history and in every transcript of the session. Shell
     // variables are not findings. The gap between the command and the flag is
-    // bounded so a long line stays linear.
+    // bounded so a long line stays linear. mysql takes the password attached
+    // to -p (a space after -p means "ask"; the port is -P), and kubectl takes
+    // it as --from-literal=name=value, where only a name that says so counts.
     id: "command-password",
     description: "Password in a command line",
-    regex:
-      /\b(?:sshpass\s+-p|redis-cli\b[^\n]{0,200}?\s-a|docker\s+login\b[^\n]{0,200}?\s(?:-p|--password)|(?:mysql|mysqldump|mariadb|wget)\b[^\n]{0,200}?\s--password)[\s=]+\\?["']?([^\s"'$\\<]{6,})/g,
+    regex: new RegExp(
+      "(?:" +
+        // a short flag after a common word gives false alarms, so here the name must be the command;
+        // "-password" is a long option written with one dash, not a password
+        COMMAND_START + "(?:(?:mysql|mysqldump|mariadb)" + FLAG_GAP + "-p(?!assword\\b)|redis-cli" + FLAG_GAP + "-a[\\s=]+)" +
+        "|\\b(?:sshpass\\s+-p|docker\\s+login" + FLAG_GAP + "(?:-p|--password)|(?:mysql|mysqldump|mariadb|wget)" + FLAG_GAP + "--password|aws\\s+configure\\s+set\\s+aws_(?:secret_access_key|session_token))[\\s=]+" +
+        "|\\bkubectl" + FLAG_GAP + "--from-literal[\\s=]+[\\w.-]{0,40}(?:[Pp]assword|PASSWORD|[Pp]asswd|[Ss]ecret|SECRET|[Tt]oken|TOKEN|api[_-]?key|API[_-]?KEY)[\\w.-]{0,40}=" +
+        ")\\\\?[\"']?([^\\s\"'$\\\\<]{6,})",
+      "gm",
+    ),
     group: 1,
   },
   {
