@@ -76,6 +76,7 @@ Options:
         id: rule.id,
         description: rule.description,
         pattern: rule.regex.source,
+        rotate: rule.rotate ?? null,
       }));
       log(JSON.stringify(rules, null, 2));
       return 0;

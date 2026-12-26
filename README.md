@@ -1325,6 +1325,7 @@ vefkit lint [path...] [options]
 
 vefkit rules [options]
       --format <text|json>  aligned text (default), or JSON with each rule's pattern
+                            and rotate link (null if unavailable)
   -h, --help                show this help
 
 vefkit scan [path...] [options]

@@ -45,6 +45,8 @@ release notes can credit its author.
 - A mistyped long option gets a hint, as a mistyped command already does:
   `vefkit scan --exlude=x .` prints `Did you mean "--exclude"?` before the
   usage text. The exit code stays 2. By @viftode4 in #229.
+- `vefkit rules --format json` includes each secret rule's `rotate` link, or
+  `null` when the rule has none. By @trydavidqix in #248.
 
 ### Changed
 
