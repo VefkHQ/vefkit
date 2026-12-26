@@ -225,6 +225,13 @@
                 "array"
               ]
             },
+            "skill/listing-truncated": {
+              "description": "The combined description and when_to_use text exceeds 1,536 characters and is truncated in the skill listing. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
             "skill/misspelled-field": {
               "description": "A frontmatter field is one or two characters away from a known one, such as allowed_tools for allowed-tools. Default: warning.",
               "type": [
@@ -316,6 +323,13 @@
                 "array"
               ]
             },
+            "mcp/unpinned-package": {
+              "description": "A server is started with npx, pnpx, bunx or uvx and a package without an exact version, so each start may run new code. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
             "settings/hook-schema": {
               "description": "A hook has an unknown event name or type, a missing required field, or a value of the wrong type, so it does not run. Default: error.",
               "type": [
@@ -325,6 +339,13 @@
             },
             "settings/hook-command-not-found": {
               "description": "A hook command is a path in the project that does not exist (names on PATH and absolute paths are not checked). Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "settings/ignored-permission": {
+              "description": "permissions.defaultMode is not a documented mode, or is auto or bypassPermissions in a project or local settings file, which Claude Code ignores. Default: warning.",
               "type": [
                 "string",
                 "array"

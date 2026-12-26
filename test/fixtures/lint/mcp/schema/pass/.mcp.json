@@ -16,7 +16,8 @@
       "url": "https://mcp.example.com/mcp",
       "headers": {
         "Authorization": "Bearer ${TRACKER_TOKEN}"
-      }
+      },
+      "timeout": 1000
     },
     "local": {
       "type": "stdio",

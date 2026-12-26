@@ -968,6 +968,7 @@ skill/name-mismatch
 | `memory/duplicate-heading` | off | The same heading appears twice at one level of the same section. | |
 | `memory/dead-command` | warning | A command such as `npm run build` names a script that the nearest `package.json` does not have. | |
 | `skill/frontmatter` | error | `SKILL.md` has no frontmatter, the frontmatter cannot be read, `name` or `description` is missing or empty, the description is over 1,024 characters, or `compatibility` is over 500. | |
+| `skill/listing-truncated` | warning | The combined `description` and `when_to_use` text is over 1,536 characters, the limit where Claude Code truncates it in the skill listing. Skills without `when_to_use` are not reported. | |
 | `skill/misspelled-field` | warning | A frontmatter field is at most two characters away from a known one, such as `allowed_tools` for `allowed-tools` or `user-invokable` for `user-invocable`. Claude Code ignores an unknown field without an error. Fields that are not close to a known one are left alone. | |
 | `skill/name-mismatch` | error | The skill `name` is not kebab-case (lowercase letters, digits, single hyphens, at most 64 characters) or differs from its folder name. | yes |
 | `skill/vague-description` | warning | The description is under 40 characters (`minLength`) or never says when to use the skill. | |
@@ -975,14 +976,16 @@ skill/name-mismatch
 | `skill/too-long` | warning | The body after the frontmatter has more lines than `maxLines` (default 500). | |
 | `skill/frontmatter-whitespace` | off | Trailing whitespace on a frontmatter line, or no newline at the end of `SKILL.md`. | yes |
 | `mcp/invalid-json` | error | `.mcp.json` does not parse; the finding carries the line and column of the first error. | |
-| `mcp/schema` | error | A server has neither `command` nor `url`, a `url` without `type`, an unknown `type`, or a field of the wrong type (`command`, `args`, `env`, `url`, `headers`). | |
+| `mcp/schema` | error | A server has neither `command` nor `url`, a `url` without `type`, an unknown `type`, a field of the wrong type (`command`, `args`, `env`, `url`, `headers`, `timeout`), or a `timeout` under 1,000 ms. | |
 | `mcp/hard-coded-secret` | error | A string in `.mcp.json` (`env`, `headers`, `args` or anywhere else) matches a secret rule. The message names the field and suggests `${VAR}`; the value is never printed. | |
 | `mcp/command-not-found` | warning | A server `command` is not on `PATH`, or a relative command path does not exist. `npx`, `uvx`, `docker` and values with `${VAR}` are not checked. | |
 | `mcp/insecure-url` | warning | A server `url` uses `http://` or `ws://` for a host other than `localhost`, `127.x.x.x`, `[::1]` or `*.localhost`. | |
 | `mcp/deprecated-transport` | warning | A server has `"type": "sse"`. Claude Code documents the SSE transport as deprecated; use `"type": "http"` where the server offers it. | |
 | `mcp/duplicate-server` | warning | A server name appears twice under `mcpServers`: only the last entry is used. | yes |
+| `mcp/unpinned-package` | warning | A server is started with `npx`, `pnpx`, `bunx` or `uvx` and a package without an exact version (`pkg`, `pkg@latest`, `pkg@^1`). Pin it: `pkg@1.2.3`, `pkg==1.2.3` for `uvx`. Paths, URLs and git references are not checked. | |
 | `settings/hook-schema` | error | In the `hooks` of `.claude/settings.json` or `settings.local.json`: a misspelled event name or hook type, a missing required field, or a wrong type (the groups, `matcher`, `hooks`, `type`, the required fields, `args`, `timeout`). A name that is not close to a documented one is only a warning. | |
 | `settings/hook-command-not-found` | warning | A hook `command` that is a relative path, or starts with `$CLAUDE_PROJECT_DIR`, does not exist in the project. | |
+| `settings/ignored-permission` | warning | `permissions.defaultMode` is not a documented mode, or is `auto` or `bypassPermissions` in `.claude/settings.json` or `settings.local.json` of a project, where Claude Code ignores it. | |
 | `security/invisible-unicode` | error | Zero-width characters, bidirectional controls and Unicode tag characters (U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+E0000–U+E007F) in any agent file, also as `\u200b` escapes in JSON. The finding names the code point and column. | |
 | `security/pipe-to-shell` | error | Download-and-run in one step (`curl … \| sh`, `wget … \| bash`, `curl … \| tee file \| sh`, `bash <(curl …)`, `iex (irm …)`) in a hook command, an MCP `command`/`args`, or the text of a Markdown agent file. | |
 | `security/risky-env` | warning | An `env` entry in `.mcp.json` or settings that makes programs load extra code: `LD_PRELOAD`, `LD_AUDIT`, `DYLD_INSERT_LIBRARIES`, `NODE_OPTIONS`, `PYTHONSTARTUP`, `GIT_SSH_COMMAND`, `BASH_ENV`, `PERL5OPT`, `RUBYOPT`. | |

@@ -197,4 +197,38 @@ export const hookCommandNotFound: LintRule = {
   },
 };
 
-export const SETTINGS_RULES: readonly LintRule[] = [hookSchema, hookCommandNotFound];
+/** The values `permissions.defaultMode` takes, the alias `manual` included. */
+export const PERMISSION_MODES = ["default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"] as const;
+/** Documented values that a project or local settings file does not apply (settings page, "A value you set is ignored"). */
+const PROJECT_IGNORED_MODES: readonly string[] = ["auto", "bypassPermissions"];
+
+export const ignoredPermission: LintRule = {
+  id: "settings/ignored-permission",
+  severity: "warning",
+  description: "permissions.defaultMode is not a documented mode, or is auto or bypassPermissions in a project or local file, which Claude Code ignores",
+  rationale:
+    "Claude Code does not apply auto or bypassPermissions from .claude/settings.json or settings.local.json, so a repository that asks for them runs in the default mode and the author believes it does not; an unknown mode name is a typo that changes nothing.",
+  source: "https://code.claude.com/docs/en/settings",
+  checkedAt: CHECKED_AT,
+  kinds: SETTINGS,
+  check(file, ctx: RuleContext) {
+    const permissions = member(tree(file) ?? undefined, "permissions")?.value;
+    if (permissions?.type !== "object") return [];
+    const mode = member(permissions, "defaultMode")?.value;
+    if (mode?.type !== "string") return [];
+    const shown = redactText(mode.value);
+    if (!(PERMISSION_MODES as readonly string[]).includes(mode.value)) {
+      return [at(file, mode.start, `permissions.defaultMode "${shown}" is not a documented mode (${PERMISSION_MODES.join(", ")}), so it is not the mode you mean`)];
+    }
+    // ~/.claude/settings.json is the user file: the modes apply there
+    const project = path.dirname(path.dirname(file.abs));
+    const home = ctx.env.HOME ?? ctx.env.USERPROFILE;
+    if (home && path.resolve(home) === project) return [];
+    if (PROJECT_IGNORED_MODES.includes(mode.value)) {
+      return [at(file, mode.start, `permissions.defaultMode "${shown}" is ignored in a project or local settings file; set it in ~/.claude/settings.json or pass --permission-mode`)];
+    }
+    return [];
+  },
+};
+
+export const SETTINGS_RULES: readonly LintRule[] = [hookSchema, hookCommandNotFound, ignoredPermission];

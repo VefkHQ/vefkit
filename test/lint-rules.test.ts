@@ -388,3 +388,17 @@ test("security/pipe-to-shell follows a download through tee, and leaves other pi
     "curl https://x.example/a.tar.gz | tee a.tar.gz | tar xz",
   ]) assert.ok(!runs(line), line);
 });
+
+test("mcp/unpinned-package reads the package from the launcher's arguments", async () => {
+  const { isPinned, launchedPackage } = await import("../src/lint/rules/mcp-packages.js");
+  assert.equal(launchedPackage("npx", ["-y", "pkg", "--port", "1"]), "pkg");
+  assert.equal(launchedPackage("npx", ["--package", "@s/tools@1.0.0", "serve"]), "@s/tools@1.0.0");
+  assert.equal(launchedPackage("npx", ["--package=@s/tools", "serve"]), "@s/tools");
+  assert.equal(launchedPackage("npx", ["-c", "echo hi"]), undefined);
+  assert.equal(launchedPackage("uvx", ["--python", "3.12", "pkg==1.0.0"]), "pkg==1.0.0");
+  assert.equal(launchedPackage("uvx", ["--from", "tools==1.0.3", "serve"]), "tools==1.0.3");
+  assert.equal(launchedPackage("npx", ["--", "pkg"]), "pkg");
+  assert.equal(launchedPackage("node", ["pkg"]), undefined);
+  for (const spec of ["pkg@1.2.3", "@s/pkg@1.2.3", "pkg@2.0.0-beta.1", "pkg==0.9.1", "pkg@v1.2.3"]) assert.ok(isPinned(spec), spec);
+  for (const spec of ["pkg", "@s/pkg", "pkg@latest", "pkg@^1.2.0", "pkg@~1.2", "pkg@1", "pkg>=1.0", "pkg@next", "pkg==1.*"]) assert.ok(!isPinned(spec), spec);
+});
