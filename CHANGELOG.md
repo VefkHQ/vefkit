@@ -4,7 +4,7 @@ All notable changes to vefkit are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-An entry that came from a pull request ends with `By @user in #PR.`, so the
+An entry that came from a pull request ends with `By @user in #277.`, so the
 release notes can credit its author.
 
 ## [Unreleased]
@@ -18,13 +18,13 @@ release notes can credit its author.
 - `vefkit lint`: new rule `agent/frontmatter` (error) reports a subagent file in
   `.claude/agents/` that Claude Code skips or reads differently than written: a
   missing `name` or `description`, a wrong `tools` value, an unknown
-  `permissionMode`, or a misspelled field (closes #221). By @mehmetalikaner in #PR.
+  `permissionMode`, or a misspelled field (closes #221). By @mehmetalikaner in #277.
 
 ### Fixed
 
 - `vefkit lint`: the frontmatter reader accepts list items that start at the
   margin, a comment after a quoted value, and text that starts or ends on a line
-  below its key. `skill/frontmatter` reported them as errors. By @mehmetalikaner in #PR.
+  below its key. `skill/frontmatter` reported them as errors. By @mehmetalikaner in #277.
 
 ## [0.2.1] - 2026-12-27
 
