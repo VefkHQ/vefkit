@@ -23,6 +23,7 @@ npm install -g @vefkhq/vefkit
 | Keep Claude Code sessions as Markdown pages | [guide](docs/guides/keep-claude-code-sessions.md) |
 | Check a folder, or old transcripts, for API keys and tokens | `npx @vefkhq/vefkit scan .` ([guide](docs/guides/scan-ai-transcripts-for-api-keys.md)) |
 | Check `CLAUDE.md`, `AGENTS.md`, skills and `.mcp.json` | `npx @vefkhq/vefkit lint` ([guide](docs/guides/lint-claude-md-and-agents-md.md)) |
+| Find mistakes in a project's `.mcp.json` | [guide](docs/guides/check-mcp-json.md) |
 | Find where your agents store sessions | `npx @vefkhq/vefkit doctor --sessions` |
 | Block a commit that holds a secret | [pre-commit hook](#block-secrets-at-commit-time) |
 
