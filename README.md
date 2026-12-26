@@ -558,7 +558,7 @@ Detected: private key blocks, AWS access keys, AWS secret access keys, GitHub to
 OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, Stripe live keys, npm
 tokens, PyPI API tokens, crates.io API tokens, Doppler tokens, RubyGems.org API keys, Cloudflare API tokens, Twilio API key SIDs, Telegram bot tokens, OpenRouter keys, Replicate tokens, Hugging Face tokens, SendGrid keys, Groq API keys, JWTs, passwords inside
 URLs, passwords in `curl -u user:password` commands, `Authorization: Bearer`
-headers, GitLab access tokens, Grafana service account tokens, DigitalOcean tokens, age secret keys, and hard-coded
+headers, GitLab access tokens, Grafana service account tokens, DigitalOcean tokens, age secret keys, Azure Storage account keys in connection strings, and hard-coded
 `api_key = "…"` style assignments. Obvious placeholders (`your_api_key`,
 `<token>`, `xxxx…`) are ignored, and so are vendor sample keys such as
 `AKIAIOSFODNN7EXAMPLE` (see [Allow patterns](#allow-patterns-and-the-sample-filter)). So are values of such assignments that point
@@ -577,7 +577,11 @@ the three MySQL clients, `kubectl --from-literal` for a name that contains
 `password`, `secret`, `token` or `api_key`, and `aws configure set
 aws_secret_access_key`; `api-key-header`
 finds the value of an `X-API-Key` header. A shell variable (`-p "$PASSWORD"`)
-and `--password-stdin` are not findings.
+and `--password-stdin` are not findings. For the short flags (`-p` of the MySQL
+clients, `-a` of `redis-cli`) the name has to be the command itself: at the
+start of a line, after `;`, `|`, `&`, a quote, `run:` or `RUN`, with `sudo`,
+`env`, a path or `docker exec` in front. A container called `mysql` in
+`docker run --name mysql -p3306:3306` or a file called `mysql.c` is not one.
 
 `basic-auth-header` finds an `Authorization: Basic` value, but only when it is
 valid base64 that decodes to printable `user:password` text with a password of

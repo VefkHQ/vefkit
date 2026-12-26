@@ -11,6 +11,9 @@ release notes can credit its author.
 
 ### Added
 
+- Secret scan detects Azure Storage account keys in connection strings
+  (`azure-storage-key`: `AccountKey=` and an 88-character base64 key); the
+  published key of the storage emulator is not reported. By @mahabub407 in #258.
 - Secret scan detects age secret keys (`age-secret-key`: `AGE-SECRET-KEY-1` and
   58 Bech32 characters). By @mahabub407 in #252.
 - `vefkit lint`: new rule `skill/misspelled-field` (warning) reports a
