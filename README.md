@@ -972,7 +972,7 @@ skill/name-mismatch
 | `skill/too-long` | warning | The body after the frontmatter has more lines than `maxLines` (default 500). | |
 | `skill/frontmatter-whitespace` | off | Trailing whitespace on a frontmatter line, or no newline at the end of `SKILL.md`. | yes |
 | `mcp/invalid-json` | error | `.mcp.json` does not parse; the finding carries the line and column of the first error. | |
-| `mcp/schema` | error | A server has neither `command` nor `url`, a `url` without `type`, an unknown `type`, or a field of the wrong type (`command`, `args`, `env`, `url`, `headers`). | |
+| `mcp/schema` | error | A server has neither `command` nor `url`, a `url` without `type`, an unknown `type`, a field of the wrong type (`command`, `args`, `env`, `url`, `headers`, `timeout`), or a `timeout` under 1,000 ms. | |
 | `mcp/hard-coded-secret` | error | A string in `.mcp.json` (`env`, `headers`, `args` or anywhere else) matches a secret rule. The message names the field and suggests `${VAR}`; the value is never printed. | |
 | `mcp/command-not-found` | warning | A server `command` is not on `PATH`, or a relative command path does not exist. `npx`, `uvx`, `docker` and values with `${VAR}` are not checked. | |
 | `mcp/insecure-url` | warning | A server `url` uses `http://` or `ws://` for a host other than `localhost`, `127.x.x.x`, `[::1]` or `*.localhost`. | |

@@ -43,5 +43,15 @@
     "file": ".mcp.json",
     "line": 8,
     "column": 13
+  },
+  {
+    "file": ".mcp.json",
+    "line": 9,
+    "column": 88
+  },
+  {
+    "file": ".mcp.json",
+    "line": 10,
+    "column": 89
   }
 ]
