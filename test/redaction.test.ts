@@ -32,6 +32,7 @@ function buildSamples(): Record<string, RuleSample> {
   const whole = (line: string): RuleSample => ({ line, secret: line });
   const urlPassword = rep(MIXED, 16);
   const genericValue = rep(MIXED, 24);
+  const azureKey = rep(MIXED + "+/", 86) + "==";
   const discordToken = rep(MIXED + "_-", 68);
   const awsSecret = rep("wJalrXUtnFEMI/K7MDENG+bPxRfiCY", 40);
   const curlPassword = rep(MIXED, 18);
@@ -60,6 +61,7 @@ function buildSamples(): Record<string, RuleSample> {
     "npm-token": whole("npm" + "_" + rep(MIXED, 36)),
     "crates-io-token": whole("ci" + "o" + rep(MIXED, 32)),
     "pypi-token": whole("pypi" + "-" + rep(MIXED, 85)),
+    "azure-storage-key": { line: "AccountName=myaccount;" + "Account" + "Key=" + azureKey, secret: azureKey },
     "age-secret-key": whole("AGE-" + "SECRET-KEY-1" + rep("QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L", 58)),
     "twilio-key": whole("S" + "K" + rep("a1b2c3d4e5f6", 32)),
     "telegram-bot-token": whole("123456789" + ":" + rep(MIXED + "_-", 35)),

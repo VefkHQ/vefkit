@@ -19,6 +19,17 @@ const HEX = "0a1b2c3d4e5f6789";
 const UUID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 /** The Bech32 alphabet in upper case, as age writes its secret keys. */
 const BECH32_UPPER = "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L";
+/** Base64 as an Azure Storage account key uses it. */
+const BASE64 = "aB3dE5gH7jK9mN1pQ+r/St0";
+/**
+ * The published key of the storage emulator's devstoreaccount1 account, put
+ * together from parts: it is public and must not be reported.
+ */
+const AZURITE_KEY = [
+  "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1",
+  "OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K",
+  "1SZFPTOtr/KBHBeksoGMGw==",
+].join("");
 const GIT_SHA = "a1b2c3d4e5f67890123456789abcdef01234567";
 
 export const RULE_SAMPLES: Record<string, RuleSamples> = {
@@ -125,6 +136,20 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
   "npm-token": {
     match: ["npm" + "_" + rep(MIXED, 36)],
     noMatch: ["npm" + "_" + rep(MIXED, 35), "pypi-" + rep(MIXED, 36), UUID],
+  },
+  "azure-storage-key": {
+    match: [
+      "DefaultEndpointsProtocol=https;AccountName=myaccount;" + "Account" + "Key=" + rep(BASE64, 86) + "==;EndpointSuffix=core.windows.net",
+      "Account" + "Key=" + rep(BASE64, 86) + "==",
+    ],
+    noMatch: [
+      "Account" + "Key=" + rep(BASE64, 85) + "==",
+      "Account" + "Key=" + rep(BASE64, 87) + "==",
+      "AccountName=myAccountName;" + "Account" + "Key=myAccountKey",
+      "Account" + "Key=<key>",
+      "AccountName=devstoreaccount1;" + "Account" + "Key=" + AZURITE_KEY,
+      rep(BASE64, 86) + "==",
+    ],
   },
   "age-secret-key": {
     match: ["AGE-" + "SECRET-KEY-1" + rep(BECH32_UPPER, 58)],
@@ -283,12 +308,49 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       "redis-cli -h cache.internal -a " + rep(MIXED, 18) + " ping",
       "mysqldump --user=app --password=" + rep(MIXED, 18) + " shop",
       "wget --user=admin --password=" + rep(MIXED, 18) + " https://files.internal/a",
+      "mysql -u app -p" + rep(MIXED, 18) + " -h db.internal shop",
+      "kubectl create secret generic db --from-literal=password=" + rep(MIXED, 18),
+      "kubectl create secret generic api --from-literal API_TOKEN=" + rep(MIXED, 18),
+      "aws configure set aws_secret_access_key " + rep(MIXED + "/+", 40),
+      // the command after a prompt, sudo, env, a path, docker exec, a pipe or a quote
+      "$ sudo mysql -uroot -p" + rep(MIXED, 18),
+      "env LANG=C /usr/bin/mysqldump -u app -p" + rep(MIXED, 18) + " shop > dump.sql",
+      "docker exec -i db mysql -uroot -p" + rep(MIXED, 18) + " shop < dump.sql",
+      "cat dump.sql | mariadb -u app -p" + rep(MIXED, 18) + " shop",
+      "cd /srv && redis-cli -a " + rep(MIXED, 18) + " ping",
+      `{"command":"mysql -u app -p${rep(MIXED, 18)} shop"}`,
+      "ssh db 'mysqldump -u app -p" + rep(MIXED, 18) + " shop'",
+      "        run: mysql -h 127.0.0.1 -uroot -p" + rep(MIXED, 18) + " < schema.sql",
+      "  - redis-cli -a " + rep(MIXED, 18) + " flushall",
+      "RUN mysql -uroot -p" + rep(MIXED, 18) + " < /docker-entrypoint-initdb.d/init.sql",
     ],
     noMatch: [
       "docker login -u deploy -p \"$REGISTRY_PASSWORD\" registry.internal",
       "docker login -u deploy --password-stdin registry.internal",
       "sshpass -p <password> ssh deploy@host",
       "mysql --password",
+      // the name is a word of another command, not the command
+      "docker run --name mariadb -p127.0.0.1:3306:3306 mariadb:11",
+      "docker run -d --name mysql -p3306:3306 mysql:8",
+      "tar xf mysql.tgz && install -preserve-context a b",
+      "gcc mysql.c -pthread -o mysql-client",
+      "cp mysql.cnf /etc/mysql/conf.d/ -preserve=mode",
+      "docker run --name redis-cli -a123456789 redis:7",
+      "docker run --name redis-cli -p 6379:6379 -a redis:7-alpine-" + rep(MIXED, 4),
+      "helm install kubectl-proxy --from-literal=password=" + rep(MIXED, 18),
+      // the flag belongs to the next command
+      "mysql shop < dump.sql; rsync -progress=" + rep(MIXED, 18) + " a b",
+      "mysql -u app shop | grep -pattern_" + rep(MIXED, 12),
+      "git commit -m 'mysql -password docs'",
+      "systemctl status mysql -pager=less",
+      "docker run -d --name mysql -p13306:3306 -e TZ=UTC mysql:8",
+      "mysql -u app -p shop_database",
+      "mysql -u app -P 3306000 -h db.internal",
+      "mysql --port=3306000 --protocol=tcp_only",
+      "kubectl create configmap app --from-literal=region=" + rep(MIXED, 18),
+      "kubectl create secret generic db --from-literal=password=$DB_PASSWORD",
+      "aws configure set region eu-central-1",
+      "aws configure set aws_secret_access_key <your secret key>",
       "redis-cli -a",
       UUID,
     ],

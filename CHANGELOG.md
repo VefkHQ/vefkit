@@ -11,6 +11,9 @@ release notes can credit its author.
 
 ### Added
 
+- Secret scan detects Azure Storage account keys in connection strings
+  (`azure-storage-key`: `AccountKey=` and an 88-character base64 key); the
+  published key of the storage emulator is not reported. By @mahabub407 in #258.
 - Secret scan detects age secret keys (`age-secret-key`: `AGE-SECRET-KEY-1` and
   58 Bech32 characters). By @mahabub407 in #252.
 - `vefkit lint`: new rule `skill/misspelled-field` (warning) reports a
@@ -65,6 +68,11 @@ release notes can credit its author.
   valid base64 of `user:password`. The decoded text is never printed; the
   samples that documentation uses are not findings. A value that the check of
   approved commands in a Claude settings file also sees is reported once.
+- `command-password` also finds `mysql -pPASSWORD` (and `mysqldump`,
+  `mariadb`), `kubectl --from-literal=password=…` for a name that contains
+  `password`, `secret`, `token` or `api_key`, and `aws configure set
+  aws_secret_access_key`.
+- Verbose archive output names the line that stopped JSONL session conversion. By @IrisBud in #260.
 
 ### Changed
 

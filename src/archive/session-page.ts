@@ -14,19 +14,25 @@ export function sessionHeaders(format: SessionFormat = "claude-code") {
   };
 }
 
-export class SessionSkip extends Error {}
+export class SessionSkip extends Error {
+  constructor(message: string, readonly line?: number) {
+    super(message);
+  }
+}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function* sessionRecords(lines: Iterable<string>): Generator<unknown> {
+  let lineNumber = 0;
   for (const line of lines) {
+    lineNumber++;
     if (!line.trim()) continue;
     try {
       yield JSON.parse(line);
     } catch {
-      throw new SessionSkip("invalid or incomplete session JSONL");
+      throw new SessionSkip("invalid or incomplete session JSONL", lineNumber);
     }
   }
 }

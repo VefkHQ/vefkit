@@ -377,3 +377,16 @@ test("omits non-conversation payloads and uses a neutral title without a prompt"
   assert.equal(entry.date, "2026-01-02T00:00:00.000Z");
   assert.equal(entry.title, "Untitled session");
 });
+
+test("verbose skips locate malformed JSONL without splitting the summary or exposing content", t => {
+  const { run, garden, lines } = setup(t);
+  writeFileSync(path.join(garden, "third.jsonl"), user("hello") + "\n\n{private-marker");
+  writeFileSync(path.join(garden, "first.jsonl"), "{private-marker\n");
+  const result = run({ dryRun: true, verbose: true });
+  const reason = "invalid or incomplete session JSONL";
+  assert.deepEqual(result.plans[0]!.coverage?.skipReasons, { [reason]: 2 });
+  assert.ok(lines.some(line => line.includes("third.jsonl") && line.includes(`(${reason}, line 3)`)));
+  assert.ok(lines.some(line => line.includes("first.jsonl") && line.includes(`(${reason}, line 1)`)));
+  assert.ok(lines.some(line => line.includes(`skipped sessions: 2 ${reason}`)));
+  assert.ok(!lines.join("\n").includes("private-marker"));
+});

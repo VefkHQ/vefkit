@@ -35,6 +35,18 @@ test("detects a newer GitLab token, including the part after the dot", () => {
   assert.ok(findings[0]!.preview.endsWith(`(${secret.length} chars)`), findings[0]!.preview);
 });
 
+test("reports the key of an Azure Storage connection string, not the account name", () => {
+  const key = rep(MIXED + "+/", 86) + "==";
+  const text = "first line\n" + "DefaultEndpointsProtocol=https;AccountName=myaccount;" + "Account" + "Key=" + key + ";EndpointSuffix=core.windows.net";
+  const findings = scanText(text);
+  assert.equal(findings.length, 1, JSON.stringify(findings));
+  assert.equal(findings[0]!.rule, "azure-storage-key");
+  assert.equal(findings[0]!.line, 2);
+  assert.equal(findings[0]!.preview, `${"*".repeat(8)} (${key.length} chars)`);
+  assert.ok(!findings[0]!.preview.includes("myaccount"));
+  assert.match(findings[0]!.rotate ?? "", /^https:\/\/learn\.microsoft\.com\//);
+});
+
 test("detects a password inside a URL", () => {
   const findings = scanText(`DATABASE_URL=postgres://admin:${rep(MIXED, 12)}@db.internal:5432/app`);
   assert.deepEqual(findings.map((f) => f.rule), ["url-credentials"]);
