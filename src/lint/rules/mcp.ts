@@ -69,11 +69,11 @@ function stringMap(file: LintFile, entry: JsonMember | undefined, name: string, 
 export const mcpSchema: LintRule = {
   id: "mcp/schema",
   severity: "error",
-  description: "A server entry has neither command nor url, or a field has the wrong type",
+  description: "A server entry has neither command nor url, a field has the wrong type, or timeout is under 1000 ms",
   rationale:
     "A server entry needs a command (stdio) or a url with a type; a url without a type is an error and the server does not start.",
   source: "https://code.claude.com/docs/en/mcp",
-  checkedAt: "2026-12-22",
+  checkedAt: "2026-12-26",
   kinds: MCP,
   check(file) {
     const root = tree(file);
@@ -127,6 +127,14 @@ export const mcpSchema: LintRule = {
       }
       stringMap(file, get("env"), "env", findings);
       stringMap(file, get("headers"), "headers", findings);
+      const timeout = get("timeout");
+      if (timeout) {
+        if (timeout.value.type !== "number") {
+          findings.push(at(file, timeout.value.start, `"timeout" must be a number in milliseconds (at least 1000), not ${describe(timeout.value)}`));
+        } else if (timeout.value.value < 1000) {
+          findings.push(at(file, timeout.value.start, `"timeout" must be in milliseconds and at least 1000, got ${timeout.value.value}`));
+        }
+      }
     }
     return findings.sort((a, b) => a.line - b.line || (a.column ?? 1) - (b.column ?? 1));
   },

@@ -323,6 +323,13 @@
                 "array"
               ]
             },
+            "mcp/unpinned-package": {
+              "description": "A server is started with npx, pnpx, bunx or uvx and a package without an exact version, so each start may run new code. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
             "settings/hook-schema": {
               "description": "A hook has an unknown event name or type, a missing required field, or a value of the wrong type, so it does not run. Default: error.",
               "type": [
@@ -332,6 +339,13 @@
             },
             "settings/hook-command-not-found": {
               "description": "A hook command is a path in the project that does not exist (names on PATH and absolute paths are not checked). Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "settings/ignored-permission": {
+              "description": "permissions.defaultMode is not a documented mode, or is auto or bypassPermissions in a project or local settings file, which Claude Code ignores. Default: warning.",
               "type": [
                 "string",
                 "array"

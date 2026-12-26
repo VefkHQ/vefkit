@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "bare": { "command": "npx", "args": ["-y", "@example/mcp-server"] },
+    "latest": { "command": "npx", "args": ["-y", "example-mcp@latest", "--port", "3000"] },
+    "range": { "command": "bunx", "args": ["example-mcp@^1.2.0"] },
+    "flag": { "command": "npx", "args": ["--package", "@example/tools", "serve"] },
+    "uv": { "command": "uvx", "args": ["example-mcp-server", "--stdio"] },
+    "uv-from": { "command": "uvx", "args": ["--from", "example-tools>=1.0", "serve"] },
+    "windows": { "command": "C:\\Program Files\\nodejs\\npx.cmd", "args": ["-y", "example-mcp"] }
+  }
+}
