@@ -245,6 +245,17 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://cloud.digitalocean.com/account/api/tokens",
   },
   {
+    // Doppler documents seven kinds (ct, pt, st, sa, said, scim and audit) with a
+    // 40-44 character alphanumeric body; a service token may carry a config name
+    // (2-35 of a-z, 0-9, - and _) and a dot after the prefix:
+    // https://docs.doppler.com/reference/auth-token-formats
+    id: "doppler-token",
+    description: "Doppler token",
+    regex: /\bdp\.(?:(?:ct|pt|said|scim|audit|sa)\.|st\.(?:[a-z0-9_-]{2,35}\.)?)[A-Za-z0-9]{40,44}\b/g,
+    previewPrefix: "dp.",
+    rotate: "https://docs.doppler.com/docs/service-tokens",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.

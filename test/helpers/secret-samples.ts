@@ -184,6 +184,25 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     match: ["dop_v1_" + rep("0a1b2c3d4e5f6789", 64), "doo_v1_" + rep("0a1b2c3d4e5f6789", 64), "dor_v1_" + rep("0a1b2c3d4e5f6789", 64)],
     noMatch: ["dop_v1_" + rep("0a1b2c3d4e5f6789", 63), "dox_v1_" + rep("0a1b2c3d4e5f6789", 64), rep("0a1b2c3d4e5f6789", 64)],
   },
+  "doppler-token": {
+    match: [
+      "dp" + ".ct." + rep(MIXED, 40),
+      "dp" + ".pt." + rep(MIXED, 41),
+      "dp" + ".st." + rep(MIXED, 42),
+      "dp" + ".st." + "prod-eu_1." + rep(MIXED, 43),
+      "dp" + ".sa." + rep(MIXED, 44),
+      "dp" + ".said." + rep(MIXED, 40),
+      "dp" + ".scim." + rep(MIXED, 41),
+      "dp" + ".audit." + rep(MIXED, 42),
+    ],
+    noMatch: [
+      "dp" + ".ct." + rep(MIXED, 39),
+      "dp" + ".ct." + rep(MIXED, 45),
+      "dp" + ".xx." + rep(MIXED, 40),
+      "x" + "dp" + ".ct." + rep(MIXED, 40),
+      UUID,
+    ],
+  },
   "curl-user-password": {
     match: ["curl -u " + "admin:" + rep(MIXED, 18) + " https://api.internal/v1/jobs"],
     noMatch: [
