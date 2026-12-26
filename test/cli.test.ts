@@ -162,6 +162,38 @@ test("every command prints its own usage for --help and exits 0", async () => {
   }
 });
 
+test("help <command> prints exactly the same usage as <command> --help", async () => {
+  for (const command of commands) {
+    output.length = 0;
+    assert.equal(await main([command.name, "--help"]), 0, command.name);
+    const expected = [...output];
+    output.length = 0;
+    assert.equal(await main(["help", command.name]), 0, command.name);
+    assert.deepEqual(output, expected, command.name);
+    assert.deepEqual(errors, []);
+  }
+});
+
+test("help with an unknown command uses the same error, hint and exit code", async () => {
+  for (const name of ["scna", "zzz"]) {
+    errors.length = 0;
+    assert.equal(await main([name]), 2);
+    const expected = [...errors];
+    errors.length = 0;
+    assert.equal(await main(["help", name]), 2);
+    assert.deepEqual(errors, expected);
+    assert.deepEqual(output, []);
+  }
+});
+
+test("help redacts secret-shaped unknown command names", async () => {
+  const fake = "ghp" + "_" + "aB3d".repeat(9);
+  assert.equal(await main(["help", fake]), 2);
+  assert.equal(errors.some((line) => line.includes(fake)), false);
+  assert.equal(errors.length, 1);
+  assert.deepEqual(output, []);
+});
+
 // The same smoke test CI runs after the build. Without a build there is nothing to run.
 test("the built CLI runs as a program", { skip: existsSync("dist/cli.js") ? false : "dist/ is not built" }, () => {
   // main() must run here, where the file is the entry point, and not when a test imports it

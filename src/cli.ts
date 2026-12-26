@@ -36,12 +36,14 @@ function help(): string {
 
 export async function main(argv: string[]): Promise<number> {
   setRedactionRules();
-  const [name, ...rest] = argv;
-  if (!name || name === "-h" || name === "--help" || name === "help") {
+  const [first, ...rest] = argv;
+  const commandHelp = first === "help" && rest.length > 0;
+  const name = commandHelp ? rest[0] : first;
+  if (!name || (!commandHelp && (name === "-h" || name === "--help" || name === "help"))) {
     console.log(help());
     return 0;
   }
-  if (name === "-V" || name === "--version") {
+  if (!commandHelp && (name === "-V" || name === "--version")) {
     console.log(version());
     return 0;
   }
@@ -54,6 +56,10 @@ export async function main(argv: string[]): Promise<number> {
     const hint = suggestion ? `\nDid you mean "${suggestion}"?` : "";
     console.error(redactText(`vefkit: unknown command "${name}"${hint}\n\n${help()}`));
     return 2;
+  }
+  if (commandHelp) {
+    console.log(command.usage);
+    return 0;
   }
   try {
     return await command.run({ argv: rest, cwd: process.cwd(), log: console.log });

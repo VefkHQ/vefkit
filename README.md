@@ -1287,6 +1287,9 @@ The skill lives in `skills/vefkit-archive/`. It is not part of the npm package.
 
 ## Commands and options
 
+Run `vefkit help` for general help, or `vefkit help <command>` for the same
+usage as `vefkit <command> --help`.
+
 ```text
 vefkit archive [options]
   -n, --dry-run          show what would change, write nothing
