@@ -22,6 +22,7 @@ Options:
                             severity, the document each one enforces and the
                             day it was last compared with it
       --format <text|json>  aligned text (default), or JSON with each rule's pattern
+                            and rotate link (null if unavailable)
   -h, --help                show this help`,
 
   options,
@@ -76,6 +77,7 @@ Options:
         id: rule.id,
         description: rule.description,
         pattern: rule.regex.source,
+        rotate: rule.rotate ?? null,
       }));
       log(JSON.stringify(rules, null, 2));
       return 0;

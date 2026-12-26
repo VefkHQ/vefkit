@@ -66,6 +66,7 @@ function buildSamples(): Record<string, RuleSample> {
     "sendgrid-key": whole("SG" + "." + rep(MIXED + "_-", 22) + "." + rep(MIXED + "_-", 43)),
     "groq-key": whole("gsk" + "_" + rep(MIXED, 52)),
     "grafana-token": whole("glsa" + "_" + rep(MIXED, 32) + "_" + "0a1b2c3d"),
+    "rubygems-key": whole("rubygems" + "_" + rep("0a1b2c3d4e5f6789", 48)),
     "digitalocean-token": whole("dop_v1_" + rep("0a1b2c3d4e5f6789", 64)),
     "doppler-token": whole("dp" + ".pt." + rep(MIXED, 40)),
     "curl-user-password": {

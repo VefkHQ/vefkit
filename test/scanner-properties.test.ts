@@ -71,6 +71,7 @@ function buildSamples(): Record<string, Sample> {
     "sendgrid-key": { text: "SG" + "." + rep(MIXED + "_-", 22) + "." + rep(MIXED + "_-", 43) },
     "groq-key": { text: "gsk" + "_" + rep(MIXED, 52) },
     "grafana-token": { text: "glsa" + "_" + rep(MIXED, 32) + "_" + "0a1b2c3d" },
+    "rubygems-key": { text: "rubygems" + "_" + rep("0a1b2c3d4e5f6789", 48) },
     "digitalocean-token": { text: "dop_v1_" + rep("0a1b2c3d4e5f6789", 64) },
     "doppler-token": { text: "dp" + ".st." + "prod." + rep(MIXED, 40) },
     "curl-user-password": { text: "curl -u " + "admin:" + curlPassword + " https://api.internal/v1", secret: curlPassword },

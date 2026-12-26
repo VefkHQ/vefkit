@@ -15,6 +15,7 @@ export interface RuleSamples {
 
 const rep = (chars: string, n: number) => chars.repeat(Math.ceil(n / chars.length)).slice(0, n);
 const MIXED = "aB3dE5gH7jK9mN1pQ";
+const HEX = "0a1b2c3d4e5f6789";
 const UUID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const GIT_SHA = "a1b2c3d4e5f67890123456789abcdef01234567";
 
@@ -177,6 +178,20 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     noMatch: [
       "glsa" + "_" + rep(MIXED, 31) + "_" + "0a1b2c3d",
       "glsa" + "_" + rep(MIXED, 32) + "_" + "0a1b2c",
+      UUID,
+    ],
+  },
+  "rubygems-key": {
+    match: [
+      "rubygems" + "_" + rep(HEX, 48),
+      ":rubygems_api_key: " + "rubygems" + "_" + rep(HEX, 48),
+    ],
+    noMatch: [
+      "rubygems" + "_" + rep(HEX, 47),
+      "rubygems" + "_" + rep(HEX, 49),
+      "rubygems_api_key",
+      "rubygems_mfa_required",
+      rep(HEX, 40),
       UUID,
     ],
   },
