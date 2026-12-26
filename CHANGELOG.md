@@ -11,6 +11,8 @@ release notes can credit its author.
 
 ### Added
 
+- `vefkit rules --format json` includes each secret rule's `rotate` link, or
+  `null` when the rule has none. By @trydavidqix.
 - A `pypi-token` secret rule for PyPI API tokens (`pypi-` followed by 85 or more
   characters), closes #224. By @viftode4 in #232.
 - Secret scan detects Grafana service account tokens (`grafana-token`).
