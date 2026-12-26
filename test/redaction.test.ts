@@ -58,6 +58,7 @@ function buildSamples(): Record<string, RuleSample> {
     "cloudflare-token": whole("cfut_" + rep(MIXED, 40)),
     "npm-token": whole("npm" + "_" + rep(MIXED, 36)),
     "pypi-token": whole("pypi" + "-" + rep(MIXED, 85)),
+    "crates-io-token": whole("ci" + "o" + rep(MIXED, 32)),
     "twilio-key": whole("S" + "K" + rep("a1b2c3d4e5f6", 32)),
     "telegram-bot-token": whole("123456789" + ":" + rep(MIXED + "_-", 35)),
     jwt: whole("eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30)),

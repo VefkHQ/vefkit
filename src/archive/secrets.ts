@@ -245,6 +245,15 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://cloud.digitalocean.com/account/api/tokens",
   },
   {
+    // `cio` and 32 letters and digits with no separator, as crates.io builds
+    // it. The fixed length matters: the bare prefix also starts ordinary words.
+    id: "crates-io-token",
+    description: "crates.io API token",
+    regex: /\bcio[A-Za-z0-9]{32}\b/g,
+    previewPrefix: "cio",
+    rotate: "https://crates.io/settings/tokens",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.
