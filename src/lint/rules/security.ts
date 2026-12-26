@@ -9,7 +9,7 @@ import { positionAt, type FileKind, type LintFile, type LintRule, type RuleFindi
  * the README; a clean result is not proof that a file is safe.
  */
 
-const MARKDOWN: readonly FileKind[] = ["memory", "skill", "doc"];
+const MARKDOWN: readonly FileKind[] = ["memory", "skill", "agent", "doc"];
 const CONFIG: readonly FileKind[] = ["mcp", "settings"];
 const ALL: readonly FileKind[] = [...MARKDOWN, ...CONFIG];
 

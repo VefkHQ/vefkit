@@ -420,3 +420,65 @@ test("the settings rules know the user settings file when HOME is a symlink", ()
     assert.deepEqual([run(real), run(link), run(path.join(dir, "other"))], [0, 0, 1], id);
   }
 });
+
+function agentFindings(text: string) {
+  const rule = LINT_RULES.find((r) => r.id === "agent/frontmatter")!;
+  const file = { abs: path.resolve("/p/.claude/agents/a.md"), rel: ".claude/agents/a.md", kind: "agent" as const, text, lines: text.split(/\r\n|\r|\n/) };
+  return runRules([file], { rules: {} }, [rule], FIXTURE_ENV).map((f) => [f.severity, f.line, f.message] as const);
+}
+const agent = (...lines: string[]) => ["---", "name: a", "description: Reviews code", ...lines, "---", "body", ""].join("\n");
+
+test("agent/frontmatter reports the file of issue 221: the missing name with its typo, the description and tools", () => {
+  assert.deepEqual(agentFindings("---\nnme: reviewer\ntools: 5\n---\nReview the diff.\n"), [
+    ["error", 1, 'frontmatter has no "description"'],
+    ["error", 2, 'frontmatter has no "name": "nme" is not a known field; did you mean "name"?'],
+    ["error", 3, '"tools" must be a comma-separated text or a list, not a number'],
+  ]);
+});
+
+test("agent/frontmatter names a misspelled field as a warning and leaves other fields alone", () => {
+  for (const [typed, known] of [["max_turns", "maxTurns"], ["permission-mode", "permissionMode"], ["disallowed-tools", "disallowedTools"], ["Tools", "tools"], ["mcp_servers", "mcpServers"]]) {
+    assert.deepEqual(agentFindings(agent(`${typed}: x`)), [["warning", 4, `"${typed}" is not a known field; did you mean "${known}"?`]]);
+  }
+  for (const line of ["mode: strict", "team: platform", "version: 2", "license: MIT", "metadata:\n  a: b", "model: any-new-model"]) assert.deepEqual(agentFindings(agent(line)), [], line);
+  // the known field is set too, so the other one is somebody's own
+  assert.deepEqual(agentFindings(agent("color: red", "colour: red")), []);
+});
+
+test("agent/frontmatter tells a tool list from other values", () => {
+  for (const value of ["Read, Grep", "Read", '"5"', "[Read, Grep]", "[]", "", "\n  - Read", "\n- Read\n- Grep", "# all\n  # of them\n  - Read", "|\n  Read", "\n  Read, Grep"]) {
+    assert.deepEqual(agentFindings(agent(`tools: ${value}`)), [], JSON.stringify(value));
+  }
+  for (const [value, type] of [["5", "a number"], ["true", "true or false"], ["{ Read: true }", "a map"], ["\n  Read: true", "a map"]]) {
+    for (const key of ["tools", "disallowedTools"]) {
+      assert.deepEqual(agentFindings(agent(`${key}: ${value}`)), [["error", 4, `"${key}" must be a comma-separated text or a list, not ${type}`]]);
+    }
+  }
+});
+
+test("agent/frontmatter checks the mode and the names Claude Code skips", () => {
+  for (const mode of ["default", "acceptEdits", "auto", "dontAsk", "bypassPermissions", "plan", "manual"]) assert.deepEqual(agentFindings(agent(`permissionMode: ${mode}`)), []);
+  for (const mode of ["readOnly", "[plan]"]) assert.match(agentFindings(agent(`permissionMode: ${mode}`))[0]![2], /^"permissionMode" is not a documented mode \(default, /);
+  const named = (name: string) => agentFindings(`---\nname: ${name}\ndescription: d\n---\n`).map((f) => f[2]);
+  assert.deepEqual(named("n".repeat(256)), []);
+  assert.deepEqual(named("n".repeat(257)), ["name is 257 characters, over the limit of 256"]);
+  for (const empty of ["", "~", "null", "# todo", '""']) assert.deepEqual(named(empty), ['"name" is empty'], empty);
+  assert.deepEqual(named("\n  below"), []);
+  assert.deepEqual(agentFindings(agent("permissionMode: # later")), []);
+  assert.match(named("-a")[0]!, /starts with "-"/);
+  assert.match(named("a:b")[0]!, /contains ":"/);
+});
+
+test("agent/frontmatter leaves documentation beside the agents alone", () => {
+  for (const text of ["# Agents\n", "", "\n\n# Agents\n", "---\ntitle: Notes\n---\n", "\n---\ntitle: Notes\n---\n"]) assert.deepEqual(agentFindings(text), [], JSON.stringify(text));
+  const late = agentFindings("\r\n\r\n---\r\nname: a\r\ndescription: d\r\n---\r\n");
+  assert.deepEqual(late.map((f) => [f[0], f[1]]), [["error", 3]]);
+});
+
+test("agent/frontmatter shows one problem of an unreadable block and never the text of a line", () => {
+  assert.deepEqual(agentFindings(agent(FAKE_TOKEN, `x ${FAKE_TOKEN}`)), [["error", 4, 'not a "key: value" line']]);
+  const everywhere = [`name: ":${FAKE_TOKEN}"`, `description: d`, `tools: ${FAKE_TOKEN}`, `permissionMode: ${FAKE_TOKEN}`, `${FAKE_TOKEN}: 1`, `${FAKE_TOKEN}: 1`];
+  const found = agentFindings(["---", ...everywhere, "---", ""].join("\n"));
+  assert.ok(found.length >= 3);
+  assert.ok(found.every((f) => !f[2].includes(FAKE_TOKEN)));
+});

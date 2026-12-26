@@ -975,6 +975,7 @@ skill/name-mismatch
 | `skill/broken-link` | error | A relative link, or a bundled file named in inline code (`scripts/…`, `references/…`, `assets/…`), does not exist. | |
 | `skill/too-long` | warning | The body after the frontmatter has more lines than `maxLines` (default 500). | |
 | `skill/frontmatter-whitespace` | off | Trailing whitespace on a frontmatter line, or no newline at the end of `SKILL.md`. | yes |
+| `agent/frontmatter` | error | A subagent in `.claude/agents/`: the frontmatter cannot be read, `name` or `description` is missing or empty, the `name` is one Claude Code skips (starts with `-`, contains `:`, over 256 characters), `tools` or `disallowedTools` is not text or a list, or `permissionMode` is not a documented mode. A misspelled optional field, such as `max_turns` for `maxTurns`, is only a warning. | |
 | `mcp/invalid-json` | error | `.mcp.json` does not parse; the finding carries the line and column of the first error. | |
 | `mcp/schema` | error | A server has neither `command` nor `url`, a `url` without `type`, an unknown `type`, a field of the wrong type (`command`, `args`, `env`, `url`, `headers`, `timeout`), or a `timeout` under 1,000 ms. | |
 | `mcp/hard-coded-secret` | error | A string in `.mcp.json` (`env`, `headers`, `args` or anywhere else) matches a secret rule. The message names the field and suggests `${VAR}`; the value is never printed. | |
@@ -1027,6 +1028,18 @@ Notes on the skill rules:
 - `skill/vague-description` looks for trigger wording such as "Use when",
   "before", "after" or "asks", or a `when_to_use` field. It is a hint, not a
   judgement of the text.
+
+Notes on the subagent rule:
+
+- The fields and the reasons why Claude Code skips a file follow the
+  [Claude Code subagents page](https://code.claude.com/docs/en/sub-agents),
+  checked on 2026-12-26. `model` is not checked against a list, and an unknown
+  field that is not close to a known one is left alone.
+- Claude Code treats Markdown without frontmatter in that folder, such as a
+  `README.md`, as documentation, so it is not reported. Neither is frontmatter
+  that has no subagent field at all.
+- When the frontmatter cannot be read, only the first problem is shown.
+- Agents of plugins (`agents/` outside a `.claude` folder) are not checked.
 
 Notes on the `.mcp.json` rules:
 

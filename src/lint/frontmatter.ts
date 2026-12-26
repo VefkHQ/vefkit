@@ -56,6 +56,15 @@ function unquote(raw: string): { value: string; quoted: boolean } | null {
   return { value: inner.replace(/\\(["\\/])/g, "$1").replace(/\\n/g, "\n").replace(/\\t/g, "\t"), quoted: true };
 }
 
+/** The text in the lines below a key without a value of its own: "" when there is none, null when they hold a map or list. */
+function textBelow(block: readonly string[]): string | null {
+  const lines = block.map((line) => line.trim()).filter((line) => line !== "" && !line.startsWith("#"));
+  if (lines.length === 0) return "";
+  if (/^["']/.test(lines[0]!)) return unquote(lines.join(" "))?.value ?? null;
+  if (/^(?:[[{|>&*!%@`?]|-(?:\s|$))/.test(lines[0]!) || lines.some((line) => /:(?:\s|$)/.test(line))) return null;
+  return lines.map((line) => line.replace(/\s+#.*$/, "")).join(" ");
+}
+
 /** Reads the frontmatter of a Markdown file, or returns null when the file does not start with `---`. */
 export function parseFrontmatter(text: string): Frontmatter | null {
   const lines = splitLines(text.replace(/^\uFEFF/, " "));
@@ -99,9 +108,10 @@ export function parseFrontmatter(text: string): Frontmatter | null {
     }
     seen.set(key, lineNumber);
     result.keys.add(key);
-    // the indented lines that belong to this key
+    // the indented lines that belong to this key; the items of a list may also start at the margin
+    const nested = /^[ \t]*(?:#.*)?$/.test(match[2] ?? "");
     let next = i + 1;
-    while (next < end && (lines[next]!.text.trim() === "" || /^[ \t]/.test(lines[next]!.text))) next++;
+    while (next < end && (lines[next]!.text.trim() === "" || /^[ \t]/.test(lines[next]!.text) || (nested && /^-(?:[ \t]|$)/.test(lines[next]!.text)))) next++;
     const block = lines.slice(i + 1, next).map((entry) => entry.text);
     block.forEach((entry, offset) => {
       if (/^ *\t/.test(entry) && entry.trim()) {
@@ -109,7 +119,7 @@ export function parseFrontmatter(text: string): Frontmatter | null {
       }
     });
     while (block.length && block[block.length - 1]!.trim() === "") block.pop();
-    const rest = (match[2] ?? "").replace(/\s+#.*$/, (comment) => (/^["']/.test(match[2]!) ? comment : "")).trimEnd();
+    let rest = nested ? "" : (match[2] ?? "").replace(/\s+#.*$/, (comment) => (/^["']/.test(match[2]!) ? comment : "")).trimEnd();
 
     if (/^[|>][+-]?\d?$/.test(rest)) {
       const indent = Math.min(...block.filter((entry) => entry.trim()).map((entry) => /^ */.exec(entry)![0].length));
@@ -117,12 +127,21 @@ export function parseFrontmatter(text: string): Frontmatter | null {
       const value = rest[0] === "|" ? body.join("\n") : body.join(" ").replace(/ {2,}/g, "\n");
       result.entries.push({ key, value: value.trim(), line: lineNumber });
     } else if (rest === "") {
-      // a nested map or list (allowed-tools, metadata, hooks): kept, not read
-      result.entries.push({ key, value: block.length ? null : "", line: lineNumber });
+      // text that starts on the next line, or a nested map or list (allowed-tools, metadata, hooks): kept, not read
+      result.entries.push({ key, value: textBelow(block), line: lineNumber });
     } else if (/^[[{]/.test(rest)) {
       result.entries.push({ key, value: null, line: lineNumber });
     } else {
-      const parsed = unquote(rest);
+      let parsed = unquote(rest);
+      if (!parsed) {
+        // a comment after the closing quote
+        const uncommented = /^("(?:\\.|[^"\\])*"|'(?:''|[^'])*')\s+#/.exec(rest)?.[1];
+        parsed = uncommented ? unquote(uncommented) : null;
+        if (uncommented && parsed) rest = uncommented;
+      }
+      // or the quote closes on a later indented line
+      const folded = parsed === null && block.length > 0;
+      if (folded) parsed = unquote([rest, ...block.map((entry) => entry.trim())].join(" "));
       if (!parsed) {
         result.problems.push({ line: lineNumber, message: `the quoted value of "${key}" is not closed on its line` });
       } else if (!parsed.quoted && /^[&*!%@`]|: /.test(rest)) {
@@ -135,7 +154,7 @@ export function parseFrontmatter(text: string): Frontmatter | null {
         const continued = parsed.quoted ? [] : block.map((entry) => entry.trim()).filter(Boolean);
         const valueStart = start + line.indexOf(rest, match[1]!.length + 1) + (parsed.quoted ? 1 : 0);
         const entry: FrontmatterEntry = { key, value: [parsed.value, ...continued].join(" "), line: lineNumber };
-        if (!continued.length) entry.range = { start: valueStart, end: valueStart + rest.length - (parsed.quoted ? 2 : 0) };
+        if (!continued.length && !folded) entry.range = { start: valueStart, end: valueStart + rest.length - (parsed.quoted ? 2 : 0) };
         result.entries.push(entry);
       }
     }

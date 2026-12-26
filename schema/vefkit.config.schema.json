@@ -274,6 +274,13 @@
                 "array"
               ]
             },
+            "agent/frontmatter": {
+              "description": "A subagent file has no name or description, frontmatter that cannot be read, a misspelled field, or a wrong value in tools, disallowedTools or permissionMode. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
             "mcp/invalid-json": {
               "description": ".mcp.json is not valid JSON, so no server in it loads. Default: error.",
               "type": [

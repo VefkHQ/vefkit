@@ -61,7 +61,7 @@ test("classify knows the agent files and nothing else", () => {
     "CLAUDE.md": "memory", "packages/api/CLAUDE.md": "memory", "CLAUDE.local.md": "memory", "AGENTS.md": "memory",
     "skills/review/SKILL.md": "skill", ".mcp.json": "mcp",
     ".claude/settings.json": "settings", ".claude/settings.local.json": "settings",
-    ".claude/commands/deploy.md": "doc", ".claude/agents/a/b.md": "doc",
+    ".claude/commands/deploy.md": "doc", ".claude/agents/a/b.md": "agent",
     ".claude/settings.json.bak": null, ".claude/hooks/run.sh": null, ".claude": null, "docs/claude.md": null,
     "README.md": null, "mcp.json": null, "sub/.claude/settings/settings.json": null,
   });

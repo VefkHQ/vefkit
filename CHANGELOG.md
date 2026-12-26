@@ -15,6 +15,16 @@ release notes can credit its author.
   sessions can be read by the group or by other users of the machine, and
   prints the `chmod` command that closes them. It reads mode bits only, changes
   nothing, keeps exit code 0 and is skipped on Windows.
+- `vefkit lint`: new rule `agent/frontmatter` (error) reports a subagent file in
+  `.claude/agents/` that Claude Code skips or reads differently than written: a
+  missing `name` or `description`, a wrong `tools` value, an unknown
+  `permissionMode`, or a misspelled field (closes #221). By @mehmetalikaner in #PR.
+
+### Fixed
+
+- `vefkit lint`: the frontmatter reader accepts list items that start at the
+  margin, a comment after a quoted value, and text that starts or ends on a line
+  below its key. `skill/frontmatter` reported them as errors. By @mehmetalikaner in #PR.
 
 ## [0.2.1] - 2026-12-27
 

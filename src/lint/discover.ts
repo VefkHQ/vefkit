@@ -21,7 +21,8 @@ export function classify(rel: string): FileKind | null {
   const claude = segments.lastIndexOf(".claude");
   if (claude < 0 || claude === segments.length - 1) return null;
   if (claude === segments.length - 2 && SETTINGS_NAMES.has(name)) return "settings";
-  return name.toLowerCase().endsWith(".md") ? "doc" : null;
+  if (!name.toLowerCase().endsWith(".md")) return null;
+  return segments[claude + 1] === "agents" && claude + 1 < segments.length - 1 ? "agent" : "doc";
 }
 
 export interface Discovery {

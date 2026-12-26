@@ -33,6 +33,48 @@ test("broken quotes produce a problem on the key line and no value", () => {
   }
 });
 
+test("list items at the margin, a comment after a quote and a quote over two lines are read", () => {
+  const text = ["---", 'name: "sample" # shown in the list', 'description: "first', '  second"', "allowed-tools:", "- Read", "- Grep", "license: MIT", "---"].join("\n");
+  const result = parseFrontmatter(text);
+  assert.ok(result);
+  assert.deepEqual(result.problems, []);
+  assert.deepEqual(result.entries.map(({ key, value, line }) => [key, value, line]), [
+    ["name", "sample", 2],
+    ["description", "first second", 3],
+    ["allowed-tools", null, 5],
+    ["license", "MIT", 8],
+  ]);
+  // --fix writes into this range: it must hold the value alone, and not exist for a value over two lines
+  const range = result.entries[0]!.range!;
+  assert.equal(text.slice(range.start, range.end), "sample");
+  assert.equal(result.entries[1]!.range, undefined);
+  // an item without a key that opens a list is still a problem
+  assert.deepEqual(parseFrontmatter("---\nname: a\n- b\n---")!.problems.map((p) => p.line), [3]);
+});
+
+test("text below its key is read, and a map or list there is not taken for text", () => {
+  const read = (lines: string) => {
+    const result = parseFrontmatter(`---\n${lines}\n---`)!;
+    assert.deepEqual(result.problems, [], lines);
+    return result.entries[0]!.value;
+  };
+  for (const [lines, expected] of [
+    ["a:\n  Reviews the diff.", "Reviews the diff."],
+    ["a:\n  Reviews # the code\n  the diff.", "Reviews the diff."],
+    ['a:\n  "Use: after\n  a change"', "Use: after a change"],
+    ["a: # todo", ""],
+    ["a: # todo\n  # later", ""],
+    ["a:\n  b: c", null],
+    ["a:\n  b:\n    - c", null],
+    ['a:\n  "b": c', null],
+    ["a:\n  - b", null],
+    ["a:\n  [b, c]", null],
+    [`a: "d" # it's "ok"`, "d"],
+    ["a: 'it''s' # it's", "it's"],
+  ] as const) assert.equal(read(lines), expected, lines);
+  assert.equal(parseFrontmatter('---\na: "open \\" # x\n---')!.problems.length, 1);
+});
+
 test("BOM and CRLF preserve keys, decoded values and line numbers", () => {
   const text = "---\nname: sample\ndescription: 'it''s here'\n---\n";
   const entries = (input: string) => {

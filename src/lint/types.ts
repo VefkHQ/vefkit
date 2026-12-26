@@ -12,11 +12,12 @@ export type Severity = "error" | "warning";
  * - `skill`: SKILL.md
  * - `mcp`: .mcp.json
  * - `settings`: .claude/settings.json and .claude/settings.local.json
- * - `doc`: any other Markdown file below a .claude folder (commands, agents, rules)
+ * - `agent`: Markdown files below .claude/agents/ (subagents)
+ * - `doc`: any other Markdown file below a .claude folder (commands, rules)
  */
-export type FileKind = "memory" | "skill" | "mcp" | "settings" | "doc";
+export type FileKind = "memory" | "skill" | "mcp" | "settings" | "agent" | "doc";
 
-export const FILE_KINDS: readonly FileKind[] = ["memory", "skill", "mcp", "settings", "doc"];
+export const FILE_KINDS: readonly FileKind[] = ["memory", "skill", "mcp", "settings", "agent", "doc"];
 
 /** Replace the characters from `start` up to `end` (offsets into the file text) with `text`. */
 export interface TextEdit {
