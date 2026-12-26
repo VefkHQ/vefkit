@@ -83,6 +83,9 @@ release notes can credit its author.
   deep: the files past the limit are not loaded) and `mcp/deprecated-transport`
   (`"type": "sse"` in `.mcp.json`; Claude Code documents SSE as deprecated in
   favour of HTTP).
+- `vefkit lint`: new rule `skill/listing-truncated` (warning) reports when the
+  combined `description` and `when_to_use` text exceeds 1,536 characters (closes
+  #254). By @daichunghy in #269.
 
 ### Changed
 

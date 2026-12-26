@@ -23,6 +23,7 @@ import { limit } from "./memory.js";
 export const SKILL_NAME_MAX = 64;
 export const SKILL_DESCRIPTION_MAX = 1024;
 export const SKILL_COMPATIBILITY_MAX = 500;
+export const SKILL_LISTING_MAX = 1536;
 
 /**
  * Frontmatter fields of the Agent Skills specification and of Claude Code
@@ -98,6 +99,34 @@ export const skillFrontmatter: LintRule = {
       });
     }
     return findings.sort((a, b) => a.line - b.line);
+  },
+};
+
+export const listingTruncated: LintRule = {
+  id: "skill/listing-truncated",
+  severity: "warning",
+  description: "The combined description and when_to_use text exceeds 1,536 characters and is truncated in the skill listing",
+  rationale:
+    "Claude Code truncates the combined description and when_to_use text at 1,536 characters in the skill listing; the end of that text is usually what says when to use the skill.",
+  source: "https://code.claude.com/docs/en/skills",
+  checkedAt: "2026-12-26",
+  kinds: SKILL,
+  check(file) {
+    const fm = parseFrontmatter(file.text);
+    if (!fm || fm.endLine === 0) return [];
+    const whenToUse = value(fm, "when_to_use");
+    // A skill without when_to_use is already capped by skill/frontmatter.
+    if (!whenToUse?.value) return [];
+    const description = value(fm, "description");
+    // Docs do not specify a separator, so count the sum of both values directly.
+    const combined = (description?.value?.length ?? 0) + whenToUse.value.length;
+    if (combined <= SKILL_LISTING_MAX) return [];
+    return [
+      {
+        line: whenToUse.line,
+        message: `combined description and when_to_use is ${combined} characters, over the skill listing limit of ${SKILL_LISTING_MAX}`,
+      },
+    ];
   },
 };
 
@@ -290,4 +319,4 @@ export const frontmatterWhitespace: LintRule = {
   },
 };
 
-export const SKILL_RULES: readonly LintRule[] = [skillFrontmatter, misspelledField, nameMismatch, vagueDescription, brokenLink, skillTooLong, frontmatterWhitespace];
+export const SKILL_RULES: readonly LintRule[] = [skillFrontmatter, listingTruncated, misspelledField, nameMismatch, vagueDescription, brokenLink, skillTooLong, frontmatterWhitespace];

@@ -225,6 +225,13 @@
                 "array"
               ]
             },
+            "skill/listing-truncated": {
+              "description": "The combined description and when_to_use text exceeds 1,536 characters and is truncated in the skill listing. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
             "skill/misspelled-field": {
               "description": "A frontmatter field is one or two characters away from a known one, such as allowed_tools for allowed-tools. Default: warning.",
               "type": [
