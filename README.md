@@ -936,7 +936,8 @@ skill/name-mismatch
 | `memory/no-secrets` | error | A credential in a memory file, which every session loads. | |
 | `memory/duplicate-heading` | off | The same heading appears twice at one level of the same section. | |
 | `memory/dead-command` | warning | A command such as `npm run build` names a script that the nearest `package.json` does not have. | |
-| `skill/frontmatter` | error | `SKILL.md` has no frontmatter, the frontmatter cannot be read, `name` or `description` is missing or empty, or the description is over 1,024 characters. | |
+| `skill/frontmatter` | error | `SKILL.md` has no frontmatter, the frontmatter cannot be read, `name` or `description` is missing or empty, the description is over 1,024 characters, or `compatibility` is over 500. | |
+| `skill/misspelled-field` | warning | A frontmatter field is at most two characters away from a known one, such as `allowed_tools` for `allowed-tools` or `user-invokable` for `user-invocable`. Claude Code ignores an unknown field without an error. Fields that are not close to a known one are left alone. | |
 | `skill/name-mismatch` | error | The skill `name` is not kebab-case (lowercase letters, digits, single hyphens, at most 64 characters) or differs from its folder name. | yes |
 | `skill/vague-description` | warning | The description is under 40 characters (`minLength`) or never says when to use the skill. | |
 | `skill/broken-link` | error | A relative link, or a bundled file named in inline code (`scripts/…`, `references/…`, `assets/…`), does not exist. | |

@@ -218,6 +218,13 @@
                 "array"
               ]
             },
+            "skill/misspelled-field": {
+              "description": "A frontmatter field is one or two characters away from a known one, such as allowed_tools for allowed-tools. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
             "skill/name-mismatch": {
               "description": "The skill name must be kebab-case and equal to its folder name. Default: error.",
               "type": [
