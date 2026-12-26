@@ -15,6 +15,7 @@ export interface RuleSamples {
 
 const rep = (chars: string, n: number) => chars.repeat(Math.ceil(n / chars.length)).slice(0, n);
 const MIXED = "aB3dE5gH7jK9mN1pQ";
+const HEX = "0a1b2c3d4e5f6789";
 const UUID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 /** The Bech32 alphabet in upper case, as age writes its secret keys. */
 const BECH32_UPPER = "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L";
@@ -112,6 +113,15 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     match: ["cfk_" + rep(MIXED, 40), "cfut_" + rep(MIXED, 40), "cfat_" + rep(MIXED, 40)],
     noMatch: ["cfut_" + rep(MIXED, 39), "xcfut_" + rep(MIXED, 40), UUID],
   },
+  "crates-io-token": {
+    match: ["ci" + "o" + rep(MIXED, 32)],
+    noMatch: [
+      "ci" + "o" + rep(MIXED, 31),
+      "ci" + "o" + rep(MIXED, 33),
+      "x" + "ci" + "o" + rep(MIXED, 32),
+      UUID,
+    ],
+  },
   "npm-token": {
     match: ["npm" + "_" + rep(MIXED, 36)],
     noMatch: ["npm" + "_" + rep(MIXED, 35), "pypi-" + rep(MIXED, 36), UUID],
@@ -189,6 +199,39 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     noMatch: [
       "glsa" + "_" + rep(MIXED, 31) + "_" + "0a1b2c3d",
       "glsa" + "_" + rep(MIXED, 32) + "_" + "0a1b2c",
+      UUID,
+    ],
+  },
+  "rubygems-key": {
+    match: [
+      "rubygems" + "_" + rep(HEX, 48),
+      ":rubygems_api_key: " + "rubygems" + "_" + rep(HEX, 48),
+    ],
+    noMatch: [
+      "rubygems" + "_" + rep(HEX, 47),
+      "rubygems" + "_" + rep(HEX, 49),
+      "rubygems_api_key",
+      "rubygems_mfa_required",
+      rep(HEX, 40),
+      UUID,
+    ],
+  },
+  "doppler-token": {
+    match: [
+      "dp" + ".ct." + rep(MIXED, 40),
+      "dp" + ".pt." + rep(MIXED, 41),
+      "dp" + ".st." + rep(MIXED, 42),
+      "dp" + ".st." + "prod-eu_1." + rep(MIXED, 43),
+      "dp" + ".sa." + rep(MIXED, 44),
+      "dp" + ".said." + rep(MIXED, 40),
+      "dp" + ".scim." + rep(MIXED, 41),
+      "dp" + ".audit." + rep(MIXED, 42),
+    ],
+    noMatch: [
+      "dp" + ".ct." + rep(MIXED, 39),
+      "dp" + ".ct." + rep(MIXED, 45),
+      "dp" + ".xx." + rep(MIXED, 40),
+      "x" + "dp" + ".ct." + rep(MIXED, 40),
       UUID,
     ],
   },

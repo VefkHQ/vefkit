@@ -20,14 +20,27 @@ test("text output lists every rule once, in aligned columns", async () => {
   }
 });
 
-test("--format json prints the rules with their patterns", async () => {
+test("--format json prints the rules with their patterns and rotate links", async () => {
   const { code, lines } = await run(["--format", "json"]);
   assert.equal(code, 0);
   const parsed: unknown = JSON.parse(lines.join("\n"));
   assert.deepEqual(
     parsed,
-    SECRET_RULES.map((rule) => ({ id: rule.id, description: rule.description, pattern: rule.regex.source })),
+    SECRET_RULES.map((rule) => ({
+      id: rule.id,
+      description: rule.description,
+      pattern: rule.regex.source,
+      rotate: rule.rotate ?? null,
+    })),
   );
+});
+
+test("JSON rotate links are explicit for GitHub tokens and rules without a link", async () => {
+  const { code, lines } = await run(["--format", "json"]);
+  assert.equal(code, 0);
+  const parsed = JSON.parse(lines.join("\n")) as { id: string; rotate: string | null }[];
+  assert.equal(parsed.find((rule) => rule.id === "github-token")?.rotate, "https://github.com/settings/tokens");
+  assert.equal(parsed.find((rule) => rule.id === "jwt")?.rotate, null);
 });
 
 test("an unknown format is a usage error", async () => {

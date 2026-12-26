@@ -57,6 +57,7 @@ function buildSamples(): Record<string, RuleSample> {
     "stripe-key": whole("sk_" + "live_" + rep(MIXED, 24)),
     "cloudflare-token": whole("cfut_" + rep(MIXED, 40)),
     "npm-token": whole("npm" + "_" + rep(MIXED, 36)),
+    "crates-io-token": whole("ci" + "o" + rep(MIXED, 32)),
     "pypi-token": whole("pypi" + "-" + rep(MIXED, 85)),
     "age-secret-key": whole("AGE-" + "SECRET-KEY-1" + rep("QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L", 58)),
     "twilio-key": whole("S" + "K" + rep("a1b2c3d4e5f6", 32)),
@@ -67,6 +68,8 @@ function buildSamples(): Record<string, RuleSample> {
     "sendgrid-key": whole("SG" + "." + rep(MIXED + "_-", 22) + "." + rep(MIXED + "_-", 43)),
     "groq-key": whole("gsk" + "_" + rep(MIXED, 52)),
     "grafana-token": whole("glsa" + "_" + rep(MIXED, 32) + "_" + "0a1b2c3d"),
+    "rubygems-key": whole("rubygems" + "_" + rep("0a1b2c3d4e5f6789", 48)),
+    "doppler-token": whole("dp" + ".pt." + rep(MIXED, 40)),
     "digitalocean-token": whole("dop_v1_" + rep("0a1b2c3d4e5f6789", 64)),
     "curl-user-password": {
       line: "curl -u " + "admin:" + curlPassword + " https://api.internal/v1/jobs",
