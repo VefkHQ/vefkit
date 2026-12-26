@@ -12,7 +12,7 @@ release notes can credit its author.
 ### Added
 
 - `vefkit rules --format json` includes each secret rule's `rotate` link, or
-  `null` when the rule has none. By @trydavidqix.
+  `null` when the rule has none. By @trydavidqix in #248.
 - `vefkit lint`: new rule `skill/misspelled-field` (warning) reports a
   `SKILL.md` frontmatter field that is at most two characters away from a known
   one, such as `allowed_tools` for `allowed-tools`. Claude Code ignores an
