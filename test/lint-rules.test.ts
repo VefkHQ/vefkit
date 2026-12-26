@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -343,4 +343,30 @@ test("settings/hook-command-not-found names the path and never the rest of the c
   assert.deepEqual(settingsFindings(id, hook("./a.sh"), { env: { HOME: path.resolve("/p") } }), []);
   // Windows starts a.exe for ./a
   assert.deepEqual(settingsFindings(id, hook("./a", { args: [] }), { platform: "win32", exists: (abs) => abs.endsWith("a.exe") }), []);
+});
+
+test("skill/frontmatter reports a compatibility text over 500 characters", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-lint-"));
+  mkdirSync(path.join(dir, "skills", "pdf"), { recursive: true });
+  const skill = (length: number) =>
+    `---\nname: pdf\ndescription: Extracts text from PDF files. Use when the user mentions a PDF.\ncompatibility: ${"x".repeat(length)}\n---\n\n# PDF\n`;
+  const rule = LINT_RULES.find((r) => r.id === "skill/frontmatter")!;
+  const run = (length: number) => {
+    writeFileSync(path.join(dir, "skills", "pdf", "SKILL.md"), skill(length));
+    return runRules(discover(["."], dir).files, enabled(rule), [rule], FIXTURE_ENV).map((f) => [f.line, f.message]);
+  };
+  assert.deepEqual(run(500), []);
+  assert.deepEqual(run(501), [[4, "compatibility is 501 characters, over the limit of 500"]]);
+});
+
+test("skill/misspelled-field names the field it expects and leaves a field alone when the right one is set too", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-lint-"));
+  mkdirSync(path.join(dir, "skills", "pdf"), { recursive: true });
+  writeFileSync(
+    path.join(dir, "skills", "pdf", "SKILL.md"),
+    "---\nname: pdf\ndescription: Extracts text from PDF files. Use when the user mentions a PDF.\nallowed_tools: Read\nlicence: MIT\nlicense: MIT\n---\n",
+  );
+  const rule = LINT_RULES.find((r) => r.id === "skill/misspelled-field")!;
+  const found = runRules(discover(["."], dir).files, enabled(rule), [rule], FIXTURE_ENV);
+  assert.deepEqual(found.map((f) => [f.line, f.severity, f.message]), [[4, "warning", '"allowed_tools" is not a known field; did you mean "allowed-tools"?']]);
 });

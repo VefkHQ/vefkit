@@ -44,8 +44,18 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     ],
   },
   "github-token": {
-    match: ["ghp" + "_" + rep(MIXED, 36)],
-    noMatch: ["ghp" + "_" + rep(MIXED, 35), "github_pat_" + rep(MIXED, 40), "glpat-" + rep(MIXED, 20), UUID],
+    match: [
+      "ghp" + "_" + rep(MIXED, 36),
+      // stateless installation token: ghs_APPID_JWT
+      "gh" + "s_" + "123456_" + rep(MIXED, 36) + "." + rep(MIXED + "-_", 300) + "." + rep(MIXED, 160),
+    ],
+    noMatch: [
+      "gh" + "s_" + "123456_" + rep(MIXED, 36) + "." + rep(MIXED, 300),
+      "ghp" + "_" + rep(MIXED, 35),
+      "github_pat_" + rep(MIXED, 40),
+      "glpat-" + rep(MIXED, 20),
+      UUID,
+    ],
   },
   "gitlab-token": {
     match: [

@@ -83,7 +83,10 @@ export const SECRET_RULES: readonly SecretRule[] = [
   {
     id: "github-token",
     description: "GitHub token",
-    regex: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/g,
+    // The third form is the stateless installation token, ghs_APPID_JWT, about 520 characters:
+    // https://github.blog/changelog/2026-10-02-stateless-github-app-installation-tokens-rolled-out/
+    regex:
+      /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,}|ghs_[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,})\b/g,
     previewPrefix: "ghp_",
     rotate: "https://github.com/settings/tokens",
   },

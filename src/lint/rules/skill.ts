@@ -1,4 +1,5 @@
 import path from "node:path";
+import { closest } from "../../closest.js";
 import { parseFrontmatter, type Frontmatter } from "../frontmatter.js";
 import { codeSpans, markdownLines, relativeLinks, resolveFrom } from "../markdown.js";
 import type { LintFile, LintRule, RuleFinding } from "../types.js";
@@ -21,6 +22,36 @@ import { limit } from "./memory.js";
  */
 export const SKILL_NAME_MAX = 64;
 export const SKILL_DESCRIPTION_MAX = 1024;
+export const SKILL_COMPATIBILITY_MAX = 500;
+
+/**
+ * Frontmatter fields of the Agent Skills specification and of Claude Code
+ * (https://code.claude.com/docs/en/skills, frontmatter reference), checked on
+ * 2026-12-26. Used only to recognise a misspelling of one of them: other tools
+ * add fields of their own, so a name that is not close to any of these is left alone.
+ */
+export const SKILL_FIELDS: readonly string[] = [
+  "name",
+  "description",
+  "license",
+  "compatibility",
+  "metadata",
+  "allowed-tools",
+  "when_to_use",
+  "argument-hint",
+  "arguments",
+  "disable-model-invocation",
+  "user-invocable",
+  "disallowed-tools",
+  "model",
+  "effort",
+  "context",
+  "agent",
+  "background",
+  "hooks",
+  "paths",
+  "shell",
+];
 export const SKILL_BODY_LINES = 500;
 export const SKILL_DESCRIPTION_MIN = 40;
 
@@ -59,7 +90,39 @@ export const skillFrontmatter: LintRule = {
         message: `description is ${description.value.length} characters, over the limit of ${SKILL_DESCRIPTION_MAX}`,
       });
     }
+    const compatibility = value(fm, "compatibility");
+    if (compatibility?.value && compatibility.value.length > SKILL_COMPATIBILITY_MAX) {
+      findings.push({
+        line: compatibility.line,
+        message: `compatibility is ${compatibility.value.length} characters, over the limit of ${SKILL_COMPATIBILITY_MAX}`,
+      });
+    }
     return findings.sort((a, b) => a.line - b.line);
+  },
+};
+
+export const misspelledField: LintRule = {
+  id: "skill/misspelled-field",
+  severity: "warning",
+  description: "A frontmatter field is one or two characters away from a known one, such as allowed_tools for allowed-tools",
+  rationale:
+    "Claude Code ignores a frontmatter field it does not recognise without reporting an error, so a misspelled field silently does nothing.",
+  source: "https://code.claude.com/docs/en/skills",
+  checkedAt: "2026-12-26",
+  kinds: SKILL,
+  check(file) {
+    const fm = parseFrontmatter(file.text);
+    if (!fm) return [];
+    const findings: RuleFinding[] = [];
+    for (const entry of fm.entries) {
+      if (SKILL_FIELDS.includes(entry.key)) continue;
+      // two edits at most, and never for a short name: "mode" is not a typo of "model" we can be sure of
+      const known = entry.key.length >= 5 ? closest(entry.key, SKILL_FIELDS, 2) : undefined;
+      // a field that is set correctly as well is somebody's own field, not a typo
+      if (!known || fm.keys.has(known)) continue;
+      findings.push({ line: entry.line, message: `"${entry.key}" is not a known field; did you mean "${known}"?` });
+    }
+    return findings;
   },
 };
 
@@ -227,4 +290,4 @@ export const frontmatterWhitespace: LintRule = {
   },
 };
 
-export const SKILL_RULES: readonly LintRule[] = [skillFrontmatter, nameMismatch, vagueDescription, brokenLink, skillTooLong, frontmatterWhitespace];
+export const SKILL_RULES: readonly LintRule[] = [skillFrontmatter, misspelledField, nameMismatch, vagueDescription, brokenLink, skillTooLong, frontmatterWhitespace];
