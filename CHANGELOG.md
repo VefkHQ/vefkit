@@ -12,7 +12,7 @@ release notes can credit its author.
 ### Added
 
 - `vefkit help <command>` prints the same usage as `vefkit <command> --help`,
-  with the usual hint and exit code 2 for unknown commands. By @trydavidqix.
+  with the usual hint and exit code 2 for unknown commands. By @trydavidqix in #243.
 - A `pypi-token` secret rule for PyPI API tokens (`pypi-` followed by 85 or more
   characters), closes #224. By @viftode4 in #232.
 - Secret scan detects Grafana service account tokens (`grafana-token`).
