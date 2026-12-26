@@ -36,6 +36,7 @@ interface Sample {
 function buildSamples(): Record<string, Sample> {
   const urlPassword = rep(MIXED, 16);
   const genericValue = rep(MIXED, 24);
+  const azureKey = rep(MIXED + "+/", 86) + "==";
   const discordToken = rep(MIXED + "_-", 68);
   const curlPassword = rep(MIXED, 18);
   const bearer = rep(MIXED + "._~", 40);
@@ -61,6 +62,7 @@ function buildSamples(): Record<string, Sample> {
     "npm-token": { text: "npm" + "_" + rep(MIXED, 36) },
     "crates-io-token": { text: "ci" + "o" + rep(MIXED, 32) },
     "pypi-token": { text: "pypi" + "-" + rep(MIXED, 85) },
+    "azure-storage-key": { text: "AccountName=myaccount;" + "Account" + "Key=" + azureKey, secret: azureKey },
     "age-secret-key": { text: "AGE-" + "SECRET-KEY-1" + rep("QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L", 58) },
     "twilio-key": { text: "S" + "K" + rep("a1b2c3d4e5f6", 32) },
     "telegram-bot-token": { text: "123456789" + ":" + rep(MIXED + "_-", 35) },

@@ -284,6 +284,18 @@ export const SECRET_RULES: readonly SecretRule[] = [
     previewPrefix: "AGE-SECRET-KEY-1",
   },
   {
+    // Microsoft writes the key into a connection string as AccountKey=<key>; a
+    // storage account key is 512 bits, which base64 writes as 86 characters
+    // and "==". The key alone has no prefix and is not matched. "==" ends the
+    // key, so a "/" after it (a path that holds the string) does not stop a match.
+    id: "azure-storage-key",
+    description: "Azure Storage account key",
+    regex: /\bAccountKey=([A-Za-z0-9+/]{86}==)(?![A-Za-z0-9+=])/gi,
+    group: 1,
+    accept: (value) => !isAzureEmulatorKey(value),
+    rotate: "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.
@@ -377,6 +389,14 @@ export function matchesAllowPatterns(value: string, allow: readonly RegExp[] | u
 function isSuppressed(rule: SecretRule, value: string): boolean {
   if (rule.group === undefined && rule.id !== "private-key" && SAMPLE_TOKEN.test(value)) return true;
   return matchesAllowPatterns(value, rule.allow);
+}
+
+/** SHA-256 of the key of the storage emulator's devstoreaccount1 account, which Microsoft publishes. */
+const AZURE_EMULATOR_KEY_SHA256 = "0011cc25eb4320717494d2703e8cba85743e71b500283c21c8b88147992f9059";
+
+/** True for the public key of the storage emulator (Azurite), which is not a secret. */
+function isAzureEmulatorKey(value: string): boolean {
+  return createHash("sha256").update(value).digest("hex") === AZURE_EMULATOR_KEY_SHA256;
 }
 
 /** Pairs that documentation uses for HTTP Basic; the first is the example of RFC 7617. */
