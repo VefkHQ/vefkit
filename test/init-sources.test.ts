@@ -115,3 +115,55 @@ test(
     assert.equal(await initCommand.run({ argv: [path.join(root, "real-notes")], cwd: repo, log: () => {} }), 0);
   },
 );
+
+test("init --preset writes preset sources in command-line order", async () => {
+  const root = freshDir();
+  const repo = path.join(root, "archive");
+  const notes = path.join(root, "notes");
+  mkdirSync(repo);
+  mkdirSync(notes);
+
+  const lines = await runInit(repo, ["--preset", "claude-code", notes, "--preset", "codex"]);
+  const written = JSON.parse(readFileSync(configFile(repo), "utf8"));
+  assert.deepEqual(written.archive.sources, [
+    { preset: "claude-code", to: "claude-code" },
+    { from: notes, to: "notes" },
+    { preset: "codex", to: "codex" },
+  ]);
+  assert.ok(lines.some((l) => l.includes("preset:claude-code → claude-code/")));
+  assert.ok(lines.some((l) => l.includes("preset:codex → codex/")));
+});
+
+test("init --preset rejects unknown presets and duplicate to names", async () => {
+  const root = freshDir();
+  const repo = path.join(root, "archive");
+  const codexDir = path.join(root, "codex");
+  mkdirSync(repo);
+  mkdirSync(codexDir);
+
+  await assert.rejects(
+    initCommand.run({ argv: ["--preset", "claud-code"], cwd: repo, log: () => {} }),
+    (err: Error) =>
+      err instanceof ConfigError &&
+      /claude-code/.test(err.message) &&
+      /codex/.test(err.message) &&
+      /Did you mean "claude-code"\?/.test(err.message),
+  );
+  assert.equal(existsSync(configFile(repo)), false);
+
+  await assert.rejects(
+    initCommand.run({ argv: ["--preset", "codex", "--preset", "codex"], cwd: repo, log: () => {} }),
+    (err: Error) => err instanceof ConfigError && /both be archived into "codex\/"/.test(err.message),
+  );
+  await assert.rejects(
+    initCommand.run({ argv: ["--preset", "codex", codexDir], cwd: repo, log: () => {} }),
+    (err: Error) => err instanceof ConfigError && /both be archived into "codex\/"/.test(err.message),
+  );
+  assert.equal(existsSync(configFile(repo)), false);
+});
+
+test("init --help shows --preset example and completion lists preset names", async () => {
+  const lines = await runInit(freshDir(), ["--help"]);
+  assert.ok(lines.join("\n").includes("vefkit init --preset claude-code"));
+  assert.deepEqual(initCommand.options.preset?.value, ["claude-code", "codex"]);
+});

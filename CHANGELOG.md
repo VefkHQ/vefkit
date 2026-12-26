@@ -83,6 +83,9 @@ release notes can credit its author.
   deep: the files past the limit are not loaded) and `mcp/deprecated-transport`
   (`"type": "sse"` in `.mcp.json`; Claude Code documents SSE as deprecated in
   favour of HTTP).
+- `vefkit init --preset <name>` adds a session preset source (`claude-code` or
+  `codex`) to the generated config, repeatable and mixable with folders (closes
+  #263). By @daichunghy in #270.
 
 ### Changed
 

@@ -104,7 +104,9 @@ vefkit archive              # copy, scan, commit
 
 The starter file has two placeholder sources for you to edit.
 `vefkit init ~/Documents/claude-exports` writes the config with that folder
-already in it; it takes any number of folders.
+already in it; it takes any number of folders. Pass `--preset claude-code` or
+`--preset codex` (repeatable, and mixable with folders) to add a session preset
+source without editing the file by hand.
 
 To locate existing sessions before choosing a source, run
 [`vefkit doctor --sessions`](#find-saved-sessions).
@@ -292,7 +294,8 @@ the run before any files are copied.
 
 ### Source presets
 
-A source can name a tool instead of a path. vefkit then looks up the tool's
+A source can name a tool instead of a path (or be added directly with
+`vefkit init --preset claude-code`). vefkit then looks up the tool's
 own session folder on this machine:
 
 ```json
