@@ -11,6 +11,10 @@ release notes can credit its author.
 
 ### Added
 
+- `vefkit lint`: new rule `settings/ignored-permission` (warning) reports a
+  `permissions.defaultMode` that is not a documented mode, or that is `auto` or
+  `bypassPermissions` in a project or local settings file, where Claude Code
+  ignores it. By @viftode4 in #272.
 - Secret scan detects Azure Storage account keys in connection strings
   (`azure-storage-key`: `AccountKey=` and an 88-character base64 key); the
   published key of the storage emulator is not reported. By @mahabub407 in #258.
@@ -31,6 +35,10 @@ release notes can credit its author.
 - Secret scan detects DigitalOcean personal access and OAuth tokens
   (`digitalocean-token`), covering the `dop_v1_`, `doo_v1_` and `dor_v1_`
   prefixes. By @miki8013 in #234.
+- Lint rule `mcp/unpinned-package`: a server started with `npx`, `pnpx`, `bunx`
+  or `uvx` and a package without an exact version runs whatever was published
+  last; the MCP guide on local server security says to install a specific
+  version.
 - A GitHub Action in this repository: `uses: VefkHQ/vefkit@<ref>` runs `scan`
   or `lint`, fails the step on a finding and shows it on its file and line in
   the pull request, redacted. It needs no token (#23).

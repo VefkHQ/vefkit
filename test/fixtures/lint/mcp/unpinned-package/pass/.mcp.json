@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "pinned": { "command": "npx", "args": ["-y", "@example/mcp-server@1.4.2"] },
+    "pinned-pre": { "command": "npx", "args": ["example-mcp@2.0.0-beta.1", "--port", "3000"] },
+    "pinned-flag": { "command": "npx", "args": ["--package=@example/tools@3.1.0", "serve"] },
+    "uv": { "command": "uvx", "args": ["example-mcp-server==0.9.1", "--stdio"] },
+    "uv-at": { "command": "uvx", "args": ["--python", "3.12", "example-mcp-server@0.9.1"] },
+    "uv-from": { "command": "uvx", "args": ["--from", "example-tools==1.0.3", "serve"] },
+    "local": { "command": "npx", "args": ["./tools/server.js"] },
+    "tarball": { "command": "npx", "args": ["-y", "https://example.com/mcp-1.0.0.tgz"] },
+    "git": { "command": "npx", "args": ["github:example/mcp#4f2a9c1"] },
+    "variable": { "command": "npx", "args": ["-y", "${MCP_PACKAGE}"] },
+    "node": { "command": "node", "args": ["server.js", "example-mcp"] },
+    "docker": { "command": "docker", "args": ["run", "-i", "example/mcp"] },
+    "no-args": { "command": "npx" },
+    "remote": { "type": "http", "url": "https://mcp.example.com/mcp" },
+    "call": { "command": "npx", "args": ["-c", "echo hi"] }
+  }
+}
