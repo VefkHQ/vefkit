@@ -11,6 +11,8 @@ release notes can credit its author.
 
 ### Added
 
+- Secret scan detects age secret keys (`age-secret-key`: `AGE-SECRET-KEY-1` and
+  58 Bech32 characters). By @mahabub407.
 - `vefkit lint`: new rule `skill/misspelled-field` (warning) reports a
   `SKILL.md` frontmatter field that is at most two characters away from a known
   one, such as `allowed_tools` for `allowed-tools`. Claude Code ignores an

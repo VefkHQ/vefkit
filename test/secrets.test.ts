@@ -140,7 +140,7 @@ test("built-in rotate links are https URLs on official vendor domains", () => {
   for (const rule of withRotate) {
     assert.match(rule.rotate!, /^https:\/\//, `${rule.id}: ${rule.rotate}`);
   }
-  for (const id of ["private-key", "jwt", "url-credentials", "generic-secret"]) {
+  for (const id of ["private-key", "jwt", "url-credentials", "generic-secret", "age-secret-key"]) {
     const rule = SECRET_RULES.find((r) => r.id === id);
     assert.ok(rule);
     assert.equal(rule.rotate, undefined, `${id} should not define a rotate URL`);

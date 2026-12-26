@@ -16,6 +16,8 @@ export interface RuleSamples {
 const rep = (chars: string, n: number) => chars.repeat(Math.ceil(n / chars.length)).slice(0, n);
 const MIXED = "aB3dE5gH7jK9mN1pQ";
 const UUID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+/** The Bech32 alphabet in upper case, as age writes its secret keys. */
+const BECH32_UPPER = "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L";
 const GIT_SHA = "a1b2c3d4e5f67890123456789abcdef01234567";
 
 export const RULE_SAMPLES: Record<string, RuleSamples> = {
@@ -113,6 +115,16 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
   "npm-token": {
     match: ["npm" + "_" + rep(MIXED, 36)],
     noMatch: ["npm" + "_" + rep(MIXED, 35), "pypi-" + rep(MIXED, 36), UUID],
+  },
+  "age-secret-key": {
+    match: ["AGE-" + "SECRET-KEY-1" + rep(BECH32_UPPER, 58)],
+    noMatch: [
+      "AGE-" + "SECRET-KEY-1" + rep(BECH32_UPPER, 57),
+      "AGE-" + "SECRET-KEY-1" + rep(BECH32_UPPER, 57) + "B",
+      "AGE-" + "SECRET-KEY-1" + "O" + rep(BECH32_UPPER, 57),
+      "age" + "1" + rep(BECH32_UPPER.toLowerCase(), 58),
+      UUID,
+    ],
   },
   "twilio-key": {
     match: ["S" + "K" + rep("a1b2c3d4e5f6", 32)],

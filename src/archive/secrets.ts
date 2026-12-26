@@ -245,6 +245,15 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://cloud.digitalocean.com/account/api/tokens",
   },
   {
+    // An age X25519 identity: `AGE-SECRET-KEY-1` and 58 characters of the
+    // upper-case Bech32 alphabet. No rotate link: a key is replaced with
+    // age-keygen, there is no page to revoke it.
+    id: "age-secret-key",
+    description: "age secret key",
+    regex: /\bAGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}\b/g,
+    previewPrefix: "AGE-SECRET-KEY-1",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.

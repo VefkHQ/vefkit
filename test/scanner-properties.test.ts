@@ -59,6 +59,7 @@ function buildSamples(): Record<string, Sample> {
     "cloudflare-token": { text: "cfut_" + rep(MIXED, 40) },
     "npm-token": { text: "npm" + "_" + rep(MIXED, 36) },
     "pypi-token": { text: "pypi" + "-" + rep(MIXED, 85) },
+    "age-secret-key": { text: "AGE-" + "SECRET-KEY-1" + rep("QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L", 58) },
     "twilio-key": { text: "S" + "K" + rep("a1b2c3d4e5f6", 32) },
     "telegram-bot-token": { text: "123456789" + ":" + rep(MIXED + "_-", 35) },
     "discord-webhook": {
