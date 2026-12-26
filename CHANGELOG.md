@@ -12,7 +12,7 @@ release notes can credit its author.
 ### Added
 
 - Secret scan detects crates.io API tokens (`crates-io-token`: `cio` and 32
-  letters and digits). By @mahabub407.
+  letters and digits). By @mahabub407 in #251.
 - `vefkit lint`: new rule `skill/misspelled-field` (warning) reports a
   `SKILL.md` frontmatter field that is at most two characters away from a known
   one, such as `allowed_tools` for `allowed-tools`. Claude Code ignores an
