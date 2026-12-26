@@ -421,7 +421,8 @@ message followed by assistant text. A prompt-only page has no such reply.
 Claude Code can also produce pages without a prompt, such as a tool-only
 session. Skipped inputs count even when an earlier page stays in the index.
 Excluded files, indexes and pages kept after source removal are outside the
-count. Use `--verbose` for individual skip reasons.
+count. Use `--verbose` for individual skip reasons. For malformed JSONL, the
+reason includes the line number (counting blank lines) without printing its contents.
 
 A partial session has at least one reader note about a shortened or omitted
 user or assistant message. It still counts once in the four outcomes above.

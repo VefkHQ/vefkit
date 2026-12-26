@@ -69,6 +69,7 @@ release notes can credit its author.
   `mariadb`), `kubectl --from-literal=password=…` for a name that contains
   `password`, `secret`, `token` or `api_key`, and `aws configure set
   aws_secret_access_key`.
+- Verbose archive output names the line that stopped JSONL session conversion. By @IrisBud in #PR.
 
 ### Changed
 

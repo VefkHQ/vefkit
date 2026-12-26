@@ -84,7 +84,8 @@ export function planSessions(
       addEntry(output, content);
     } catch (err) {
       if (!(err instanceof SessionSkip)) throw err;
-      plan.skipped.push({ rel, reason: err.message, conversion: true });
+      const reason = err.line === undefined ? err.message : `${err.message}, line ${err.line}`;
+      plan.skipped.push({ rel, reason, conversion: true });
       coverage.skipped++;
       coverage.skipReasons[err.message] = (coverage.skipReasons[err.message] ?? 0) + 1;
       // A failed conversion is not a source deletion, even with mirror on.
