@@ -59,6 +59,18 @@ export function hasAllowMarker(line: string): boolean {
   return SAME_LINE_ALLOW.test(line);
 }
 
+/**
+ * Where a command name is the command and not a word: at the start of a line
+ * (after a prompt or a list dash), after `;`, `|`, `&`, `(`, a backtick or a
+ * quote, after the colon of `run:` or `command:`, or after `RUN`. `sudo`,
+ * `env NAME=value`, `docker exec <container>` and a path may come before the
+ * name. A file name (`mysql.tgz`), the value of `--name` or an image name is
+ * none of these.
+ */
+const COMMAND_START = String.raw`(?:^\s*|[;|&(\x60"']\s*|:\s+|\bRUN\s+)(?:[$#>-]\s+)?(?:sudo\s+(?:-\w+\s+)*)?(?:env\s+(?:[A-Za-z_]\w*=\S*\s+)+)?(?:docker\s+(?:compose\s+)?exec\s+(?:-\S+\s+)*\S+\s+)?(?:[\w.\/-]*\/)?`;
+/** From the command name to one of its flags, without leaving the command (`;`, `|`, `&`); bounded so a long line stays linear. */
+const FLAG_GAP = String.raw`(?=\s)[^\n;|&]{0,200}?\s`;
+
 export const SECRET_RULES: readonly SecretRule[] = [
   {
     id: "private-key",
@@ -284,6 +296,18 @@ export const SECRET_RULES: readonly SecretRule[] = [
     previewPrefix: "AGE-SECRET-KEY-1",
   },
   {
+    // Microsoft writes the key into a connection string as AccountKey=<key>; a
+    // storage account key is 512 bits, which base64 writes as 86 characters
+    // and "==". The key alone has no prefix and is not matched. "==" ends the
+    // key, so a "/" after it (a path that holds the string) does not stop a match.
+    id: "azure-storage-key",
+    description: "Azure Storage account key",
+    regex: /\bAccountKey=([A-Za-z0-9+/]{86}==)(?![A-Za-z0-9+=])/gi,
+    group: 1,
+    accept: (value) => !isAzureEmulatorKey(value),
+    rotate: "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.
@@ -326,8 +350,16 @@ export const SECRET_RULES: readonly SecretRule[] = [
     // it as --from-literal=name=value, where only a name that says so counts.
     id: "command-password",
     description: "Password in a command line",
-    regex:
-      /\b(?:(?:sshpass\s+-p|redis-cli\b[^\n]{0,200}?\s-a|docker\s+login\b[^\n]{0,200}?\s(?:-p|--password)|(?:mysql|mysqldump|mariadb|wget)\b[^\n]{0,200}?\s--password|aws\s+configure\s+set\s+aws_(?:secret_access_key|session_token))[\s=]+|(?:mysql|mysqldump|mariadb)\b[^\n]{0,200}?\s-p|kubectl\b[^\n]{0,200}?\s--from-literal[\s=]+[\w.-]{0,40}(?:[Pp]assword|PASSWORD|[Pp]asswd|[Ss]ecret|SECRET|[Tt]oken|TOKEN|api[_-]?key|API[_-]?KEY)[\w.-]{0,40}=)\\?["']?([^\s"'$\\<]{6,})/g,
+    regex: new RegExp(
+      "(?:" +
+        // a short flag after a common word gives false alarms, so here the name must be the command;
+        // "-password" is a long option written with one dash, not a password
+        COMMAND_START + "(?:(?:mysql|mysqldump|mariadb)" + FLAG_GAP + "-p(?!assword\\b)|redis-cli" + FLAG_GAP + "-a[\\s=]+)" +
+        "|\\b(?:sshpass\\s+-p|docker\\s+login" + FLAG_GAP + "(?:-p|--password)|(?:mysql|mysqldump|mariadb|wget)" + FLAG_GAP + "--password|aws\\s+configure\\s+set\\s+aws_(?:secret_access_key|session_token))[\\s=]+" +
+        "|\\bkubectl" + FLAG_GAP + "--from-literal[\\s=]+[\\w.-]{0,40}(?:[Pp]assword|PASSWORD|[Pp]asswd|[Ss]ecret|SECRET|[Tt]oken|TOKEN|api[_-]?key|API[_-]?KEY)[\\w.-]{0,40}=" +
+        ")\\\\?[\"']?([^\\s\"'$\\\\<]{6,})",
+      "gm",
+    ),
     group: 1,
   },
   {
@@ -379,6 +411,14 @@ export function matchesAllowPatterns(value: string, allow: readonly RegExp[] | u
 function isSuppressed(rule: SecretRule, value: string): boolean {
   if (rule.group === undefined && rule.id !== "private-key" && SAMPLE_TOKEN.test(value)) return true;
   return matchesAllowPatterns(value, rule.allow);
+}
+
+/** SHA-256 of the key of the storage emulator's devstoreaccount1 account, which Microsoft publishes. */
+const AZURE_EMULATOR_KEY_SHA256 = "0011cc25eb4320717494d2703e8cba85743e71b500283c21c8b88147992f9059";
+
+/** True for the public key of the storage emulator (Azurite), which is not a secret. */
+function isAzureEmulatorKey(value: string): boolean {
+  return createHash("sha256").update(value).digest("hex") === AZURE_EMULATOR_KEY_SHA256;
 }
 
 /** Pairs that documentation uses for HTTP Basic; the first is the example of RFC 7617. */
