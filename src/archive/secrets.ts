@@ -430,6 +430,24 @@ function looksLikeReference(value: string): boolean {
   return rest !== value && /^[\w./:~\\-]*$/.test(rest);
 }
 
+/** Names that say the value is a digest of something, not the thing itself. */
+const DIGEST_NAME = /hash|sha1|sha256|sha512|md5|digest|checksum|fingerprint/i;
+/** Hex in one case, at the lengths of MD5, SHA-1, SHA-256 and SHA-512. */
+const DIGEST_VALUE = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{128}|[0-9A-F]{32}|[0-9A-F]{40}|[0-9A-F]{64}|[0-9A-F]{128})$/;
+const UUID_VALUE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * True when the catch-all rule matched a digest or an identifier whose name
+ * only contains a word such as `secret` or `token`: `secret_hash` set to hex
+ * of a digest's length, or `client_secret_id` set to a UUID. The name and the
+ * value must both fit; a key-shaped value under such a name is still a secret.
+ */
+function looksLikeDigestOrId(match: string, value: string): boolean {
+  const name = /^[A-Za-z0-9_.-]*/.exec(match)?.[0] ?? "";
+  if (DIGEST_NAME.test(name) && DIGEST_VALUE.test(value)) return true;
+  return /(?:_id|Id)$/.test(name) && UUID_VALUE.test(value);
+}
+
 function redact(secret: string, rule: SecretRule): string {
   // Only the rule's fixed public prefix may be shown, and only when this
   // match actually starts with it (a rule can have several prefix variants).
@@ -584,7 +602,7 @@ function scanLines(
           if (rule.accept && !rule.accept(secret)) continue;
           // only the catch-all rule reads a path or a variable name as "not a secret";
           // a value matched by its own format (an AWS secret key may start with "/") is one
-          if (rule.id === "generic-secret" && looksLikeReference(secret)) continue;
+          if (rule.id === "generic-secret" && (looksLikeReference(secret) || looksLikeDigestOrId(m[0], secret))) continue;
           if (isSuppressed(rule, secret)) {
             // the decoded spelling of a dropped value is not a second one
             if (!dropped.has(secret) && !dropped.has(plainForm(secret))) suppressed++;

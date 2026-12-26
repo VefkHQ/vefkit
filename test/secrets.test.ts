@@ -279,6 +279,43 @@ test("generic-secret skips paths, URLs, variable references and variable names, 
   assert.deepEqual(withPassword.map((f) => f.rule), ["url-credentials"]);
 });
 
+test("generic-secret skips a digest or an id under a secret-like name, and still finds a key", () => {
+  const hex = (n: number) => rep("0a1b2c3d4e5f6789", n);
+  const uuid = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+  const skipped = [
+    `secret_hash = "${hex(40)}"`,
+    `token_sha256: "${hex(64)}"`,
+    `client_secret_id = "${uuid}"`,
+    `"tokenSha1": "${hex(40).toUpperCase()}"`,
+    `password_md5 = "${hex(32)}"`,
+    `"secretDigest": "${hex(128)}"`,
+    `api_key_checksum = "${hex(64)}"`,
+    `token_fingerprint: "${hex(40)}"`,
+    `"clientSecretId": "${uuid.toUpperCase()}"`,
+  ];
+  for (const line of skipped) {
+    const result = scanFile(Buffer.from(line), 1 << 20);
+    assert.deepEqual([result.findings, result.suppressed], [[], 0], line);
+  }
+
+  // both the name and the value must fit
+  const reported = [
+    `secret_hash = "${rep(MIXED, 32)}"`,
+    `api_key = "${hex(40)}"`,
+    `secret_hash = "${hex(48)}"`,
+    `token_sha256: "${hex(63)}"`,
+    `client_secret_id = "${rep(MIXED, 32)}"`,
+    `client_secret = "${uuid}"`,
+    `secret_hash = "${hex(20)}${hex(20).toUpperCase()}"`,
+  ];
+  const findings = scanText(reported.join("\n"));
+  assert.deepEqual(findings.map((f) => [f.rule, f.line]), reported.map((_, i) => ["generic-secret", i + 1]));
+
+  // a value that another rule matches by its own format is still reported
+  const token = samples["github-token"]!;
+  assert.deepEqual(scanText(`token_hash = "${token}"`).map((f) => f.rule), ["github-token"]);
+});
+
 test("encodings and line endings: the same findings for every decodable file, and Latin-1 is counted as not text", () => {
   const token = samples["github-token"]!;
   const text = `first line: caf\u00e9\nkey: ${token}\nlast line`;
