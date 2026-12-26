@@ -45,6 +45,15 @@ release notes can credit its author.
 - A mistyped long option gets a hint, as a mistyped command already does:
   `vefkit scan --exlude=x .` prints `Did you mean "--exclude"?` before the
   usage text. The exit code stays 2. By @viftode4 in #229.
+- `vefkit rules --format json` includes each secret rule's `rotate` link, or
+  `null` when the rule has none. By @trydavidqix in #248.
+- `vefkit help <command>` prints the same usage as `vefkit <command> --help`,
+  with the usual hint and exit code 2 for unknown commands. By @trydavidqix in #243.
+- Secret scan detects RubyGems.org API keys (`rubygems-key`).
+  By @Kartikey22196 in #249.
+- Secret scan detects Doppler tokens (`doppler-token`), covering the CLI,
+  personal, service (with or without a config name), service account, service
+  account identity, SCIM and audit kinds. By @ayamzbalie in #250.
 
 ### Changed
 

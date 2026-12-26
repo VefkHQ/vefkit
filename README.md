@@ -556,7 +556,7 @@ output, in normal, `--verbose` and `--dry-run` runs alike.
 
 Detected: private key blocks, AWS access keys, AWS secret access keys, GitHub tokens, Anthropic and
 OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, Stripe live keys, npm
-tokens, PyPI API tokens, Cloudflare API tokens, Twilio API key SIDs, Telegram bot tokens, OpenRouter keys, Replicate tokens, Hugging Face tokens, SendGrid keys, Groq API keys, JWTs, passwords inside
+tokens, PyPI API tokens, Doppler tokens, RubyGems.org API keys, Cloudflare API tokens, Twilio API key SIDs, Telegram bot tokens, OpenRouter keys, Replicate tokens, Hugging Face tokens, SendGrid keys, Groq API keys, JWTs, passwords inside
 URLs, passwords in `curl -u user:password` commands, `Authorization: Bearer`
 headers, GitLab access tokens, Grafana service account tokens, DigitalOcean tokens, crates.io API tokens, and hard-coded
 `api_key = "…"` style assignments. Obvious placeholders (`your_api_key`,
@@ -1288,6 +1288,9 @@ The skill lives in `skills/vefkit-archive/`. It is not part of the npm package.
 
 ## Commands and options
 
+Run `vefkit help` for general help, or `vefkit help <command>` for the same
+usage as `vefkit <command> --help`.
+
 ```text
 vefkit archive [options]
   -n, --dry-run          show what would change, write nothing
@@ -1322,6 +1325,7 @@ vefkit lint [path...] [options]
 
 vefkit rules [options]
       --format <text|json>  aligned text (default), or JSON with each rule's pattern
+                            and rotate link (null if unavailable)
   -h, --help                show this help
 
 vefkit scan [path...] [options]

@@ -239,6 +239,25 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://grafana.com/docs/grafana/latest/administration/service-accounts/",
   },
   {
+    // rubygems.org generates the key as "rubygems_" and SecureRandom.hex(24): 48 lowercase hex characters.
+    id: "rubygems-key",
+    description: "RubyGems.org API key",
+    regex: /\brubygems_[0-9a-f]{48}\b/g,
+    previewPrefix: "rubygems_",
+    rotate: "https://rubygems.org/profile/api_keys",
+  },
+  {
+    // Doppler documents seven kinds (ct, pt, st, sa, said, scim and audit) with a
+    // 40-44 character alphanumeric body; a service token may carry a config name
+    // (2-35 of a-z, 0-9, - and _) and a dot after the prefix:
+    // https://docs.doppler.com/reference/auth-token-formats
+    id: "doppler-token",
+    description: "Doppler token",
+    regex: /\bdp\.(?:(?:ct|pt|said|scim|audit|sa)\.|st\.(?:[a-z0-9_-]{2,35}\.)?)[A-Za-z0-9]{40,44}\b/g,
+    previewPrefix: "dp.",
+    rotate: "https://docs.doppler.com/docs/service-tokens",
+  },
+  {
     id: "digitalocean-token",
     description: "DigitalOcean access token",
     regex: /\b(?:dop|doo|dor)_v1_[0-9a-f]{64}\b/g,
