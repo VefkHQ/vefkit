@@ -28,6 +28,8 @@ release notes can credit its author.
 - A recipe for a daily `vefkit archive` with Windows Task Scheduler
   (`schtasks /create`) in `docs/recipes.md`, with the commands to see the last
   result, run it once and delete it. By @mahabub407 in #282.
+- A guide to keeping Codex sessions as Markdown in a private git repo
+  (`docs/guides/keep-codex-sessions.md`). By @daichunghy in #285.
 
 ### Fixed
 

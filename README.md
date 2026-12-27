@@ -21,6 +21,7 @@ npm install -g @vefkhq/vefkit
 | --- | --- |
 | Copy session exports and notes into a git repo, with a secret scan first | `npx @vefkhq/vefkit archive --dry-run` ([quickstart](#30-second-quickstart)) |
 | Keep Claude Code sessions as Markdown pages | [guide](docs/guides/keep-claude-code-sessions.md) |
+| Keep Codex sessions as Markdown pages | [guide](docs/guides/keep-codex-sessions.md) |
 | Check a folder, or old transcripts, for API keys and tokens | `npx @vefkhq/vefkit scan .` ([guide](docs/guides/scan-ai-transcripts-for-api-keys.md)) |
 | Check `CLAUDE.md`, `AGENTS.md`, skills and `.mcp.json` | `npx @vefkhq/vefkit lint` ([guide](docs/guides/lint-claude-md-and-agents-md.md)) |
 | Find mistakes in a project's `.mcp.json` | [guide](docs/guides/check-mcp-json.md) |
