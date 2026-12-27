@@ -25,6 +25,9 @@ release notes can credit its author.
 - `vefkit lint`: `mcp/unpinned-package` also checks servers started with
   `pnpm dlx`, `yarn dlx`, `bun x`, `uv tool run` or `pipx run` (closes #274).
   By @Kartikey22196 in #283.
+- A recipe for a daily `vefkit archive` with Windows Task Scheduler
+  (`schtasks /create`) in `docs/recipes.md`, with the commands to see the last
+  result, run it once and delete it. By @mahabub407 in #282.
 
 ### Fixed
 
@@ -165,9 +168,6 @@ release notes can credit its author.
   deep: the files past the limit are not loaded) and `mcp/deprecated-transport`
   (`"type": "sse"` in `.mcp.json`; Claude Code documents SSE as deprecated in
   favour of HTTP).
-- A recipe for a daily `vefkit archive` with Windows Task Scheduler
-  (`schtasks /create`) in `docs/recipes.md`, with the commands to see the last
-  result, run it once and delete it. By @mahabub407 in #282.
 
 ### Changed
 
