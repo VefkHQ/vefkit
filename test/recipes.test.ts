@@ -35,6 +35,27 @@ test("recipes name no personal path, store no token and run in the archive repo"
   assert.match(readFileSync("README.md", "utf8"), /\]\(docs\/recipes\.md\)/);
 });
 
+test("the Task Scheduler recipe creates one daily task that runs vefkit archive quietly in the archive repo, without a password", () => {
+  const command = block("schtasks").trim();
+  assert.equal(command.split("\n").length, 1, "one command line");
+  assert.match(command, /^schtasks \/create \/sc daily \/st \d{2}:\d{2} \/tn "vefkit archive" \/tr "/);
+  assert.match(command, /cd \/d \\"%USERPROFILE%\\archive\\" && vefkit archive --quiet --push >> \\"%USERPROFILE%\\vefkit-archive\.log\\" 2>&1"$/);
+  // the task runs as the signed-in user: no other account and no stored password
+  assert.doesNotMatch(command, /\/r[up]\b/i);
+  // the section names the documented commands to read the result, run it once and delete it
+  for (const sub of ['/query /tn "vefkit archive"', '/run /tn "vefkit archive"', '/delete /tn "vefkit archive" /f']) {
+    assert.ok(page.includes(`schtasks ${sub}`), sub);
+  }
+});
+
+test("no recipe block stores a token or a password", () => {
+  const names = [...page.matchAll(/<!-- recipe:([a-z-]+) -->/g)].map((m) => m[1]!);
+  assert.ok(names.includes("schtasks"));
+  for (const name of names) {
+    assert.doesNotMatch(block(name), /ghp_|github_pat_|GH_TOKEN|GITHUB_TOKEN|password|https:\/\/[^\s/]+:[^\s/]+@/i, name);
+  }
+});
+
 test("the Claude Code recipe is valid settings JSON with one background SessionEnd command and no push", () => {
   const settings = JSON.parse(block("claude-code")) as { hooks: Record<string, { hooks: { type: string; command: string }[] }[]> };
   assert.deepEqual(Object.keys(settings.hooks), ["SessionEnd"]);
