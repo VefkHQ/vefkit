@@ -132,6 +132,32 @@ running after you log out. To switch it off:
 systemctl --user disable --now vefkit-archive.timer
 ```
 
+### Task Scheduler (Windows)
+
+Run this in Command Prompt (`cmd`, not PowerShell), as yourself:
+
+<!-- recipe:schtasks -->
+```bat
+schtasks /create /sc daily /st 09:17 /tn "vefkit archive" /tr "cmd /c cd /d \"%USERPROFILE%\archive\" && vefkit archive --quiet --push >> \"%USERPROFILE%\vefkit-archive.log\" 2>&1"
+```
+
+It runs at 09:17 every day and appends to `vefkit-archive.log` in your user
+folder. The task runs as you, only while you are signed in, and asks for no
+password. It gets the `PATH` of your Windows environment variables, not the one
+of an open terminal: `npm install --global` puts `vefkit` in `%APPDATA%\npm`,
+which the Node.js installer adds to your user `PATH`. If `where vefkit` and
+`where node` find both in a new Command Prompt window, the task finds them too.
+`--push` uses the credentials git already has, such as Git Credential Manager.
+
+To see when it last ran and its exit code (`Last Result`; `0` is success), to
+run it once now, and to switch it off:
+
+```bat
+schtasks /query /tn "vefkit archive" /v /fo list
+schtasks /run /tn "vefkit archive"
+schtasks /delete /tn "vefkit archive" /f
+```
+
 ### When the secret scan blocks a run
 
 The run exits with code `1` and copies, commits and pushes nothing. The log
@@ -152,6 +178,8 @@ To find out without reading the log:
 - **systemd** marks the unit as failed: `systemctl --user --failed` lists it.
 - **cron and launchd**: add `|| your-command` at the end of the command line,
   after the redirect. It runs when `vefkit` exits with anything but `0`.
+- **Task Scheduler** shows `1` as the `Last Result` of
+  `schtasks /query /tn "vefkit archive" /v /fo list`.
 
 ## Run after every Claude Code session
 
