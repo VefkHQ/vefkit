@@ -33,5 +33,50 @@
     "file": ".mcp.json",
     "line": 9,
     "column": 75
+  },
+  {
+    "file": ".mcp.json",
+    "line": 10,
+    "column": 42
+  },
+  {
+    "file": ".mcp.json",
+    "line": 11,
+    "column": 49
+  },
+  {
+    "file": ".mcp.json",
+    "line": 12,
+    "column": 42
+  },
+  {
+    "file": ".mcp.json",
+    "line": 13,
+    "column": 47
+  },
+  {
+    "file": ".mcp.json",
+    "line": 14,
+    "column": 40
+  },
+  {
+    "file": ".mcp.json",
+    "line": 15,
+    "column": 43
+  },
+  {
+    "file": ".mcp.json",
+    "line": 16,
+    "column": 48
+  },
+  {
+    "file": ".mcp.json",
+    "line": 17,
+    "column": 42
+  },
+  {
+    "file": ".mcp.json",
+    "line": 18,
+    "column": 47
   }
 ]

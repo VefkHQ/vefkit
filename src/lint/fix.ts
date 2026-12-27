@@ -49,7 +49,7 @@ export function applyFixes(files: readonly LintFile[], findings: readonly LintFi
 
 /** The same file with new text, for the second run of the rules. */
 export function withText(file: LintFile, text: string): LintFile {
-  return { ...file, text, lines: text.split(/\r\n|\r|\n/) };
+  return { ...file, text, bytes: Buffer.byteLength(text, "utf8"), lines: text.split(/\r\n|\r|\n/) };
 }
 
 const CONTEXT = 3;

@@ -48,7 +48,7 @@ function load(abs: string, rel: string, kind: FileKind, out: Discovery): void {
     out.skipped.push({ rel, reason: "binary" });
     return;
   }
-  out.files.push({ abs, rel, kind, text, lines: text.split(/\r\n|\r|\n/) });
+  out.files.push({ abs, rel, kind, bytes: buf.length, text, lines: text.split(/\r\n|\r|\n/) });
 }
 
 const posix = (p: string) => p.split(path.sep).join("/");

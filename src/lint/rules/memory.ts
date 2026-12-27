@@ -147,6 +147,32 @@ export const tooLong: LintRule = {
   },
 };
 
+export const DEFAULT_AGENTS_MAX_BYTES = 32 * 1024;
+
+export const agentsTooLarge: LintRule = {
+  id: "memory/agents-too-large",
+  severity: "warning",
+  description: "AGENTS.md is larger than Codex's project_doc_max_bytes limit (default 32 KiB)",
+  rationale:
+    "Codex stops adding instruction files when their combined size reaches project_doc_max_bytes; an oversized AGENTS.md can prevent its instructions from being loaded.",
+  source: "https://developers.openai.com/codex/guides/agents-md",
+  checkedAt: "2026-12-26",
+  kinds: MEMORY,
+  check(file, ctx) {
+    if (file.rel.split("/").at(-1) !== "AGENTS.md") return [];
+
+    const max = limit(ctx.options, "maxBytes", DEFAULT_AGENTS_MAX_BYTES);
+    const size = file.bytes ?? Buffer.byteLength(file.text, "utf8");
+
+    if (size <= max) return [];
+
+    return [{
+      line: 1,
+      message: `${size} bytes, over the limit of ${max}`,
+    }];
+  },
+};
+
 export const memoryNoSecrets: LintRule = {
   id: "memory/no-secrets",
   severity: "error",
@@ -261,4 +287,4 @@ export const deadCommand: LintRule = {
   },
 };
 
-export const MEMORY_RULES: readonly LintRule[] = [brokenReference, importDepth, tooLong, memoryNoSecrets, duplicateHeading, deadCommand];
+export const MEMORY_RULES: readonly LintRule[] = [brokenReference, importDepth, tooLong, agentsTooLarge, memoryNoSecrets, duplicateHeading, deadCommand];

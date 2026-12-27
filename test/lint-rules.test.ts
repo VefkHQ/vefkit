@@ -128,6 +128,22 @@ test("memory/too-long takes maxLines from the config", () => {
   assert.match(findings[0]!.message, /^400 lines, over the limit of 10/);
 });
 
+test("memory/agents-too-large takes maxBytes from the config", () => {
+  const dir = materialize(path.join(FIXTURES, "memory", "agents-too-large", "pass"));
+  const files = discover(["."], dir).files;
+  const config = parseLintConfig({ rules: { "memory/agents-too-large": ["error", { maxBytes: 10 }] } });
+  const findings = runRules(files, config);
+  assert.deepEqual(findings.map((f) => [f.rule, f.severity, f.line]), [["memory/agents-too-large", "error", 1]]);
+  assert.equal(findings[0]!.message, "32768 bytes, over the limit of 10");
+});
+
+test("memory/agents-too-large counts a UTF-8 byte-order mark", () => {
+  const dir = materialize(path.join(FIXTURES, "memory", "agents-too-large", "pass"));
+  writeFileSync(path.join(dir, "AGENTS.md"), "\uFEFF" + "x".repeat(32768));
+  const findings = runRules(discover(["."], dir).files, parseLintConfig({}));
+  assert.equal(findings[0]?.message, "32771 bytes, over the limit of 32768");
+});
+
 test("memory/dead-command stays silent without a package.json or with one it cannot parse", () => {
   const rule = LINT_RULES.find((r) => r.id === "memory/dead-command")!;
   const text = "Run `npm run nope`.\n";
@@ -405,6 +421,53 @@ test("mcp/unpinned-package reads the package from the launcher's arguments", asy
   assert.equal(launchedPackage("node", ["pkg"]), undefined);
   for (const spec of ["pkg@1.2.3", "@s/pkg@1.2.3", "pkg@2.0.0-beta.1", "pkg==0.9.1", "pkg@v1.2.3"]) assert.ok(isPinned(spec), spec);
   for (const spec of ["pkg", "@s/pkg", "pkg@latest", "pkg@^1.2.0", "pkg@~1.2", "pkg@1", "pkg>=1.0", "pkg@next", "pkg==1.*"]) assert.ok(!isPinned(spec), spec);
+});
+
+test("mcp/unpinned-package knows the launchers of two words, and only with their second word", async () => {
+  const { launchedPackages, splitLauncher } = await import("../src/lint/rules/mcp-packages.js");
+  const packages = (line: string) => {
+    const [command, ...rest] = line.split(" ");
+    const { launcher, args } = splitLauncher(command!, rest);
+    return launchedPackages(launcher, args);
+  };
+  for (const launcher of ["pnpm dlx", "yarn dlx", "bun x", "uv tool run", "pipx run"]) {
+    for (const spec of ["pkg", "pkg@latest", "pkg@1.2.3"]) assert.deepEqual(packages(`${launcher} ${spec} --port 1`), [spec], `${launcher} ${spec}`);
+    assert.deepEqual(packages(launcher), [], launcher);
+  }
+  const cases: [string, string[]][] = [
+    ["pnpm --dir /srv dlx --allow-build esbuild pkg", ["pkg"]],
+    ["pnpm dlx --package=a --package b cmd", ["a", "b"]],
+    ["pnpm dlx -y -c pkg", ["pkg"]],
+    ["yarn --cwd /srv dlx -q -p a -p b cmd", ["a", "b"]],
+    ["bun --bun x --registry https://npm.example.com pkg", ["pkg"]],
+    ["bun x -p @s/tools serve", ["@s/tools"]],
+    ["bun x -p=tools@1.6.0 serve", ["tools@1.6.0"]],
+    ["bun x --loglevel silent --reg https://npm.example.com pkg", ["pkg"]],
+    ["uv --preview-features x tool run --python-preference system pkg", ["pkg"]],
+    ["uv --directory /srv tool run --with extra -p 3.12 pkg==1.2.3", ["pkg==1.2.3"]],
+    ["uv tool --quiet run --from tools>=1 serve", ["tools>=1"]],
+    ["pipx run --python 3.12 --with extra pkg", ["pkg"]],
+    ["pipx run --spec pkg==1.2.3 cmd", ["pkg==1.2.3"]],
+    ["pipx run --path tool", []],
+    // a flag of the server is not a flag of the launcher
+    ["pipx run pkg --path /srv", ["pkg"]],
+    ["pnpm --reporter silent dlx --loglevel error --minimum-release-age 1440 pkg", ["pkg"]],
+    ["pnpm dlx pkg@1.2.3 --package other", ["pkg@1.2.3"]],
+    ["yarn dlx pkg@1.2.3 -p 8080", ["pkg@1.2.3"]],
+    ["bun x pkg@1.2.3 -p 8080", ["pkg@1.2.3"]],
+    ["uv tool run pkg==1.2.3 --from here", ["pkg==1.2.3"]],
+    ["pipx run pkg==1.2.3 --spec file", ["pkg==1.2.3"]],
+    ["pnpm run dlx", []],
+    ["pnpm exec tsx server.ts", []],
+    ["yarn node server.js", []],
+    ["bun run server.ts", []],
+    ["bun server.ts x", []],
+    ["uv run server.py", []],
+    ["uv run --with pkg server.py", []],
+    ["uv tool install pkg", []],
+    ["pipx install pkg", []],
+  ];
+  for (const [line, expected] of cases) assert.deepEqual(packages(line), expected, line);
 });
 
 test("the settings rules know the user settings file when HOME is a symlink", () => {

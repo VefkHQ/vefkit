@@ -32,6 +32,8 @@ export interface LintFile {
   /** path as printed: relative to the folder lint runs in, `/`-separated */
   rel: string;
   kind: FileKind;
+  /** size of the file on disk, before decoding */
+  bytes?: number;
   text: string;
   /** `text` split on \n, \r\n or \r */
   lines: string[];

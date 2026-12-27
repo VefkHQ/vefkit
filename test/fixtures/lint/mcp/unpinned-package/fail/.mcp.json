@@ -6,6 +6,15 @@
     "flag": { "command": "npx", "args": ["--package", "@example/tools", "serve"] },
     "uv": { "command": "uvx", "args": ["example-mcp-server", "--stdio"] },
     "uv-from": { "command": "uvx", "args": ["--from", "example-tools>=1.0", "serve"] },
-    "windows": { "command": "C:\\Program Files\\nodejs\\npx.cmd", "args": ["-y", "example-mcp"] }
+    "windows": { "command": "C:\\Program Files\\nodejs\\npx.cmd", "args": ["-y", "example-mcp"] },
+    "pnpm": { "command": "pnpm", "args": ["dlx", "example-mcp"] },
+    "pnpm-latest": { "command": "pnpm", "args": ["--dir", "/srv", "dlx", "example-mcp@latest"] },
+    "yarn": { "command": "yarn", "args": ["dlx", "example-mcp@^1.2.0"] },
+    "yarn-flag": { "command": "yarn", "args": ["dlx", "-p", "@example/tools", "serve"] },
+    "bun": { "command": "bun", "args": ["x", "example-mcp"] },
+    "uv-tool": { "command": "uv", "args": ["tool", "run", "example-mcp-server", "--stdio"] },
+    "uv-tool-from": { "command": "uv", "args": ["tool", "run", "--from", "example-tools>=1.0", "serve"] },
+    "pipx": { "command": "pipx", "args": ["run", "example-mcp-server@latest"] },
+    "pipx-spec": { "command": "pipx", "args": ["run", "--spec", "example-tools", "serve"] }
   }
 }
