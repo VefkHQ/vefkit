@@ -159,6 +159,9 @@ release notes can credit its author.
   deep: the files past the limit are not loaded) and `mcp/deprecated-transport`
   (`"type": "sse"` in `.mcp.json`; Claude Code documents SSE as deprecated in
   favour of HTTP).
+- `vefkit lint`: `skill/frontmatter` now rejects reserved words (`anthropic`,
+  `claude`) in `name` and XML tags in `name` or `description` (closes #273).
+  By @daichunghy in #281.
 
 ### Changed
 

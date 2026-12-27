@@ -58,6 +58,11 @@ export const SKILL_DESCRIPTION_MIN = 40;
 
 const SKILL = ["skill"] as const;
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const RESERVED_NAME_WORDS = ["anthropic", "claude"] as const;
+const XML_TAG = /<\/?[A-Za-z][A-Za-z0-9_.:-]*(?:\s+[^<>]*)?\/?>/;
+
+const fieldColumn = (text: string, range?: { start: number; end: number }): number =>
+  range ? range.start - text.lastIndexOf("\n", range.start - 1) : 1;
 
 const value = (fm: Frontmatter, key: string) => fm.entries.find((entry) => entry.key === key);
 
@@ -67,8 +72,8 @@ export const skillFrontmatter: LintRule = {
   description: "SKILL.md needs frontmatter that can be read, with a name and a description",
   rationale:
     "The Agent Skills specification requires YAML frontmatter with a name and a description; without them a skill cannot be listed or chosen.",
-  source: "https://agentskills.io/specification",
-  checkedAt: "2026-12-22",
+  source: "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview",
+  checkedAt: "2026-12-26",
   kinds: SKILL,
   check(file) {
     const fm = parseFrontmatter(file.text);
@@ -91,7 +96,35 @@ export const skillFrontmatter: LintRule = {
         message: `description is ${description.value.length} characters, over the limit of ${SKILL_DESCRIPTION_MAX}`,
       });
     }
-    const compatibility = value(fm, "compatibility");
+    const nameEntry = value(fm, "name");
+    if (nameEntry?.value && nameEntry.value.trim() !== "") {
+      const col = fieldColumn(file.text, nameEntry.range);
+      if (XML_TAG.test(nameEntry.value)) {
+        findings.push({
+          line: nameEntry.line,
+          column: col,
+          message: "name must not contain XML tags",
+        });
+      } else {
+        const lower = nameEntry.value.toLowerCase();
+        const reserved = RESERVED_NAME_WORDS.find((word) => lower.includes(word));
+        if (reserved) {
+          findings.push({
+            line: nameEntry.line,
+            column: col,
+            message: `name "${nameEntry.value}" contains reserved word "${reserved}"`,
+          });
+        }
+      }
+    }
+    if (description?.value && XML_TAG.test(description.value.replace(/`[^`]*`/g, ""))) {
+      findings.push({
+        line: description.line,
+        column: fieldColumn(file.text, description.range),
+        message: "description must not contain XML tags",
+      });
+    }
+        const compatibility = value(fm, "compatibility");
     if (compatibility?.value && compatibility.value.length > SKILL_COMPATIBILITY_MAX) {
       findings.push({
         line: compatibility.line,
