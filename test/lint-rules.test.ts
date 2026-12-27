@@ -128,6 +128,22 @@ test("memory/too-long takes maxLines from the config", () => {
   assert.match(findings[0]!.message, /^400 lines, over the limit of 10/);
 });
 
+test("memory/agents-too-large takes maxBytes from the config", () => {
+  const dir = materialize(path.join(FIXTURES, "memory", "agents-too-large", "pass"));
+  const files = discover(["."], dir).files;
+  const config = parseLintConfig({ rules: { "memory/agents-too-large": ["error", { maxBytes: 10 }] } });
+  const findings = runRules(files, config);
+  assert.deepEqual(findings.map((f) => [f.rule, f.severity, f.line]), [["memory/agents-too-large", "error", 1]]);
+  assert.equal(findings[0]!.message, "32768 bytes, over the limit of 10");
+});
+
+test("memory/agents-too-large counts a UTF-8 byte-order mark", () => {
+  const dir = materialize(path.join(FIXTURES, "memory", "agents-too-large", "pass"));
+  writeFileSync(path.join(dir, "AGENTS.md"), "\uFEFF" + "x".repeat(32768));
+  const findings = runRules(discover(["."], dir).files, parseLintConfig({}));
+  assert.equal(findings[0]?.message, "32771 bytes, over the limit of 32768");
+});
+
 test("memory/dead-command stays silent without a package.json or with one it cannot parse", () => {
   const rule = LINT_RULES.find((r) => r.id === "memory/dead-command")!;
   const text = "Run `npm run nope`.\n";

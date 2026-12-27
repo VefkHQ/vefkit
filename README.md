@@ -973,6 +973,7 @@ skill/name-mismatch
 | `memory/broken-reference` | error | An `@path` import or a relative Markdown link in `CLAUDE.md`, `CLAUDE.local.md` or `AGENTS.md` points to a file that does not exist. | |
 | `memory/import-depth` | warning | An `@import` starts a chain more than four hops deep (a file that imports a file that imports …). Claude Code stops at four, so the files past that are not loaded. | |
 | `memory/too-long` | warning | The file has more lines than `maxLines` (default 400). | |
+| `memory/agents-too-large` | warning | An `AGENTS.md` is larger than `maxBytes` (default 32768, Codex's `project_doc_max_bytes`). | |
 | `memory/no-secrets` | error | A credential in a memory file, which every session loads. | |
 | `memory/duplicate-heading` | off | The same heading appears twice at one level of the same section. | |
 | `memory/dead-command` | warning | A command such as `npm run build` names a script that the nearest `package.json` does not have. | |

@@ -11,6 +11,9 @@ release notes can credit its author.
 
 ### Added
 
+- `vefkit lint`: new rule `memory/agents-too-large` (warning) reports an
+  `AGENTS.md` that exceeds Codex's default `project_doc_max_bytes` limit of
+  32 KiB. By @AboRady5 in #278.
 - `vefkit doctor` notes when the folders that hold Claude Code or Codex
   sessions can be read by the group or by other users of the machine, and
   prints the `chmod` command that closes them. It reads mode bits only, changes

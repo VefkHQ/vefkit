@@ -197,6 +197,13 @@
                 "array"
               ]
             },
+            "memory/agents-too-large": {
+              "description": "AGENTS.md exceeds maxBytes (default 32768 bytes). Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
             "memory/no-secrets": {
               "description": "A credential is written in a memory file, which every session loads. Default: error.",
               "type": [
