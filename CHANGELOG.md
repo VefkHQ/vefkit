@@ -19,6 +19,9 @@ release notes can credit its author.
   `.claude/agents/` that Claude Code skips or reads differently than written: a
   missing `name` or `description`, a wrong `tools` value, an unknown
   `permissionMode`, or a misspelled field (closes #221). By @mehmetalikaner in #277.
+- `vefkit lint`: new rule `mcp/broad-root` (warning) reports a filesystem MCP
+  server given the home directory or disk root (including via Docker `--mount`
+  or `-v`) instead of one project folder (closes #275). By @techkayacodes.
 
 ### Fixed
 
