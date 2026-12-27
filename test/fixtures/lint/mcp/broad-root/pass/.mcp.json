@@ -10,6 +10,8 @@
     "srv-data": { "command": "mcp-server-filesystem", "args": ["/srv/data"] },
     "non-fs-git": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-git@1.0.0", "/Users/me", "/"] },
     "non-fs-db": { "command": "mcp-server-postgres", "args": ["~", "$HOME"] },
-    "docker-project": { "command": "docker", "args": ["run", "-i", "--mount", "type=bind,src=/Users/me/projects/app,dst=/projects", "mcp/filesystem"] }
+    "non-fs-path-arg": { "command": "npx", "args": ["-y", "@scope/notes@1.0.0", "--db", "/srv/filesystem/notes.db", "/home/me"] },
+    "docker-project": { "command": "docker", "args": ["run", "-i", "--mount", "type=bind,src=/Users/me/projects/app,dst=/projects", "mcp/filesystem"] },
+    "docker-container-paths": { "command": "docker", "args": ["run", "-i", "-w", "/", "-v", "/srv/p:/projects", "mcp/filesystem", "/projects"] }
   }
 }

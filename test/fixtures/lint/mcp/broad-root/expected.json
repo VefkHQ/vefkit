@@ -9,5 +9,6 @@
   { "file": ".mcp.json", "line": 10, "column": 101 },
   { "file": ".mcp.json", "line": 11, "column": 66 },
   { "file": ".mcp.json", "line": 12, "column": 64 },
-  { "file": ".mcp.json", "line": 13, "column": 77 }
+  { "file": ".mcp.json", "line": 13, "column": 77 },
+  { "file": ".mcp.json", "line": 14, "column": 73 }
 ]

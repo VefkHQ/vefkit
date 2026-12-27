@@ -10,6 +10,7 @@
     "mac-home": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@1.0.0", "/Users/me"] },
     "linux-home": { "command": "mcp-server-filesystem", "args": ["/home/alice/"] },
     "win-home": { "command": "mcp-server-filesystem", "args": ["C:\\Users\\alice\\"] },
-    "docker-mount": { "command": "docker", "args": ["run", "-i", "--mount", "type=bind,src=/Users/me,dst=/projects", "mcp/filesystem"] }
+    "docker-mount": { "command": "docker", "args": ["run", "-i", "--mount", "type=bind,src=/Users/me,dst=/projects", "mcp/filesystem"] },
+    "docker-volume": { "command": "docker", "args": ["run", "-i", "-v", "/home/me:/projects", "mcp/filesystem", "/projects"] }
   }
 }
