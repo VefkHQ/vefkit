@@ -7,11 +7,11 @@ elsewhere.
 
 ## Run every day
 
-Three ways to run `vefkit archive --quiet --push` once a day. All three were
+Four ways to run `vefkit archive --quiet --push` once a day. All four were
 run on GitHub-hosted machines (cron and the systemd timer on Ubuntu 24.04,
-cron and launchd on macOS 15), and the
-[Recipes workflow](../.github/workflows/recipes.yml) runs them again whenever
-this page changes.
+cron and launchd on macOS 15, Task Scheduler on Windows Server 2025). The
+[Recipes workflow](../.github/workflows/recipes.yml) runs the first three again
+whenever this page changes.
 
 Before you pick one:
 
