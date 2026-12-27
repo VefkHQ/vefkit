@@ -159,6 +159,9 @@ release notes can credit its author.
   deep: the files past the limit are not loaded) and `mcp/deprecated-transport`
   (`"type": "sse"` in `.mcp.json`; Claude Code documents SSE as deprecated in
   favour of HTTP).
+- `vefkit lint`: new rule `mcp/broad-root` (warning) reports when a filesystem
+  MCP server is given a disk root or home directory instead of a project folder
+  (closes #275). By @daichunghy in #280.
 
 ### Changed
 

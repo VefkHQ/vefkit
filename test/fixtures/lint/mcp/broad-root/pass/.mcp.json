@@ -1,0 +1,28 @@
+{
+  "mcpServers": {
+    "fs": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem@1.0.0",
+        "/Users/me/projects/app",
+        "~/notes",
+        "${HOME}/work",
+        ".",
+        "./docs",
+        "${CLAUDE_PROJECT_DIR}",
+        "/tmp/scratch",
+        "/srv/data"
+      ]
+    },
+    "git": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-git@1.0.0",
+        "/Users/me",
+        "/"
+      ]
+    }
+  }
+}

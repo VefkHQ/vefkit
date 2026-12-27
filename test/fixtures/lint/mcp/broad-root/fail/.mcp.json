@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "rootSlash": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@1.0.0", "/"] },
+    "tilde": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@1.0.0", "~"] },
+    "tildeSlash": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@1.0.0", "~/"] },
+    "homeVar": { "command": "mcp-server-filesystem", "args": ["$HOME"] },
+    "homeBrace": { "command": "mcp-server-filesystem", "args": ["${HOME}"] },
+    "winUser": { "command": "mcp-server-filesystem", "args": ["%USERPROFILE%"] },
+    "winRoot": { "command": "mcp-server-filesystem", "args": ["C:\\"] },
+    "macHome": { "command": "mcp-server-filesystem", "args": ["/Users/me/"] },
+    "linuxHome": { "command": "mcp-server-filesystem", "args": ["/home/me"] },
+    "winHome": { "command": "mcp-server-filesystem", "args": ["C:\\Users\\me"] }
+  }
+}
