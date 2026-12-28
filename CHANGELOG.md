@@ -30,8 +30,8 @@ release notes can credit its author.
   result, run it once and delete it. By @mahabub407 in #282.
 - A guide to keeping Codex sessions as Markdown in a private git repo
   (`docs/guides/keep-codex-sessions.md`). By @daichunghy in #285.
-- `vefkit lint`: `mcp/broad-root` warns when a filesystem MCP server receives a home directory or disk root. By @ozgurdayanir in #PR.
-- Secret findings now report a 1-based column in text, JSON and SARIF output. By @ozgurdayanir in #PR.
+- `vefkit lint`: `mcp/broad-root` warns when a filesystem MCP server receives a home directory or disk root. By @ozgurdayanir in #286.
+- Secret findings now report a 1-based column in text, JSON and SARIF output. By @ozgurdayanir in #286.
 
 ### Fixed
 
