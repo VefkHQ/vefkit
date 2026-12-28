@@ -31,6 +31,8 @@ export interface SecretFinding {
   rule: string;
   description: string;
   line: number;
+  /** 1-based position in the decoded line */
+  column: number;
   /** redacted excerpt, safe to print */
   preview: string;
   /** SHA-256 of the matched text, for `scan --write-baseline`; never printed or serialised by a report */
@@ -661,7 +663,7 @@ function scanLines(
     const line = lines[i]!;
     const seen = new Set<string>();
     const dropped = new Set<string>();
-    const report = (rule: SecretRule, secret: string, note = "") => {
+    const report = (rule: SecretRule, secret: string, column: number, note = "") => {
       // report each secret once per line, by the most specific rule
       if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) return;
       seen.add(secret);
@@ -669,6 +671,7 @@ function scanLines(
         rule: rule.id,
         description: rule.description + note,
         line: i + 1,
+        column,
         preview: redact(secret, rule),
         digest: createHash("sha256").update(secret).digest("hex"),
         ...(rule.rotate ? { rotate: rule.rotate } : {}),
@@ -690,7 +693,8 @@ function scanLines(
             dropped.add(secret);
             continue;
           }
-          report(rule, secret, note);
+          const start = (m.index ?? 0) + (rule.group === undefined ? 0 : m[0].indexOf(secret));
+          report(rule, secret, text === line ? start + 1 : Math.max(1, line.indexOf(secret) + 1), note);
         }
       }
     };
@@ -734,7 +738,7 @@ function scanLines(
           dropped.add(m[0]);
           continue;
         }
-        report(rule, m[0]);
+        report(rule, m[0], Math.max(1, line.lastIndexOf(wrapped.text.slice(0, wrapped.at)) + (m.index ?? 0) + 1));
       }
     }
   }

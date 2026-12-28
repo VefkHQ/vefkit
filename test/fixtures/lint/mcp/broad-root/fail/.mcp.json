@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "s0": { "command": "mcp-server-filesystem", "args": ["/"] },
+    "s1": { "command": "mcp-server-filesystem", "args": ["~"] },
+    "s2": { "command": "mcp-server-filesystem", "args": ["~/"] },
+    "s3": { "command": "mcp-server-filesystem", "args": ["$HOME"] },
+    "s4": { "command": "mcp-server-filesystem", "args": ["${HOME}"] },
+    "s5": { "command": "mcp-server-filesystem", "args": ["%USERPROFILE%"] },
+    "s6": { "command": "mcp-server-filesystem", "args": ["/Users/me"] },
+    "s7": { "command": "mcp-server-filesystem", "args": ["/Users/me/"] },
+    "s8": { "command": "mcp-server-filesystem", "args": ["/home/me"] },
+    "s9": { "command": "mcp-server-filesystem", "args": ["/home/me/"] },
+    "s10": { "command": "mcp-server-filesystem", "args": ["C:\\\\"] },
+    "s11": { "command": "mcp-server-filesystem", "args": ["C:\\Users\\me"] },
+    "s12": { "command": "mcp-server-filesystem", "args": ["C:\\Users\\me\\"] }
+  }
+}

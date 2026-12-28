@@ -51,7 +51,7 @@ test("a secret that is staged and already removed from the file is found, before
   write(dir, "a.md", "ok\n");
   const { code, out } = await run(dir);
   assert.equal(code, 1);
-  assert.match(out, /^ {2}a\.md\n {4}line 2: .*\[github-token\]/m);
+  assert.match(out, /^ {2}a\.md\n {4}line 2, col \d+: .*\[github-token\]/m);
   assert.ok(!out.includes(FAKE_TOKEN));
   // the file itself is gone: still what the commit records
   rmSync(path.join(dir, "a.md"));

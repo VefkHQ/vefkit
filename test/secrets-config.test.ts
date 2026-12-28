@@ -95,7 +95,7 @@ test("buildSecretRules drops disabled rules and appends custom ones", () => {
   assert.deepEqual(scanText(`a ${FAKE_TOKEN} b`, rules), []);
   // the custom finding has the same shape as a built-in one, and the "i" flag applies
   assert.deepEqual(scanText(`key ${ACME_KEY.toUpperCase()}`, rules).map(({ digest, ...finding }) => finding), [
-    { rule: "acme-key", description: "ACME internal key", line: 1, preview: "******** (37 chars)" },
+    { rule: "acme-key", description: "ACME internal key", line: 1, column: 5, preview: "******** (37 chars)" },
   ]);
   assert.equal(disabledRulesNotice({ disabledRules: ["jwt", "github-token"], rules: [] }), "secret rules disabled: jwt, github-token");
   assert.equal(disabledRulesNotice({ disabledRules: [], rules: [] }), null);
@@ -108,7 +108,7 @@ test("archive: a custom rule blocks the commit, a disabled rule does not, and th
   assert.equal(blocked.code, 1);
   assert.match(blocked.out, /^! secret rules disabled: github-token$/m);
   assert.match(blocked.out, /Secret scan blocked the commit: 1 finding in 1 file\./);
-  assert.match(blocked.out, /line 1: ACME internal key \[acme-key\] {2}\*{8} \(37 chars\)/);
+  assert.match(blocked.out, /line 1, col \d+: ACME internal key \[acme-key\] {2}\*{8} \(37 chars\)/);
   assert.ok(!blocked.out.includes(ACME_KEY) && !blocked.out.includes("GitHub token"));
 
   const json = await run(archiveCommand, repo, ["--dry-run", "--format", "json"]);
@@ -153,7 +153,7 @@ test("scan reads the secrets section only when --config names the file", async (
   const configured = await run(scanCommand, dir, ["notes", "--config", "vefkit.config.json"]);
   assert.equal(configured.code, 1);
   assert.match(configured.out, /^! secret rules disabled: github-token$/m);
-  assert.match(configured.out, /line 2: ACME internal key \[acme-key\]/);
+  assert.match(configured.out, /line 2, col \d+: ACME internal key \[acme-key\]/);
   assert.ok(!configured.out.includes("[github-token]") && !configured.out.includes(ACME_KEY));
 
   const json = JSON.parse((await run(scanCommand, dir, ["notes", "-c", "vefkit.config.json", "--format", "json"])).out) as {
@@ -252,13 +252,13 @@ test("sample filter and allowPatterns are counted; scan and archive print and re
 
   const plain = await run(scanCommand, dir, ["notes"]);
   assert.equal(plain.code, 1);
-  assert.match(plain.out, /line 2: /);
+  assert.match(plain.out, /line 2, col \d+: /);
   assert.match(plain.out, /^ {2}1 finding let through by the built-in sample filter\.$/m);
 
   const configured = await run(scanCommand, dir, ["notes", "--config", "vefkit.config.json"]);
   assert.equal(configured.code, 1);
   assert.match(configured.out, /1 finding in 1 file/);
-  assert.match(configured.out, /line 3: AWS access key/);
+  assert.match(configured.out, /line 3, col \d+: AWS access key/);
   assert.match(configured.out, /2 findings let through by the built-in sample filter or secrets\.allowPatterns/);
   const json = JSON.parse((await run(scanCommand, dir, ["notes", "-c", "vefkit.config.json", "--format", "json"])).out) as { suppressed: number };
   assert.equal(json.suppressed, 2);

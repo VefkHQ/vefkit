@@ -98,6 +98,7 @@ test("archive --format json: a dry run, a commit, a clean run and a blocked run 
       {
         file: portable(path.join(notes, "a.md")),
         line: 2,
+        column: 7,
         rule: "github-token",
         description: "GitHub token",
         preview: "ghp_******** (40 chars)",
@@ -134,7 +135,7 @@ test("scan --format json: clean, findings and unchecked runs are one JSON docume
   assert.equal(found.code, 1);
   assert.equal(found.doc.status, "findings");
   assert.deepEqual(found.doc.secrets, [
-    { file: "notes/b.md", line: 2, rule: "github-token", description: "GitHub token", preview: "ghp_******** (40 chars)" },
+    { file: "notes/b.md", line: 2, column: 5, rule: "github-token", description: "GitHub token", preview: "ghp_******** (40 chars)" },
   ]);
   assert.ok(!found.raw.includes(FAKE_TOKEN));
 

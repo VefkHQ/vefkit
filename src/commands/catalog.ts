@@ -47,7 +47,7 @@ Exit codes: 0 ok, 1 secret scan blocked the index, 2 usage or config error,
     const page = index.render();
     if (page.findings.length) {
       log("Secret scan blocked " + INDEX + ". No files were written.");
-      for (const f of page.findings) log(`    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`);
+      for (const f of page.findings) log(`    line ${f.line}, col ${f.column}: ${f.description} [${f.rule}]  ${f.preview}`);
       return 1;
     }
     if (values["dry-run"]) log("Dry run. No files written.");

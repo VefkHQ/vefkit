@@ -87,7 +87,7 @@ test("scan --format sarif: valid SARIF with rules, one result per finding and st
   assert.match(result.message.text, /^GitHub token: ghp_\*{8} \(40 chars\)\./);
   assert.deepEqual(result.locations[0]!.physicalLocation, {
     artifactLocation: { uri: "notes/a%20b.md", uriBaseId: "%SRCROOT%" },
-    region: { startLine: 2 },
+    region: { startLine: 2, startColumn: 7 },
   });
   assert.deepEqual(result.partialFingerprints, { "vefkitSecret/v1": fingerprint("github-token", "notes/a b.md", 2) });
   // a second run gives the same fingerprint; another line gives another one
@@ -109,7 +109,7 @@ test("archive --format sarif: paths are relative to the archive repo, and a name
   const blocked = await sarif(archiveCommand, repo, ["--dry-run"]);
   assert.equal(blocked.code, 1);
   assert.deepEqual(blocked.doc.runs[0]!.results.map((r) => r.locations[0]!.physicalLocation), [
-    { artifactLocation: { uri: "notes/a.md", uriBaseId: "%SRCROOT%" }, region: { startLine: 1 } },
+    { artifactLocation: { uri: "notes/a.md", uriBaseId: "%SRCROOT%" }, region: { startLine: 1, startColumn: 7 } },
   ]);
 
   writeFileSync(path.join(root, "notes", "a.md"), "clean\n");

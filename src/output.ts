@@ -25,6 +25,7 @@ export interface SecretRow {
   file: string;
   /** 1-based; 0 when the secret is in the file or folder name */
   line: number;
+  column: number;
   rule: string;
   description: string;
   /** redacted, safe to log */
@@ -37,6 +38,7 @@ function rows(file: string, findings: readonly SecretFinding[]): SecretRow[] {
   return findings.map((f) => ({
     file: portable(redactText(file)),
     line: f.line,
+    column: f.column,
     rule: f.rule,
     description: f.description,
     preview: f.preview,

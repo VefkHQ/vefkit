@@ -310,7 +310,7 @@ test("--quiet prints only the commit and push lines, nothing without changes, an
   runArchive(config, {}, (line) => loud.push(line));
   // the secret report is the same text a normal run prints, from the blank line before it to the end
   assert.deepEqual(lines, loud.slice(loud.findIndex((line) => line.startsWith("✗ Secret scan blocked")) - 1));
-  assert.match(lines.join("\n"), /line 2: GitHub token \[github-token\][\s\S]*Nothing was copied or committed/);
+  assert.match(lines.join("\n"), /line 2, col \d+: GitHub token \[github-token\][\s\S]*Nothing was copied or committed/);
 });
 
 test("a secret blocks the run before anything is copied, and says where it is", () => {
@@ -324,7 +324,7 @@ test("a secret blocks the run before anything is copied, and says where it is", 
 
   const output = lines.join("\n");
   assert.match(output, /Secret scan blocked the commit: 1 finding in 1 file/);
-  assert.match(output, /line 2: GitHub token \[github-token\]/);
+  assert.match(output, /line 2, col \d+: GitHub token \[github-token\]/);
   assert.ok(!output.includes(FAKE_TOKEN), "the secret is never printed");
 });
 

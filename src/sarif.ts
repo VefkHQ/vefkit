@@ -118,7 +118,7 @@ function secretResult(file: string, finding: SecretFinding, rules: readonly Secr
         physicalLocation: {
           artifactLocation: artifactUri(safeFile),
           // a finding in a name or key path has no line; SARIF lines start at 1
-          ...(finding.line > 0 ? { region: { startLine: finding.line } } : {}),
+          ...(finding.line > 0 ? { region: { startLine: finding.line, startColumn: finding.column } } : {}),
         },
       },
     ],
