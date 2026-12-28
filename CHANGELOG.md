@@ -30,6 +30,9 @@ release notes can credit its author.
   result, run it once and delete it. By @mahabub407 in #282.
 - A guide to keeping Codex sessions as Markdown in a private git repo
   (`docs/guides/keep-codex-sessions.md`). By @daichunghy in #285.
+- `vefkit lint`: new rule `mcp/broad-root` (warning) reports a filesystem MCP
+  server given the home directory or disk root (including via Docker `--mount`
+  or `-v`) instead of one project folder (closes #275). By @techkayacodes in #279.
 
 ### Fixed
 

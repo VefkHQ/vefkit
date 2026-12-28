@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "root": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@1.0.0", "/"] },
+    "tilde": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@1.0.0", "~"] },
+    "tilde-slash": { "command": "mcp-server-filesystem", "args": ["~/"] },
+    "env-home": { "command": "mcp-server-filesystem", "args": ["$HOME"] },
+    "env-home-braced": { "command": "mcp-server-filesystem", "args": ["${HOME}/"] },
+    "win-profile": { "command": "mcp-server-filesystem", "args": ["%USERPROFILE%"] },
+    "win-drive": { "command": "mcp-server-filesystem", "args": ["C:\\"] },
+    "mac-home": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@1.0.0", "/Users/me"] },
+    "linux-home": { "command": "mcp-server-filesystem", "args": ["/home/alice/"] },
+    "win-home": { "command": "mcp-server-filesystem", "args": ["C:\\Users\\alice\\"] },
+    "docker-mount": { "command": "docker", "args": ["run", "-i", "--mount", "type=bind,src=/Users/me,dst=/projects", "mcp/filesystem"] },
+    "docker-volume": { "command": "docker", "args": ["run", "-i", "-v", "/home/me:/projects", "mcp/filesystem", "/projects"] }
+  }
+}

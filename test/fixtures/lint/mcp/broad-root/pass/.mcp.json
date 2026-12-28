@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "project-mac": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@1.0.0", "/Users/me/projects/app"] },
+    "project-tilde": { "command": "mcp-server-filesystem", "args": ["~/notes"] },
+    "project-env": { "command": "mcp-server-filesystem", "args": ["${HOME}/work"] },
+    "relative-dot": { "command": "mcp-server-filesystem", "args": ["."] },
+    "relative-sub": { "command": "mcp-server-filesystem", "args": ["./docs"] },
+    "claude-dir": { "command": "mcp-server-filesystem", "args": ["${CLAUDE_PROJECT_DIR}"] },
+    "tmp-scratch": { "command": "mcp-server-filesystem", "args": ["/tmp/scratch"] },
+    "srv-data": { "command": "mcp-server-filesystem", "args": ["/srv/data"] },
+    "non-fs-git": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-git@1.0.0", "/Users/me", "/"] },
+    "non-fs-db": { "command": "mcp-server-postgres", "args": ["~", "$HOME"] },
+    "non-fs-path-arg": { "command": "npx", "args": ["-y", "@scope/notes@1.0.0", "--db", "/srv/filesystem/notes.db", "/home/me"] },
+    "docker-project": { "command": "docker", "args": ["run", "-i", "--mount", "type=bind,src=/Users/me/projects/app,dst=/projects", "mcp/filesystem"] },
+    "docker-container-paths": { "command": "docker", "args": ["run", "-i", "-w", "/", "-v", "/srv/p:/projects", "mcp/filesystem", "/projects"] }
+  }
+}
