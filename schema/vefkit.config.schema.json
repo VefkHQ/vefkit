@@ -344,6 +344,10 @@
                 "array"
               ]
             },
+            "mcp/broad-root": {
+              "description": "A filesystem MCP server can access the home directory or disk root. Default: warning.",
+              "type": ["string", "array"]
+            },
             "settings/hook-schema": {
               "description": "A hook has an unknown event name or type, a missing required field, or a value of the wrong type, so it does not run. Default: error.",
               "type": [

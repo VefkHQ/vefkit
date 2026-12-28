@@ -660,7 +660,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
           log(
             f.entry
               ? `    ${f.entry}: ${f.description} [${f.rule}]  ${f.preview}`
-              : `    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`,
+              : `    line ${f.line}, col ${f.column}: ${f.description} [${f.rule}]  ${f.preview}`,
           );
         }
       }

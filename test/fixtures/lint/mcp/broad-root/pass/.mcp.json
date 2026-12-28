@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "scoped": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/work", "~/notes", "${HOME}/work", ".", "/tmp/scratch"] },
+    "git": { "command": "git", "args": ["/Users/me", "/"] }
+  }
+}

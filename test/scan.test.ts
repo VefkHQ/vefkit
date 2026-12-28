@@ -56,7 +56,7 @@ test("a finding exits 1 and reports file, line and rule without the value", asyn
   assert.equal(code, 1);
   assert.match(lines[0]!, /^✗ Secret scan: 1 finding in 1 file\. 5 files scanned, 1 skipped\.$/);
   assert.ok(lines.includes(`  ${"notes/deploy.md"}`));
-  assert.match(out, /line 2: .*\[github-token\]/);
+  assert.match(out, /line 2, col \d+: .*\[github-token\]/);
   assert.ok(!out.includes(FAKE_TOKEN));
 });
 
@@ -247,7 +247,7 @@ test("a text file with a NUL byte is still checked: its token is reported and th
   writeFileSync(path.join(dir, "notes", "nul.md"), Buffer.concat([Buffer.from([0]), Buffer.from(`key ${FAKE_TOKEN}\n`)]));
   const { code, lines } = await run(dir);
   assert.equal(code, 1);
-  assert.match(lines.join("\n"), /nul\.md\n\s+line 1: GitHub token \[github-token\]/);
+  assert.match(lines.join("\n"), /nul\.md\n\s+line 1, col \d+: GitHub token \[github-token\]/);
   assert.ok(!lines.join("\n").includes(FAKE_TOKEN));
 });
 

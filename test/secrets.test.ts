@@ -541,3 +541,13 @@ test("basic-auth-header and the approved-command check report one credential onc
   // the decoded pair is in no finding
   assert.ok(!JSON.stringify([...byLine, ...alone]).includes("deploy:"));
 });
+
+test("reports the secret column on long lines, grouped matches and UTF-16 text", () => {
+  const token = samples["github-token"]!;
+  assert.equal(scanText(token)[0]!.column, 1);
+  assert.equal(scanText(`${" ".repeat(4999)}${token}`)[0]!.column, 5000);
+  assert.deepEqual(scanText(`${token} ${token.replace(/.$/, "Z")}`).map((f) => f.column), [1, token.length + 2]);
+  const value = rep(MIXED, 24);
+  assert.equal(scanText(`password = "${value}"`)[0]!.column, 13);
+  assert.equal(scanBuffer(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`é ${token}`, "utf16le")]))[0]!.column, 3);
+});

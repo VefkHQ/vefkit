@@ -155,7 +155,7 @@ function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): v
       log(
         f.entry
           ? `    ${f.entry}: ${f.description} [${f.rule}]  ${f.preview}`
-          : `    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`,
+          : `    line ${f.line}, col ${f.column}: ${f.description} [${f.rule}]  ${f.preview}`,
       );
     }
   }

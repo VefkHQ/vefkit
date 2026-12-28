@@ -536,7 +536,7 @@ holds a secret blocks the run and is shown masked:
 ```text
 ✗ Secret scan blocked the commit: 1 finding in 1 file.
   /Users/you/Documents/notes/deploy.md
-    line 14: GitHub token [github-token]  ghp_******** (40 chars)
+    line 14, col 9: GitHub token [github-token]  ghp_******** (40 chars)
     rotate GitHub token: https://github.com/settings/tokens
 
   Nothing was copied or committed. To fix it:
@@ -995,6 +995,7 @@ skill/name-mismatch
 | `mcp/insecure-url` | warning | A server `url` uses `http://` or `ws://` for a host other than `localhost`, `127.x.x.x`, `[::1]` or `*.localhost`. | |
 | `mcp/deprecated-transport` | warning | A server has `"type": "sse"`. Claude Code documents the SSE transport as deprecated; use `"type": "http"` where the server offers it. | |
 | `mcp/duplicate-server` | warning | A server name appears twice under `mcpServers`: only the last entry is used. | yes |
+| `mcp/broad-root` | warning | A filesystem MCP server receives the home directory or disk root as an argument. Pass one project folder. Docker `--mount` forms are not checked. | |
 | `mcp/unpinned-package` | warning | A server is started with `npx`, `pnpx`, `pnpm dlx`, `yarn dlx`, `bunx`, `bun x`, `uvx`, `uv tool run` or `pipx run` and a package without an exact version (`pkg`, `pkg@latest`, `pkg@^1`). Pin it: `pkg@1.2.3`, or `pkg==1.2.3` for `uvx`, `uv tool run` and `pipx run`. Paths, URLs and git references are not checked. | |
 | `settings/hook-schema` | error | In the `hooks` of `.claude/settings.json` or `settings.local.json`: a misspelled event name or hook type, a missing required field, or a wrong type (the groups, `matcher`, `hooks`, `type`, the required fields, `args`, `timeout`). A name that is not close to a documented one is only a warning. | |
 | `settings/hook-matcher-ignored` | warning | A hook group has a `matcher` on an event without matcher support (`Stop`, `UserPromptSubmit`, `PostToolBatch`, `TaskCreated`, `TaskCompleted`, `TeammateIdle`, `WorktreeCreate`, `WorktreeRemove`, `MessageDisplay`, `CwdChanged`). Claude Code ignores it and runs the hook every time. `""` and `"*"` are not reported. | |
@@ -1211,6 +1212,7 @@ vefkit archive --dry-run --format json | jq '.status'
     {
       "file": "/Users/you/Documents/notes/todo.md",
       "line": 12,
+      "column": 9,
       "rule": "github-token",
       "description": "GitHub token",
       "preview": "ghp_******** (40 chars)",
@@ -1235,8 +1237,8 @@ vefkit archive --dry-run --format json | jq '.status'
   `retained` and `rewritten` (a count of pages). Skipped conversions count
   under `coverage.skipped` and are excluded from `sources[].excluded`.
 - `secrets` lists every finding. `file` is the source file to fix and
-  `archivePath` is where it would land in the archive. `line` is 1-based, and
-  `0` when the secret is in a file or folder name (the name is masked) or in a
+  `archivePath` is where it would land in the archive. `line` and `column` are 1-based, and
+  `0` for both when the secret is in a file or folder name (the name is masked) or in a
   `permissions.allow` entry; in the latter case `entry` names the key path.
 - `allowed` lists the files that skipped the scan through `archive.allowSecrets`.
 - `unscanned` lists files archived without a readable scan, with the reason.
@@ -1254,6 +1256,7 @@ vefkit archive --dry-run --format json | jq '.status'
     {
       "file": "notes/todo.md",
       "line": 12,
+      "column": 9,
       "rule": "github-token",
       "description": "GitHub token",
       "preview": "ghp_******** (40 chars)"

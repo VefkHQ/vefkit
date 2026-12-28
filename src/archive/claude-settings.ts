@@ -114,6 +114,7 @@ export function checkClaudeSettings(
       rule: CLAUDE_PERMISSION_RULE_ID,
       description: `Approved command embeds an inline Authorization ${scheme} credential`,
       line: 0,
+      column: 0,
       preview: `Authorization ${scheme} ******** (${value!.length} chars)`,
       digest,
       entry: `permissions.allow[${index}]`,
