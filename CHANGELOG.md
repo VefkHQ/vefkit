@@ -14,6 +14,10 @@ release notes can credit its author.
 - `vefkit lint`: new rule `memory/agents-too-large` (warning) reports an
   `AGENTS.md` that exceeds Codex's default `project_doc_max_bytes` limit of
   32 KiB. By @AboRady5 in #278.
+- `vefkit archive`: `"sessionFormat": "gemini"` turns Gemini CLI sessions
+  (`~/.gemini/tmp`) into Markdown pages with the prompts and replies. Rewound
+  messages are left out, and a conversation shortened with `/compress` stays
+  complete (closes #219).
 - `vefkit doctor` notes when the folders that hold Claude Code or Codex
   sessions can be read by the group or by other users of the machine, and
   prints the `chmod` command that closes them. It reads mode bits only, changes

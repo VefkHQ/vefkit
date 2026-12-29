@@ -53,6 +53,7 @@ up. The catch is that session logs are exactly where API keys get pasted.
 - A secret blocks the whole run before a single file is copied, and each
   finding links to the provider page where you rotate the key
 - [Antigravity, OpenCode and Muse Code](#archive-antigravity-opencode-and-muse-code-sessions)
+  and [Gemini CLI](#archive-gemini-cli-sessions)
   can each have their own Markdown archive
 - Claude Code transcripts can be archived as readable Markdown pages with a
   project index ([how](#archive-claude-code-sessions-as-markdown))
@@ -188,7 +189,7 @@ to copy, each checked by a test, are in [`examples/`](examples/).
 | `sources[].to` | required | Folder inside the archive repo. Must stay inside the repo. |
 | `sources[].area` | first segment of `to` | The `<area>` in the commit message. |
 | `sources[].sessions` | off | Set to `"markdown"` to convert sessions into pages and a folder index. |
-| `sources[].sessionFormat` | `"claude-code"` | In Markdown mode, select `"claude-code"`, `"antigravity"`, `"opencode"` or `"muse"`. |
+| `sources[].sessionFormat` | `"claude-code"` | In Markdown mode, select `"claude-code"`, `"antigravity"`, `"opencode"`, `"muse"`, `"codex"` or `"gemini"`. |
 | `sources[].toolResultLines` | `20` | Claude Code only. Lines to keep per tool result. Use `0` to omit result text. |
 | `exclude` | `[]` | Extra patterns, added to the built-in list below. |
 | `allowSecrets` | `[]` | Patterns for files that are archived without a secret scan. See below. |
@@ -406,6 +407,46 @@ These three readers keep only user and assistant text. A page can contain just
 the prompt if no supported reply was recorded. Missing prompts and invalid
 exports leave the previous page and index entry intact. The secret scan and
 `maxFileSize` apply to both pages and indexes. Keep the archive private.
+
+### Archive Gemini CLI sessions
+
+Point a source at Gemini CLI's own folder. `from` can also be one project in it
+or that project's `chats` folder.
+
+```json
+{
+  "archive": {
+    "sources": [
+      {
+        "from": "~/.gemini/tmp",
+        "to": "gemini",
+        "sessions": "markdown",
+        "sessionFormat": "gemini"
+      }
+    ],
+    "mirror": false
+  }
+}
+```
+
+Each `chats/session-*.jsonl` file becomes one page with the prompts and the
+replies. Thoughts, tool calls, tool output, token counts, the contents of files
+named with `@path` and the context Gemini CLI adds to a prompt are left out.
+
+- The file is a log in which later records change earlier ones, so vefkit
+  replays it. A message you rewound is not on the page, and an edited one shows
+  its last text.
+- `/compress` is the exception: Gemini CLI replaces the history with a summary,
+  and the page keeps the conversation and leaves the summary out.
+- Older `.json` sessions work too, up to 32 MiB each. If the same session also
+  exists as `.jsonl`, only that file is read.
+- Subagent sessions are skipped, and so is everything outside `chats`.
+- A session that is cut off or cannot be parsed is skipped with a reason, and
+  its last good page stays.
+
+The format is internal to Gemini CLI and can change. The reader follows
+[`chatRecordingService.ts`](https://github.com/google-gemini/gemini-cli/blob/65067659da4db7a7f354379b7aa118b3cf2b749a/packages/core/src/services/chatRecordingService.ts)
+as of December 2026.
 
 ### Check session coverage
 

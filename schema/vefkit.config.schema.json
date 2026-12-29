@@ -81,14 +81,15 @@
                 ]
               },
               "sessionFormat": {
-                "description": "Input for Markdown conversion. Use an Antigravity brain folder, a folder of OpenCode or Muse Code JSON exports, or a Codex sessions folder.",
+                "description": "Input for Markdown conversion. Use an Antigravity brain folder, a folder of OpenCode or Muse Code JSON exports, a Codex sessions folder, or the Gemini CLI folder ~/.gemini/tmp.",
                 "type": "string",
                 "enum": [
                   "claude-code",
                   "antigravity",
                   "opencode",
                   "muse",
-                  "codex"
+                  "codex",
+                  "gemini"
                 ],
                 "default": "claude-code"
               },

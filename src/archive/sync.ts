@@ -242,7 +242,7 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
         const stat = lstatSync(target, { throwIfNoEntry: false });
         if (stat && !stat.isDirectory()) throw new Error("Expected a session directory at " + target);
       }
-      const inputs: SessionInput[] = [];
+      let inputs: SessionInput[] = [];
       // Opt in before applying user exclusions. Only the rendered size is
       // subject to maxFileSize. The session reader bounds raw input separately.
       const format = source.sessionFormat ?? "claude-code";
@@ -255,6 +255,8 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
         match(rel, directory, rootName) {
           if (directory && format === "antigravity" &&
               !/^[^/]+(?:\/\.system_generated(?:\/logs)?)?$/.test(rel)) return "outside the transcript path";
+          // ~/.gemini/tmp/<project> also holds tool output, checkpoints and shell history.
+          if (directory && format === "gemini" && !/^(?:[^/]+|[^/]+\/chats)$/.test(rel)) return "outside the chats folder";
           if (directory && exports && rel.includes("/")) return "outside the export folder";
           return rules.match(rel, directory, rootName);
         },
@@ -267,6 +269,10 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
           if (/^\d{4}\/\d\d\/\d\d\/rollout-[^/]+\.jsonl$/.test(rel)) inputs.push({ rel, abs, size });
           else if (rel.endsWith(".jsonl.zst")) plan.skipped.push({ rel, reason: "compressed Codex session (.zst)" });
           else plan.skipped.push({ rel, reason: "not a Codex session" });
+        } else if (format === "gemini") {
+          // `from` can be the tmp folder, one project in it or its chats folder.
+          if (/^(?:(?:[^/]+\/)?chats\/)?session-[^/]+\.jsonl?$/.test(rel)) inputs.push({ rel, abs, size });
+          else plan.skipped.push({ rel, reason: "not a Gemini CLI session" });
         } else if (exports) {
           if (rel.endsWith(".json")) inputs.push({ rel, abs, size });
           else plan.skipped.push({ rel, reason: "not a session export" });
@@ -278,6 +284,15 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
           plan.skipped.push({ rel, reason: "not a top-level session" });
         }
       }, plan.skipped);
+      if (format === "gemini") {
+        // Resuming an old .json session copies it to a .jsonl file beside it.
+        const current = new Set(inputs.map(({ rel }) => rel));
+        inputs = inputs.filter(({ rel }) => {
+          const migrated = rel.endsWith(".json") && current.has(rel + "l");
+          if (migrated) plan.skipped.push({ rel, reason: "older copy of the .jsonl session" });
+          return !migrated;
+        });
+      }
       planSessions(config, plan, destRoot, inputs, listFiles(destRoot));
       return plan;
     }

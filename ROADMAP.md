@@ -25,7 +25,6 @@ around AI-assisted work, ships on its own, and shares the same config file
 - The GitHub Action (on `main`) in a release ([#23](https://github.com/VefkHQ/vefkit/issues/23))
 - Text inside `.docx`, `.xlsx` and `.zip` files ([#217](https://github.com/VefkHQ/vefkit/issues/217))
 - A faster scan on large folders ([#218](https://github.com/VefkHQ/vefkit/issues/218))
-- Gemini CLI sessions as Markdown pages ([#219](https://github.com/VefkHQ/vefkit/issues/219))
 - `lint` for more agent files: GEMINI.md and Copilot instructions ([#220](https://github.com/VefkHQ/vefkit/issues/220)), subagents ([#221](https://github.com/VefkHQ/vefkit/issues/221)), hooks ([#222](https://github.com/VefkHQ/vefkit/issues/222))
 
 Known limits:

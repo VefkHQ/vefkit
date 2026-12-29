@@ -5,8 +5,9 @@ import { generatedMarkdown } from "./markdown.js";
 import {
   MAX_SESSION_BYTES, renderIndex, renderSession, sessionEntry, sessionLines, type SessionEntry,
 } from "./claude.js";
+import { renderGemini } from "./gemini.js";
 import { recordSession, sessionCoverage } from "./session-coverage.js";
-import { sessionHeaders, SessionSkip } from "./session-page.js";
+import { sessionHeaders, sessionRecords, SessionSkip } from "./session-page.js";
 import { readExport, renderAntigravity, renderCodex, renderMuse, renderOpenCode } from "./transcripts.js";
 import type { SourcePlan } from "./sync.js";
 
@@ -35,6 +36,8 @@ export function planSessions(
       case "muse": return renderMuse(readExport(abs, size), max);
       case "antigravity": return renderAntigravity(sessionLines(abs), max);
       case "codex": return renderCodex(sessionLines(abs), max);
+      case "gemini":
+        return renderGemini(abs.endsWith(".json") ? [readExport(abs, size)] : sessionRecords(sessionLines(abs)), max);
       default: return renderSession(sessionLines(abs), max, source.toolResultLines);
     }
   };

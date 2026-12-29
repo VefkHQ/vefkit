@@ -20,7 +20,7 @@ export class ConfigError extends Error {
   }
 }
 
-export type SessionFormat = "claude-code" | "antigravity" | "opencode" | "muse" | "codex";
+export type SessionFormat = "claude-code" | "antigravity" | "opencode" | "muse" | "codex" | "gemini";
 
 export interface ArchiveSource {
   /** absolute path of the folder to copy from */
@@ -226,8 +226,8 @@ export function parseArchiveConfig(
     if (s.sessions === "markdown") {
       source.sessions = s.sessions;
       const format = s.sessionFormat === undefined ? "claude-code" : s.sessionFormat;
-      if (format !== "claude-code" && format !== "antigravity" && format !== "opencode" && format !== "muse" && format !== "codex") {
-        throw new ConfigError(`${where}.sessionFormat must be "claude-code", "antigravity", "opencode", "muse" or "codex"`);
+      if (format !== "claude-code" && format !== "antigravity" && format !== "opencode" && format !== "muse" && format !== "codex" && format !== "gemini") {
+        throw new ConfigError(`${where}.sessionFormat must be "claude-code", "antigravity", "opencode", "muse", "codex" or "gemini"`);
       }
       source.sessionFormat = format;
       const lines = s.toolResultLines === undefined ? 20 : s.toolResultLines;
