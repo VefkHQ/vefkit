@@ -96,9 +96,10 @@ export function describe(command, report) {
     ...report.secrets.map((/** @type {any} */ f) =>
       annotation("error", {
         file: f.file,
-        line: f.line,
+        // a line inside a ZIP container is not a line of the file in the repo
+        line: f.member === undefined ? f.line : undefined,
         title: `vefkit ${f.rule}`,
-        message: `${f.entry ? `${f.entry}: ` : ""}${f.description} ${f.preview}. Rotate it at the provider first, then remove it.`,
+        message: `${f.entry ? `${f.entry}: ` : f.member === undefined ? "" : `${f.member} line ${f.line}: `}${f.description} ${f.preview}. Rotate it at the provider first, then remove it.`,
       }),
     ),
     ...report.unscanned.map((/** @type {any} */ u) =>

@@ -31,6 +31,8 @@ export interface SecretRow {
   preview: string;
   /** key path for a finding in a structured config (e.g. `permissions.allow[0]`) */
   entry?: string;
+  /** name of the file inside a ZIP container; `line` is a line of that file */
+  member?: string;
 }
 
 function rows(file: string, findings: readonly SecretFinding[]): SecretRow[] {
@@ -41,6 +43,7 @@ function rows(file: string, findings: readonly SecretFinding[]): SecretRow[] {
     description: f.description,
     preview: f.preview,
     ...(f.entry ? { entry: f.entry } : {}),
+    ...(f.member !== undefined ? { member: redactText(f.member) } : {}),
   }));
 }
 

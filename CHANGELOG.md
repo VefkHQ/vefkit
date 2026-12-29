@@ -20,6 +20,11 @@ release notes can credit its author.
   complete (closes #219). `{ "preset": "gemini", "to": "gemini" }` and
   `vefkit init --preset gemini` find the folder, and `GEMINI_CLI_HOME` is
   honoured.
+- Secret scan: the text inside ZIP containers (`.docx`, `.xlsx`, `.pptx`,
+  `.epub`, `.zip`) is checked by `scan` and `archive`, one level deep. A finding
+  names the file inside (`word/document.xml line 2`; `member` in JSON). A
+  container that is encrypted, corrupt or over the size limit is listed as not
+  fully checked (closes #217).
 - `vefkit doctor` notes when the folders that hold Claude Code or Codex
   sessions can be read by the group or by other users of the machine, and
   prints the `chmod` command that closes them. It reads mode bits only, changes

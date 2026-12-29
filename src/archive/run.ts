@@ -6,7 +6,7 @@ import { CLAUDE_PERMISSION_RULE_ID, scanClaudePermissions } from "./claude-setti
 import * as git from "./git.js";
 import { printablePath } from "../printable.js";
 import { acquireLock } from "./lock.js";
-import { allowPatterns, buildSecretRules, disabledRulesNotice, redactText, scanFile, setRedactionRules, suppressedNotice, type SecretsConfig } from "./secrets.js";
+import { allowPatterns, buildSecretRules, disabledRulesNotice, findingPlace, redactText, scanFile, setRedactionRules, suppressedNotice, type SecretsConfig } from "./secrets.js";
 import { sessionNames } from "./session-page.js";
 import {
   applyPlan,
@@ -50,7 +50,7 @@ export interface ArchiveResult {
   secrets: FileFindings[];
   /** repo-relative paths that skipped the secret scan (`archive.allowSecrets`) */
   allowed: string[];
-  /** files archived without a readable scan (binary, not UTF-8 text, or gzip that is corrupt or too large), with the reason */
+  /** files archived without a readable scan (binary, not UTF-8 text, or gzip or ZIP not read in full), with the reason */
   unscanned: { rel: string; reason: string }[];
   /** findings dropped by the built-in sample filter or `secrets.allowPatterns` in the final scan */
   suppressed: number;
@@ -152,11 +152,7 @@ function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): v
   for (const file of secrets) {
     log(`  ${printablePath(redactText(file.file))}`);
     for (const f of file.findings) {
-      log(
-        f.entry
-          ? `    ${f.entry}: ${f.description} [${f.rule}]  ${f.preview}`
-          : `    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`,
-      );
+      log(`    ${findingPlace(f)}: ${f.description} [${f.rule}]  ${f.preview}`);
     }
   }
   for (const file of secrets) {
@@ -393,7 +389,7 @@ function archiveRepo(
     printList(log, "!", result.allowed, options.verbose ?? false);
   }
   if (result.unscanned.length) {
-    log(`! ${plural(result.unscanned.length, "file")} archived without a secret scan (binary, not UTF-8 text, base64 values over the decode limit, or gzip that is corrupt or too large once unpacked):`);
+    log(`! ${plural(result.unscanned.length, "file")} archived without a secret scan (binary, not UTF-8 text, base64 values over the decode limit, or gzip or ZIP that could not be read in full):`);
     printList(log, "!", result.unscanned.map((u) => u.rel), options.verbose ?? false);
   }
   const preview = result.secrets.length ? undefined : index?.render(true);

@@ -13,7 +13,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { gzipSync } from "node:zlib";
+import { deflateRawSync, gzipSync } from "node:zlib";
 import { tmpdir, hostname } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
@@ -354,6 +354,28 @@ test("a gzip file is scanned inside, so a token in a compressed note blocks the 
   assert.equal(result.secrets[0]?.rel, "notes/notes.md.gz");
   assert.equal(existsSync(path.join(repo, "notes")), false);
   assert.ok(!lines.join("\n").includes(FAKE_TOKEN), "the secret is never printed");
+});
+
+test("a token inside a .docx blocks the run, and the report names the entry", () => {
+  // one deflated entry, "word/document.xml", laid out by hand: local header, data, index, end record
+  const data = deflateRawSync(`<w:t>${"text ".repeat(40)}${FAKE_TOKEN}</w:t>`);
+  const name = Buffer.from("word/document.xml");
+  const shared = Buffer.alloc(26);
+  shared.writeUInt16LE(8, 4);
+  shared.writeUInt32LE(data.length, 14);
+  shared.writeUInt16LE(name.length, 22);
+  const local = Buffer.concat([Buffer.from("PK\x03\x04", "latin1"), shared, name, data]);
+  const index = Buffer.concat([Buffer.from("PK\x01\x02\x14\x00", "latin1"), shared, Buffer.alloc(14), name]);
+  const end = Buffer.alloc(22);
+  end.write("PK\x05\x06", "latin1");
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(index.length, 12);
+  end.writeUInt32LE(local.length, 16);
+  write(path.join(notes, "report.docx"), Buffer.concat([local, index, end]));
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "blocked");
+  assert.equal(existsSync(path.join(repo, "notes")), false);
+  assert.ok(lines.some((l) => l.includes("word/document.xml line 1: GitHub token")), lines.join("\n"));
 });
 
 test("a gzip file too large once unpacked is archived but reported as not scanned", () => {

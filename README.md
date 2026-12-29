@@ -709,6 +709,16 @@ stored as plain text in it still blocks the run, but compressed or encoded
 content is not opened. If such a file may contain credentials, add it to
 `archive.exclude`.
 
+ZIP containers are opened in memory the same way: `.docx`, `.xlsx`, `.pptx`,
+`.odt`, `.epub` and plain `.zip` (`*.zip` is excluded by default, so it is
+scanned only when you name it or re-include it). A finding names the file
+inside, for example `word/document.xml line 2`. The size cap is for all of its entries together,
+and at most 10,000 entries are read. A container that is encrypted, corrupt,
+over a limit, in ZIP64 format or packed with another method than Deflate, and
+one with another archive inside, is listed as not fully checked. A secret that
+Word splits over several pieces of XML (for example, half of it in bold) is not
+recognised.
+
 Text is read as UTF-8, with or without a BOM, or as UTF-16 when the file starts
 with a BOM. `\r\n`, `\n` and a lone `\r` give the same findings and line
 numbers. A file in another encoding (Latin-1, for example) is listed with the
@@ -820,10 +830,10 @@ raw `.jsonl` transcripts are scanned too. Add `--as-archive` to skip them the wa
 many files were skipped and why. Symlinks are never followed. Binary files and files that
 cannot be read are counted as skipped, not as scanned; a token stored as plain
 text in a binary file is still reported. A file that is not valid UTF-8 is
-counted the same way, with the reason `not text`. Gzip files are unpacked
-once and scanned like text. A file over 10 MB, a file or folder that cannot be
-read, and a gzip that is corrupt or over the size cap are not checked, and
-`scan` lists them by name under "Not checked for secrets". A run
+counted the same way, with the reason `not text`. Gzip and ZIP files (`.docx`,
+`.xlsx`) are unpacked once and scanned like text. A file over 10 MB, a file or
+folder that cannot be read, and a gzip or ZIP that cannot be read in full are
+not checked, or only in part, and `scan` lists them by name under "Not checked for secrets". A run
 that did not check some file never prints "clean". The exit code is `1` when
 something is found, so it works in scripts.
 
@@ -1282,7 +1292,9 @@ vefkit archive --dry-run --format json | jq '.status'
 - `secrets` lists every finding. `file` is the source file to fix and
   `archivePath` is where it would land in the archive. `line` is 1-based, and
   `0` when the secret is in a file or folder name (the name is masked) or in a
-  `permissions.allow` entry; in the latter case `entry` names the key path.
+  `permissions.allow` entry; in the latter case `entry` names the key path. For
+  a finding in a ZIP container such as a `.docx`, `member` names the file inside
+  it and `line` is a line of that file.
 - `allowed` lists the files that skipped the scan through `archive.allowSecrets`.
 - `unscanned` lists files archived without a readable scan, with the reason.
 - `commit` is `{ "hash": "…", "message": "…" }` after a commit and `null`
@@ -1304,7 +1316,7 @@ vefkit archive --dry-run --format json | jq '.status'
       "preview": "ghp_******** (40 chars)"
     }
   ],
-  "unscanned": [{ "file": "backup.gz", "reason": "gzip could not be read" }],
+  "unscanned": [{ "file": "backup.gz", "reason": "gzip file that is corrupt or larger than the size limit once decompressed" }],
   "notices": [],
   "disabledRules": [],
   "suppressed": 0

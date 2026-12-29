@@ -48,6 +48,12 @@ test("action: files that were not checked are shown as warnings", () => {
   assert.equal(describe("scan", report)[0], "::warning file=big.log,title=vefkit%3A not checked::Not checked for secrets: over 10 MB");
 });
 
+test("action: a finding inside a container names the entry and sets no line on the file", () => {
+  const finding = { file: "report.docx", member: "word/document.xml", line: 200, rule: "github-token", description: "GitHub token", preview: "ghp_********" };
+  const report = { secrets: [finding], unscanned: [], notices: [], scanned: 1, skipped: 0 };
+  assert.match(describe("scan", report)[0]!, /^::error file=report\.docx,title=vefkit github-token::word\/document\.xml line 200: GitHub token /);
+});
+
 test("action: names and messages from the repository cannot start a workflow command", () => {
   const line = annotation("error", { file: "a\n::add-path::x", line: 1, title: "t", message: "m\r\n::error::y %0A" });
   assert.equal(line, "::error file=a%0A%3A%3Aadd-path%3A%3Ax,line=1,title=t::m%0D%0A::error::y %250A");

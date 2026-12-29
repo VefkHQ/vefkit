@@ -6,6 +6,7 @@ import { redactText, type SecretFinding, type SecretRule } from "./archive/secre
 import type { ScanResult } from "./commands/scan.js";
 import type { LintReport } from "./lint/report.js";
 import type { LintRule } from "./lint/types.js";
+import { printable } from "./printable.js";
 import { version } from "./version.js";
 import { CLAUDE_PERMISSION_DESCRIPTION, CLAUDE_PERMISSION_RULE_ID } from "./archive/claude-settings.js";
 
@@ -100,6 +101,8 @@ function secretRules(rules: readonly SecretRule[]): SarifRule[] {
 
 function secretResult(file: string, finding: SecretFinding, rules: readonly SecretRule[]): SarifResult {
   const inEntry = Boolean(finding.entry);
+  // the line is one inside the member, not in the file a viewer would open
+  const member = finding.member === undefined ? undefined : redactText(finding.member, rules);
   const inName = !inEntry && finding.line < 1;
   // Mask before percent-encoding the URI: encoding would hide a token from a rule.
   const safeFile = redactText(file, rules);
@@ -111,18 +114,20 @@ function secretResult(file: string, finding: SecretFinding, rules: readonly Secr
         ? `${finding.description} (${finding.entry}): ${finding.preview}. Remove the entry from the approved commands and rotate the credential.`
         : inName
           ? `${finding.description} in the file or folder name: ${finding.preview}. Rename the file and rotate the credential.`
-          : `${finding.description}: ${finding.preview}. Remove it from the file and rotate the credential.`,
+          : member !== undefined
+            ? `${finding.description} in ${printable(member)}, line ${finding.line}: ${finding.preview}. Remove it from the document and rotate the credential.`
+            : `${finding.description}: ${finding.preview}. Remove it from the file and rotate the credential.`,
     },
     locations: [
       {
         physicalLocation: {
           artifactLocation: artifactUri(safeFile),
           // a finding in a name or key path has no line; SARIF lines start at 1
-          ...(finding.line > 0 ? { region: { startLine: finding.line } } : {}),
+          ...(finding.line > 0 && member === undefined ? { region: { startLine: finding.line } } : {}),
         },
       },
     ],
-    partialFingerprints: { "vefkitSecret/v1": fingerprint(finding.rule, safeFile, finding.line, finding.entry) },
+    partialFingerprints: { "vefkitSecret/v1": fingerprint(finding.rule, safeFile, finding.line, finding.entry ?? member) },
   };
 }
 

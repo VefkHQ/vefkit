@@ -17,6 +17,7 @@ import {
   allowPatterns,
   buildSecretRules,
   disabledRulesNotice,
+  findingPlace,
   redactText,
   setRedactionRules,
   suppressedNotice,
@@ -140,7 +141,7 @@ export interface ScanResult {
   skipped: SkippedEntry[];
   /** files with at least one finding; `file` is the path as it is printed */
   secrets: { file: string; findings: SecretFinding[] }[];
-  /** paths nobody looked inside: over the size cap, unreadable, or a gzip that is corrupt or too large once unpacked; also in `skipped` */
+  /** paths nobody looked inside: over the size cap, unreadable, or a gzip or ZIP that could not be read in full; also in `skipped` */
   unscanned: { file: string; reason: string }[];
   /** findings dropped by the built-in sample filter or `secrets.allowPatterns` */
   suppressed: number;
@@ -210,7 +211,7 @@ export function scanPaths(
       result.skipped.push({ rel: display(abs), reason: readError(err) });
       return;
     }
-    // the same check `vefkit archive` runs: gzip is unpacked in memory first
+    // the same check `vefkit archive` runs: gzip and ZIP are unpacked in memory first
     record(result, display(abs), scanBytes(buf, MAX_FILE_SIZE, true, rules, decodeDepth));
   };
 
@@ -491,6 +492,7 @@ media, archives) and files over 10 MB are not checked. .env files, key files,
 them the way "vefkit archive" does, e.g. to preview what archive would block.
 A file named directly is always scanned. Symlinks are never followed. Binary
 files and files that cannot be read are counted as skipped, not as scanned.
+The text inside gzip and ZIP files (.docx, .xlsx) is checked, one level deep.
 Files over 10 MB and paths that cannot be read are listed by name, and the
 run is then not reported as clean.
 A vefkit.config.json in the folder is not read.
@@ -657,11 +659,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       for (const file of result.secrets) {
         log(`  ${printablePath(mask(file.file))}`);
         for (const f of file.findings) {
-          log(
-            f.entry
-              ? `    ${f.entry}: ${f.description} [${f.rule}]  ${f.preview}`
-              : `    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`,
-          );
+          log(`    ${findingPlace(f)}: ${f.description} [${f.rule}]  ${f.preview}`);
         }
       }
       for (const file of result.secrets) {

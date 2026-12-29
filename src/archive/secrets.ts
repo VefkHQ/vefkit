@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { TextDecoder } from "node:util";
 import { base64Texts, DEFAULT_DECODE_DEPTH, newDecodeBudget, wrappedBase64, type DecodeBudget } from "./base64.js";
+import { isZip, readZip } from "./zip.js";
+import { printable } from "../printable.js";
 
 /**
  * Secret detection for `vefkit archive`.
@@ -42,6 +44,14 @@ export interface SecretFinding {
    * When set, reports show this instead of a file line number.
    */
   entry?: string;
+  /** name of the file inside a ZIP container (e.g. `word/document.xml`); `line` is then a line of that file */
+  member?: string;
+}
+
+/** Where a finding is, for a text report: a key path, or a line, in a file or in a file inside a container. */
+export function findingPlace(finding: SecretFinding): string {
+  if (finding.entry) return finding.entry;
+  return finding.member === undefined ? `line ${finding.line}` : `${printable(redactText(finding.member))} line ${finding.line}`;
 }
 
 /** Put this marker on a line to accept a known false positive. */
@@ -762,8 +772,9 @@ export interface FileScan {
 }
 
 /**
- * Scans the bytes of one file to be archived. Gzip is opened in memory first, up
- * to `maxBytes` of output, so a compressed note is scanned like a plain one. A
+ * Scans the bytes of one file to be archived. Gzip and ZIP (which includes
+ * .docx and .xlsx) are opened in memory first, up to `maxBytes` of output, so a
+ * compressed note is scanned like a plain one. Only one level is opened. A
  * file that cannot be read (binary, corrupt, or over the size limit once
  * decompressed) is reported as unscanned instead of passing silently.
  */
@@ -776,7 +787,7 @@ export function scanFile(
   decodeDepth: number = DEFAULT_DECODE_DEPTH,
 ): FileScan {
   let content = buf;
-  if (buf[0] === 0x1f && buf[1] === 0x8b) {
+  if (isGzip(buf)) {
     try {
       content = gunzipSync(buf, { maxOutputLength: maxBytes });
     } catch {
@@ -784,6 +795,39 @@ export function scanFile(
     }
   }
   const budget = newDecodeBudget(decodeDepth);
+  const outer = scanContent(content, honorMarkers, rules, budget);
+  // a ZIP inside a gzip is a second level, which stays closed
+  if (content !== buf || !isZip(content)) return outer;
+
+  const findings: SecretFinding[] = [];
+  let suppressed = outer.suppressed;
+  let text = false;
+  let nested = false;
+  const problems: string[] = [
+    ...readZip(content, maxBytes, ({ name, data }) => {
+      if (isZip(data) || isGzip(data)) nested = true;
+      const inner = scanContent(data, honorMarkers, rules, budget);
+      if (inner.unscanned !== "binary") text = true;
+      suppressed += inner.suppressed;
+      for (const finding of inner.findings) findings.push({ ...finding, member: name });
+    }),
+  ];
+  if (nested) problems.push("another archive inside");
+  if (budget.truncated) problems.push(BASE64_LIMIT_REASON);
+  // An entry stored without compression was already found in the raw bytes: name its place once.
+  const key = (f: SecretFinding) => `${f.rule}\0${f.digest}`;
+  const inside = new Set(findings.map(key));
+  return {
+    findings: [...outer.findings.filter((f) => !inside.has(key(f))), ...findings],
+    suppressed,
+    unscanned: problems.length ? `ZIP file not fully checked: ${problems.join(", ")}` : text ? null : "binary",
+  };
+}
+
+const isGzip = (buf: Uint8Array) => buf[0] === 0x1f && buf[1] === 0x8b;
+
+/** Scans bytes as they are: text, or the readable part of a binary file. */
+function scanContent(content: Uint8Array, honorMarkers: boolean, rules: readonly SecretRule[], budget: DecodeBudget): FileScan {
   // a file that hit the decode limit was not fully checked, whatever else is true of it
   const done = (r: { findings: SecretFinding[]; suppressed: number }, unscanned: string | null): FileScan => ({
     ...r,
