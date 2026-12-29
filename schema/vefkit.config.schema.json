@@ -61,11 +61,12 @@
                 "minLength": 1
               },
               "preset": {
-                "description": "A known tool instead of a path. \"claude-code\" archives Claude Code sessions as Markdown from its projects folder (CLAUDE_CONFIG_DIR is honoured); \"codex\" archives Codex sessions from $CODEX_HOME/sessions (default ~/.codex/sessions). Not together with \"from\", \"sessions\" or \"sessionFormat\".",
+                "description": "A known tool instead of a path. \"claude-code\" archives Claude Code sessions as Markdown from its projects folder (CLAUDE_CONFIG_DIR is honoured); \"codex\" archives Codex sessions from $CODEX_HOME/sessions (default ~/.codex/sessions); \"gemini\" archives Gemini CLI sessions from ~/.gemini/tmp (GEMINI_CLI_HOME is honoured). Not together with \"from\", \"sessions\" or \"sessionFormat\".",
                 "type": "string",
                 "enum": [
                   "claude-code",
-                  "codex"
+                  "codex",
+                  "gemini"
                 ]
               },
               "to": {

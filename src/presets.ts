@@ -11,12 +11,12 @@ import path from "node:path";
 export interface Preset {
   /** the folder to archive, absolute */
   from: string;
-  sessionFormat: "claude-code" | "codex";
+  sessionFormat: "claude-code" | "codex" | "gemini";
   /** where the folder came from, for messages: an environment variable or the default */
   origin: string;
 }
 
-export const PRESET_NAMES = ["claude-code", "codex"] as const;
+export const PRESET_NAMES = ["claude-code", "codex", "gemini"] as const;
 export type PresetName = (typeof PRESET_NAMES)[number];
 
 export class PresetError extends Error {}
@@ -46,6 +46,18 @@ export function resolvePreset(name: PresetName, home: string, env: NodeJS.Proces
       from: path.join(configured ?? path.join(home, ".codex"), "sessions"),
       sessionFormat: "codex",
       origin: configured ? "CODEX_HOME" : "default folder",
+    };
+  }
+  if (name === "gemini") {
+    // Gemini CLI writes tmp/<project>/chats/session-*.jsonl in a .gemini folder, and
+    // GEMINI_CLI_HOME names the parent of that folder, not the folder itself:
+    // https://geminicli.com/docs/cli/session-management/
+    // https://geminicli.com/docs/reference/configuration/
+    const configured = folderFromEnv("GEMINI_CLI_HOME", env, home);
+    return {
+      from: path.join(configured ?? home, ".gemini", "tmp"),
+      sessionFormat: "gemini",
+      origin: configured ? "GEMINI_CLI_HOME" : "default folder",
     };
   }
   // Claude Code keeps one folder per project under <config dir>/projects, and

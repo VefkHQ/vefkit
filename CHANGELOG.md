@@ -17,7 +17,9 @@ release notes can credit its author.
 - `vefkit archive`: `"sessionFormat": "gemini"` turns Gemini CLI sessions
   (`~/.gemini/tmp`) into Markdown pages with the prompts and replies. Rewound
   messages are left out, and a conversation shortened with `/compress` stays
-  complete (closes #219).
+  complete (closes #219). `{ "preset": "gemini", "to": "gemini" }` and
+  `vefkit init --preset gemini` find the folder, and `GEMINI_CLI_HOME` is
+  honoured.
 - `vefkit doctor` notes when the folders that hold Claude Code or Codex
   sessions can be read by the group or by other users of the machine, and
   prints the `chmod` command that closes them. It reads mode bits only, changes

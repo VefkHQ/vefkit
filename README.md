@@ -107,9 +107,9 @@ vefkit archive              # copy, scan, commit
 
 The starter file has two placeholder sources for you to edit.
 `vefkit init ~/Documents/claude-exports` writes the config with that folder
-already in it; it takes any number of folders. Pass `--preset claude-code` or
-`--preset codex` (repeatable, and mixable with folders) to add a session preset
-source without editing the file by hand.
+already in it; it takes any number of folders. Pass `--preset claude-code`,
+`--preset codex` or `--preset gemini` (repeatable, and mixable with folders) to
+add a session preset source without editing the file by hand.
 
 To locate existing sessions before choosing a source, run
 [`vefkit doctor --sessions`](#find-saved-sessions).
@@ -306,7 +306,8 @@ own session folder on this machine:
   "archive": {
     "sources": [
       { "preset": "claude-code", "to": "claude-code" },
-      { "preset": "codex", "to": "codex" }
+      { "preset": "codex", "to": "codex" },
+      { "preset": "gemini", "to": "gemini" }
     ],
     "mirror": false
   }
@@ -317,11 +318,12 @@ own session folder on this machine:
 | --- | --- | --- |
 | `claude-code` | `$CLAUDE_CONFIG_DIR/projects` when [`CLAUDE_CONFIG_DIR`](https://code.claude.com/docs/en/claude-directory) is set, otherwise `~/.claude/projects` | Markdown pages, as in the section above (`sessions: "markdown"`) |
 | `codex` | `$CODEX_HOME/sessions` when [`CODEX_HOME`](https://learn.chatgpt.com/docs/config-file/environment-variables) is set, otherwise `~/.codex/sessions` | Markdown pages, one per `YYYY/MM/DD/rollout-*.jsonl` file |
+| `gemini` | `$GEMINI_CLI_HOME/.gemini/tmp` when [`GEMINI_CLI_HOME`](https://geminicli.com/docs/reference/configuration/) is set, otherwise `~/.gemini/tmp` | Markdown pages, as in [Archive Gemini CLI sessions](#archive-gemini-cli-sessions) |
 
 - `vefkit archive --dry-run` prints the folder that was resolved and where it
   came from, for example `(claude-code preset, CLAUDE_CONFIG_DIR)`.
-- An empty `CLAUDE_CONFIG_DIR` or `CODEX_HOME` counts as unset. `~` in it is
-  expanded. A relative value is a config error, because it would depend on the
+- An empty `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `GEMINI_CLI_HOME` counts as
+  unset. `~` in it is expanded. A relative value is a config error, because it would depend on the
   folder vefkit runs in.
 - A source has `from` or `preset`, not both. A preset sets `sessions` and
   `sessionFormat` itself; `to`, `area` and `toolResultLines` still apply.
@@ -410,8 +412,9 @@ exports leave the previous page and index entry intact. The secret scan and
 
 ### Archive Gemini CLI sessions
 
-Point a source at Gemini CLI's own folder. `from` can also be one project in it
-or that project's `chats` folder.
+Use `"preset": "gemini"` (see [Source presets](#source-presets)), or point a
+source at Gemini CLI's own folder. `from` can also be one project in it or that
+project's `chats` folder.
 
 ```json
 {
@@ -1415,7 +1418,7 @@ vefkit index [options]   write INDEX.md at the archive root
   -c, --config <path>    config file (default: ./vefkit.config.json)
 
 vefkit init [folder...] [options]
-      --preset <name>     add a session preset source (claude-code, codex); repeatable
+      --preset <name>     add a session preset source (claude-code, codex, gemini); repeatable
   -f, --force             overwrite an existing vefkit.config.json
                           Each folder becomes a source archived under its name.
 

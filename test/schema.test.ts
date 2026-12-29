@@ -109,6 +109,7 @@ test("schema: has every key of ArchiveConfig, and no key the parser does not kno
   assert.deepEqual(source, [...Object.keys(withOptions), "preset"].sort());
   assert.deepEqual(validate({ archive: { sources: [{ preset: "claude-code", to: "claude-code" }] } }, schema), []);
   assert.deepEqual(validate({ archive: { sources: [{ preset: "codex", to: "codex" }] } }, schema), []);
+  assert.deepEqual(validate({ archive: { sources: [{ preset: "gemini", to: "gemini" }] } }, schema), []);
   assert.ok(validate({ archive: { sources: [{ preset: "cursor", to: "x" }] } }, schema).length > 0);
   const format = archiveSchema.properties!.sources!.items!.properties!.sessionFormat!;
   assert.equal(withOptions.sessionFormat, format.default);

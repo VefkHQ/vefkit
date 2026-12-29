@@ -58,6 +58,24 @@ test("codex preset: the default folder, CODEX_HOME, empty, relative and with ~",
   });
 });
 
+test("gemini preset: GEMINI_CLI_HOME is the parent of .gemini, not the folder itself", () => {
+  const fallback = path.join(HOME, ".gemini", "tmp");
+  assert.deepEqual(resolvePreset("gemini", HOME, {}), { from: fallback, sessionFormat: "gemini", origin: "default folder" });
+  assert.equal(resolvePreset("gemini", HOME, { GEMINI_CLI_HOME: " " }).from, fallback);
+  const moved = path.resolve("/data/gemini");
+  assert.deepEqual(resolvePreset("gemini", HOME, { GEMINI_CLI_HOME: moved }), {
+    from: path.join(moved, ".gemini", "tmp"), sessionFormat: "gemini", origin: "GEMINI_CLI_HOME",
+  });
+  assert.throws(() => parse({ preset: "gemini", to: "g" }, { GEMINI_CLI_HOME: "cfg" }), /preset "gemini": GEMINI_CLI_HOME is "cfg", a relative path/);
+  assert.equal(parse({ preset: "gemini", to: "g" }).preset, "gemini preset, default folder");
+});
+
+test("the README documents the gemini preset and GEMINI_CLI_HOME", () => {
+  const readme = readFileSync("README.md", "utf8");
+  assert.match(readme, /"preset": "gemini"/);
+  assert.match(readme, /\| `gemini` \| `\$GEMINI_CLI_HOME\/\.gemini\/tmp`/);
+});
+
 test("a preset source becomes a Markdown session source with the resolved folder", () => {
   const source = parse({ preset: "claude-code", to: "claude-code", toolResultLines: 5 });
   assert.deepEqual(source, {
@@ -76,9 +94,9 @@ test("a preset source becomes a Markdown session source with the resolved folder
 test("preset config errors name the field", () => {
   for (const [source, env, message] of [
     [{ preset: "claude-code", from: "~/x", to: "a" }, {}, /archive\.sources\[0\] has both "from" and "preset"/],
-    [{ preset: "claude", to: "a" }, {}, /preset must be one of: claude-code, codex/],
+    [{ preset: "claude", to: "a" }, {}, /preset must be one of: claude-code, codex, gemini/],
     [{ preset: "claude-cod", to: "a" }, {}, /did you mean "claude-code"\?/],
-    [{ preset: "cursor", to: "a" }, {}, /preset must be one of: claude-code, codex/],
+    [{ preset: "cursor", to: "a" }, {}, /preset must be one of: claude-code, codex, gemini/],
     [{ preset: "codex", to: "a", toolResultLines: 3 }, {}, /toolResultLines requires Claude Code/],
     [{ preset: "codex", to: "a" }, { CODEX_HOME: "cfg" }, /preset "codex": CODEX_HOME is "cfg", a relative path/],
     [{ preset: 5, to: "a" }, {}, /preset must be one of/],
@@ -88,7 +106,7 @@ test("preset config errors name the field", () => {
   ] as const) {
     assert.throws(() => parse(source, env), (err: Error) => err instanceof ConfigError && message.test(err.message), JSON.stringify(source));
   }
-  assert.deepEqual([...PRESET_NAMES], ["claude-code", "codex"]);
+  assert.deepEqual([...PRESET_NAMES], ["claude-code", "codex", "gemini"]);
 });
 
 test("a dry run prints the folder the preset resolved, and a missing tool folder is skipped with a note", () => {

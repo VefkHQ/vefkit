@@ -165,7 +165,7 @@ test("init --preset rejects unknown presets and duplicate to names", async () =>
 test("init --help shows --preset example and completion lists preset names", async () => {
   const lines = await runInit(freshDir(), ["--help"]);
   assert.ok(lines.join("\n").includes("vefkit init --preset claude-code"));
-  assert.deepEqual(initCommand.options.preset?.value, ["claude-code", "codex"]);
+  assert.deepEqual(initCommand.options.preset?.value, ["claude-code", "codex", "gemini"]);
 });
 
 test("init refuses a folder that contains its archive target, or is that target", async () => {
