@@ -33,6 +33,7 @@ import { applyBaseline, baselineEntries, BASELINE_FILE, mergeBaseline, readBasel
 import { ConfigError, expandHome, loadConfig } from "../config.js";
 import { parseFormat, scanReport, toJson } from "../output.js";
 import { portable, printable, printablePath } from "../printable.js";
+import { scanInParallel, workerCount, type ScanJob } from "../scan-pool.js";
 import { scanSarif } from "../sarif.js";
 import type { Command, OptionSpec } from "./types.js";
 
@@ -192,6 +193,8 @@ export function scanPaths(
   decodeDepth?: number,
   /** `secrets` config, applied to the dedicated Claude permissions check too */
   secrets?: SecretsConfig,
+  /** where the content of a file is checked: see `scanPathsParallel` */
+  phase: { collect?: (abs: string) => void; done?: ReadonlyMap<string, FileScan> } = {},
 ): ScanResult {
   const baseMatcher = createExcludeMatcher(exclude, asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES);
   const credentialMatcher = createExcludeMatcher(CREDENTIAL_NAME_PATTERNS, []);
@@ -204,6 +207,9 @@ export function scanPaths(
   const scanFile = (abs: string) => {
     if (seen.has(abs)) return;
     seen.add(abs);
+    if (phase.collect) return phase.collect(abs);
+    const ready = phase.done?.get(abs);
+    if (ready) return record(result, display(abs), ready);
     let buf: Buffer;
     try {
       buf = readFileSync(abs);
@@ -392,6 +398,33 @@ export function scanPaths(
     result.unscanned.push({ file: rel, reason });
   }
   return result;
+}
+
+/**
+ * `scanPaths` with the files spread over threads when there is enough to scan.
+ * The paths are walked twice: once to list the files, and once more, after the
+ * threads have checked them, to build the report. The second walk is the plain
+ * `scanPaths`, so findings, order and counts are the same by construction, and
+ * a file that has no result by then (new, or unreadable) is checked right there.
+ * The threads build their rules from `secrets`, so `rules` must come from it too.
+ */
+export async function scanPathsParallel(
+  args: Parameters<typeof scanPaths>,
+  /** threads to use for this many bytes and files; injected in tests */
+  count: typeof workerCount = workerCount,
+): Promise<ScanResult> {
+  const [paths, cwd, exclude, asArchive, gitignore, onUnsupported, onNotice, rules, decodeDepth, secrets] = args;
+  const jobs: ScanJob[] = [];
+  let bytes = 0;
+  const collect = (file: string) => {
+    const size = lstatSync(file, { throwIfNoEntry: false })?.size ?? 0;
+    bytes += size;
+    jobs.push({ file, size });
+  };
+  scanPaths(paths, cwd, exclude, asArchive, gitignore, undefined, undefined, rules, decodeDepth, secrets, { collect });
+  const threads = count(bytes, jobs.length);
+  const done = threads ? await scanInParallel(jobs, { secrets, maxBytes: MAX_FILE_SIZE, decodeDepth }, threads) : undefined;
+  return scanPaths(paths, cwd, exclude, asArchive, gitignore, onUnsupported, onNotice, rules, decodeDepth, secrets, { done });
 }
 
 /**
@@ -597,7 +630,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       scanned = staged.result;
       roots = staged.files; // the baseline speaks only for the files this run looked at
     } else {
-      scanned = scanPaths(
+      scanned = await scanPathsParallel([
         roots,
         cwd,
         values.exclude ?? [],
@@ -612,7 +645,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
         rules,
         loaded?.archive?.decodeDepth,
         secrets,
-      );
+      ]);
     }
     if (readsStdin && input) {
       const buf = await readStdinBounded(input, MAX_FILE_SIZE);

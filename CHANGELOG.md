@@ -45,6 +45,13 @@ release notes can credit its author.
   server given the home directory or disk root (including via Docker `--mount`
   or `-v`) instead of one project folder (closes #275). By @techkayacodes in #279.
 
+### Changed
+
+- The secret scan is faster. Lines that match no rule cost less, and
+  `vefkit scan` checks the files on up to four threads when there are 8 MB or
+  more of them: 250 MB in 50 files went from 33 to 3.3 seconds on an Apple M4
+  Pro. Findings, order and exit codes are the same.
+
 ### Fixed
 
 - `vefkit archive`: on macOS and Windows, a file renamed only in case (`a.md` to

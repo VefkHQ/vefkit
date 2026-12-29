@@ -652,6 +652,18 @@ export function scanText(
   return scanLines(text, rules, honorMarkers, decode).findings;
 }
 
+/**
+ * Whether a global regex matches at all, leaving it ready for `matchAll`.
+ * `matchAll` copies the regex on every call, which cost more than the search
+ * itself: nearly every line matches no rule.
+ */
+function mayMatch(regex: RegExp, text: string): boolean {
+  regex.lastIndex = 0;
+  const found = regex.test(text);
+  regex.lastIndex = 0;
+  return found;
+}
+
 /** `scanText` that also counts the findings dropped by the built-in sample filter or `allowPatterns`. */
 function scanLines(
   text: string,
@@ -686,7 +698,7 @@ function scanLines(
     };
     const scan = (text: string, note = "") => {
       for (const rule of rules) {
-        rule.regex.lastIndex = 0;
+        if (!mayMatch(rule.regex, text)) continue;
         for (const m of text.matchAll(rule.regex)) {
           const secret = m[rule.group ?? 0] ?? m[0];
           if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
@@ -735,7 +747,7 @@ function scanLines(
     // only formats that are recognisable on their own, and only across the break
     for (const rule of rules) {
       if (rule.group !== undefined) continue;
-      rule.regex.lastIndex = 0;
+      if (!mayMatch(rule.regex, wrapped.text)) continue;
       for (const m of wrapped.text.matchAll(rule.regex)) {
         if (m.index > wrapped.at - 8 || m.index + m[0].length < wrapped.at + 8) continue;
         if (looksLikePlaceholder(m[0])) continue;

@@ -696,7 +696,7 @@ tokens), list it in `archive.allowSecrets`, with the same pattern syntax as
 Matching files are copied **without being scanned**, so keep the list narrow.
 Every run prints which files skipped the scan.
 
-10,000 notes of about 4 KB are scanned in 3 seconds on an Apple M4 Pro. The full
+10,000 notes of about 4 KB are scanned in about 2 seconds on an Apple M4 Pro. The full
 table, and how to measure it on your machine, is in [docs/performance.md](docs/performance.md).
 
 Gzip files (`.gz`) are unpacked in memory and scanned like text. The unpacked
