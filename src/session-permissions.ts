@@ -16,8 +16,8 @@ const CLASSES = [
 ] as const;
 
 /**
- * Session folders of Claude Code and Codex that someone other than their
- * owner can list or enter. Reads the mode bits of each folder and of the
+ * Session folders of Claude Code, Codex and Gemini CLI that someone other than
+ * their owner can list or enter. Reads the mode bits of each folder and of the
  * folders above it up to `home`; opens nothing and changes nothing. A class
  * of users counts only when every folder on the way lets it through, so a
  * `~/.claude` that is already private makes what is inside it private too.
@@ -29,6 +29,7 @@ export function openSessionFolders(home: string, env: NodeJS.ProcessEnv, platfor
   const stores = [
     { name: "Claude Code", folder: path.join(expandHome(env.CLAUDE_CONFIG_DIR || "~/.claude", home), "projects") },
     { name: "Codex", folder: path.join(expandHome(env.CODEX_HOME || "~/.codex", home), "sessions") },
+    { name: "Gemini CLI", folder: path.join(expandHome(env.GEMINI_CLI_HOME || "~", home), ".gemini", "tmp") },
   ];
   const found: OpenSessionFolder[] = [];
   for (const { name, folder } of stores) {
