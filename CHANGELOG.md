@@ -46,7 +46,7 @@ release notes can credit its author.
   or `-v`) instead of one project folder (closes #275). By @techkayacodes in #279.
 - `vefkit doctor` now includes Gemini CLI (`~/.gemini/tmp`, respecting
   `GEMINI_CLI_HOME`) in the session folder permission check (closes #289). By
-  @vanshoberoi-dev in #PR.
+  @vanshoberoi-dev in #293.
 
 ### Changed
 
