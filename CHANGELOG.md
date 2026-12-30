@@ -44,6 +44,9 @@ release notes can credit its author.
 - `vefkit lint`: new rule `mcp/broad-root` (warning) reports a filesystem MCP
   server given the home directory or disk root (including via Docker `--mount`
   or `-v`) instead of one project folder (closes #275). By @techkayacodes in #279.
+- `vefkit doctor` now includes Gemini CLI (`~/.gemini/tmp`, respecting
+  `GEMINI_CLI_HOME`) in the session folder permission check (closes #289). By
+  @vanshoberoi-dev in #PR.
 
 ### Changed
 

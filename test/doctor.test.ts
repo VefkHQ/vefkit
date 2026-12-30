@@ -189,8 +189,8 @@ test("doctor: notes a branch without an upstream, and commits that were not push
   assert.equal(detached.lines.at(-1), "No errors, 1 note to look at.");
 });
 
-/** A made-up home with session folders of the two tools, each folder with the given mode. */
-function sessionHome(modes: { home?: number; claude?: number; projects?: number; codex?: number; sessions?: number }): string {
+/** A made-up home with session folders of the three tools, each folder with the given mode. */
+function sessionHome(modes: { home?: number; claude?: number; projects?: number; codex?: number; sessions?: number; gemini?: number; tmp?: number }): string {
   const home = mkdtempSync(path.join(tmpdir(), "vefkit-doctor-perm-"));
   const make = (dir: string, mode: number | undefined) => {
     if (mode === undefined) return;
@@ -201,6 +201,8 @@ function sessionHome(modes: { home?: number; claude?: number; projects?: number;
   make(path.join(home, ".claude", "projects"), modes.projects);
   make(path.join(home, ".codex"), modes.codex);
   make(path.join(home, ".codex", "sessions"), modes.sessions);
+  make(path.join(home, ".gemini"), modes.gemini);
+  make(path.join(home, ".gemini", "tmp"), modes.tmp);
   chmodSync(home, modes.home ?? 0o755);
   return home;
 }
@@ -208,18 +210,18 @@ function sessionHome(modes: { home?: number; claude?: number; projects?: number;
 test("session folders: who besides the owner can get in is read from the mode bits on the way", { skip: process.platform === "win32" }, () => {
   const open = (modes: Parameters<typeof sessionHome>[0]) => openSessionFolders(sessionHome(modes), {}).map((f) => `${f.name}: ${f.open.join("+")}`);
 
-  assert.deepEqual(open({ claude: 0o755, projects: 0o755, codex: 0o755, sessions: 0o755 }), ["Claude Code: group+others", "Codex: group+others"]);
+  assert.deepEqual(open({ claude: 0o755, projects: 0o755, codex: 0o755, sessions: 0o755, gemini: 0o755, tmp: 0o755 }), ["Claude Code: group+others", "Codex: group+others", "Gemini CLI: group+others"]);
   assert.deepEqual(open({ claude: 0o755, projects: 0o750 }), ["Claude Code: group"]);
   assert.deepEqual(open({ claude: 0o755, projects: 0o711 }), ["Claude Code: group+others"]);
   assert.deepEqual(open({ claude: 0o751, projects: 0o755 }), ["Claude Code: group+others"]);
   assert.deepEqual(open({ claude: 0o750, projects: 0o755 }), ["Claude Code: group"]);
   // private somewhere on the way: nothing to say
-  assert.deepEqual(open({ claude: 0o755, projects: 0o700, codex: 0o755, sessions: 0o700 }), []);
-  assert.deepEqual(open({ claude: 0o700, projects: 0o755, codex: 0o700, sessions: 0o777 }), []);
+  assert.deepEqual(open({ claude: 0o755, projects: 0o700, codex: 0o755, sessions: 0o700, gemini: 0o755, tmp: 0o700 }), []);
+  assert.deepEqual(open({ claude: 0o700, projects: 0o755, codex: 0o700, sessions: 0o777, gemini: 0o700, tmp: 0o777 }), []);
   assert.deepEqual(open({ home: 0o700, claude: 0o755, projects: 0o755 }), []);
   // no folder, no tool, no note
   assert.deepEqual(open({}), []);
-  assert.deepEqual(open({ claude: 0o755, codex: 0o755 }), []);
+  assert.deepEqual(open({ claude: 0o755, codex: 0o755, gemini: 0o755 }), []);
 });
 
 test("session folders: overrides are followed, symlinks and Windows are left alone", { skip: process.platform === "win32" }, () => {
@@ -229,8 +231,17 @@ test("session folders: overrides are followed, symlinks and Windows are left alo
   const elsewhere = mkdtempSync(path.join(tmpdir(), "vefkit-doctor-codex-"));
   mkdirSync(path.join(elsewhere, "sessions"));
   chmodSync(path.join(elsewhere, "sessions"), 0o755);
-  const found = openSessionFolders(home, { CODEX_HOME: elsewhere, CLAUDE_CONFIG_DIR: path.join(home, "nowhere") });
-  assert.deepEqual(found.map((f) => [f.name, f.folder]), [["Codex", path.join(elsewhere, "sessions")]]);
+  const geminiHome = mkdtempSync(path.join(tmpdir(), "vefkit-doctor-gemini-"));
+  mkdirSync(path.join(geminiHome, ".gemini", "tmp"), { recursive: true });
+  chmodSync(path.join(geminiHome, ".gemini"), 0o755);
+  chmodSync(path.join(geminiHome, ".gemini", "tmp"), 0o755);
+  const found = openSessionFolders(home, { CODEX_HOME: elsewhere, CLAUDE_CONFIG_DIR: path.join(home, "nowhere"), GEMINI_CLI_HOME: geminiHome });
+  assert.deepEqual(found.map((f) => [f.name, f.folder]), [
+    ["Codex", path.join(elsewhere, "sessions")],
+    ["Gemini CLI", path.join(geminiHome, ".gemini", "tmp")],
+  ]);
+  assert.deepEqual(openSessionFolders(sessionHome({ gemini: 0o755, tmp: 0o755 }), { GEMINI_CLI_HOME: "" }).map((f) => f.name), ["Gemini CLI"]);
+  assert.deepEqual(openSessionFolders(home, { CLAUDE_CONFIG_DIR: "rel", GEMINI_CLI_HOME: "relative/path" }), []);
 
   const linked = sessionHome({ claude: 0o755 });
   symlinkSync(path.join(home, ".claude", "projects"), path.join(linked, ".claude", "projects"));
