@@ -702,18 +702,18 @@ table, and how to measure it on your machine, is in [docs/performance.md](docs/p
 Gzip files (`.gz`) are unpacked in memory and scanned like text. The unpacked
 output is capped at `archive.maxFileSize` (10 MB by default), which is also the
 limit against gzip bombs. Only one level is unpacked: a gzip inside a gzip is
-treated as a binary file. A gzip file that is corrupt or larger than the cap,
-and any binary file, is still archived, but the run lists it as archived without
-a secret scan. In a binary file only the readable bytes are checked: a token
-stored as plain text in it still blocks the run, but compressed or encoded
-content is not opened. If such a file may contain credentials, add it to
-`archive.exclude`.
+treated as a binary file. Of a gzip file that is corrupt or larger than the cap,
+the part that could be unpacked is scanned. Such a file, and any binary file, is
+still archived, but the run lists it as archived without a full secret scan. In a
+binary file only the readable bytes are checked: a token stored as plain text in
+it still blocks the run, but compressed or encoded content is not opened. If such
+a file may contain credentials, add it to `archive.exclude`.
 
 ZIP containers are opened in memory the same way: `.docx`, `.xlsx`, `.pptx`,
 `.odt`, `.epub` and plain `.zip` (`*.zip` is excluded by default, so it is
 scanned only when you name it or re-include it). A finding names the file
-inside, for example `word/document.xml line 2`. The size cap is for all of its entries together,
-and at most 10,000 entries are read. A container that is encrypted, corrupt,
+inside, for example `word/document.xml line 2`. The size cap is for all of its
+entries together, and at most 10,000 entries are read. A container that is encrypted, corrupt,
 over a limit, in ZIP64 format or packed with another method than Deflate, and
 one with another archive inside, is listed as not fully checked. In Word,
 PowerPoint and Excel files the text of each paragraph or cell is put together
@@ -833,8 +833,8 @@ text in a binary file is still reported. A file that is not valid UTF-8 is
 counted the same way, with the reason `not text`. Gzip and ZIP files (`.docx`,
 `.xlsx`) are unpacked once and scanned like text. A file over 10 MB, a file or
 folder that cannot be read, and a gzip or ZIP that cannot be read in full are
-not checked, or only in part, and `scan` lists them by name under "Not checked for secrets". A run
-that did not check some file never prints "clean". The exit code is `1` when
+not checked, or only in part, and `scan` lists them by name under "Not checked
+for secrets". A run that did not check some file never prints "clean". The exit code is `1` when
 something is found, so it works in scripts.
 
 `vefkit scan` checks `permissions.allow` in the same two Claude settings files
@@ -1316,7 +1316,7 @@ vefkit archive --dry-run --format json | jq '.status'
       "preview": "ghp_******** (40 chars)"
     }
   ],
-  "unscanned": [{ "file": "backup.gz", "reason": "gzip file that is corrupt or larger than the size limit once decompressed" }],
+  "unscanned": [{ "file": "backup.gz", "reason": "gzip file not fully checked: larger than the size limit once unpacked" }],
   "notices": [],
   "disabledRules": [],
   "suppressed": 0

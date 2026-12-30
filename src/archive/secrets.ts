@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { gunzipSync } from "node:zlib";
 import { TextDecoder } from "node:util";
 import { base64Texts, DEFAULT_DECODE_DEPTH, newDecodeBudget, wrappedBase64, type DecodeBudget } from "./base64.js";
 import { isOfficeText, officeText } from "./office-text.js";
+import { unpack } from "./unpack.js";
 import { isZip, readZip } from "./zip.js";
 import { printable } from "../printable.js";
 
@@ -787,9 +787,10 @@ export interface FileScan {
 /**
  * Scans the bytes of one file to be archived. Gzip and ZIP (which includes
  * .docx and .xlsx) are opened in memory first, up to `maxBytes` of output, so a
- * compressed note is scanned like a plain one. Only one level is opened. A
- * file that cannot be read (binary, corrupt, or over the size limit once
- * decompressed) is reported as unscanned instead of passing silently.
+ * compressed note is scanned like a plain one. Only one level is opened. Of a
+ * file that is corrupt or over the size limit once decompressed the first part
+ * is scanned. Such a file, and a binary one, is reported as unscanned instead
+ * of passing silently.
  */
 export function scanFile(
   buf: Uint8Array,
@@ -800,15 +801,15 @@ export function scanFile(
   decodeDepth: number = DEFAULT_DECODE_DEPTH,
 ): FileScan {
   let content = buf;
+  let partly: string | undefined;
   if (isGzip(buf)) {
-    try {
-      content = gunzipSync(buf, { maxOutputLength: maxBytes });
-    } catch {
-      return { findings: [], suppressed: 0, unscanned: "gzip file that is corrupt or larger than the size limit once decompressed" };
-    }
+    const { data, problem } = unpack("gzip", buf, maxBytes);
+    content = data;
+    if (problem) partly = `gzip file not fully checked: ${problem === "corrupt" ? "corrupt" : "larger than the size limit once unpacked"}`;
   }
   const budget = newDecodeBudget(decodeDepth);
   const outer = scanContent(content, honorMarkers, rules, budget);
+  if (partly) return { ...outer, unscanned: partly };
   // a ZIP inside a gzip is a second level, which stays closed
   if (content !== buf || !isZip(content)) return outer;
 

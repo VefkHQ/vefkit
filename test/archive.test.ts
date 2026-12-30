@@ -384,7 +384,7 @@ test("a gzip file too large once unpacked is archived but reported as not scanne
   const result = runArchive(config, {}, log);
   assert.equal(result.status, "committed");
   assert.deepEqual(result.unscanned.map((u) => u.rel), ["notes/big.md.gz"]);
-  assert.ok(lines.some((l) => l.includes("1 file archived without a secret scan")));
+  assert.ok(lines.some((l) => l.includes("1 file archived without a full secret scan")));
 });
 
 test("a file that reaches the base64 decode limit is archived but listed as not fully scanned", () => {
@@ -395,7 +395,7 @@ test("a file that reaches the base64 decode limit is archived but listed as not 
   const result = runArchive(config, {}, log);
   assert.equal(result.status, "committed");
   assert.deepEqual(result.unscanned.map((u) => [u.rel, u.reason]), [["notes/wide.md", "base64 values over the decode limit"]]);
-  assert.ok(lines.some((l) => l.includes("1 file archived without a secret scan")));
+  assert.ok(lines.some((l) => l.includes("1 file archived without a full secret scan")));
 });
 
 test("binary files are archived with a notice that they were not scanned; text-only runs show nothing", () => {
@@ -403,7 +403,7 @@ test("binary files are archived with a notice that they were not scanned; text-o
   const result = runArchive(config, {}, log);
   assert.equal(result.status, "committed");
   assert.deepEqual(result.unscanned.map((u) => [u.rel, u.reason]), [["notes/photo.png", "binary"]]);
-  assert.ok(lines.some((l) => l.includes("1 file archived without a secret scan")));
+  assert.ok(lines.some((l) => l.includes("1 file archived without a full secret scan")));
   assert.ok(existsSync(path.join(repo, "notes/photo.png")));
 
   lines = [];
@@ -411,7 +411,7 @@ test("binary files are archived with a notice that they were not scanned; text-o
   const plain = runArchive(config, {}, log);
   assert.equal(plain.status, "committed");
   assert.deepEqual(plain.unscanned, []);
-  assert.ok(!lines.some((l) => l.includes("archived without a secret scan")));
+  assert.ok(!lines.some((l) => l.includes("archived without a full secret scan")));
 });
 
 test("a NUL byte in a note does not switch the scan off: the token still blocks the run", () => {

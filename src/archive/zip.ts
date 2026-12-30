@@ -1,4 +1,4 @@
-import { inflateRawSync } from "node:zlib";
+import { unpack, type Unpacked } from "./unpack.js";
 
 /**
  * A reader for ZIP containers (.docx, .xlsx, .pptx, .epub, .zip), only as much
@@ -91,24 +91,10 @@ function readIndex(buf: Buffer, maxEntries: number): { listed: Listed[]; start: 
   return listed.length === total ? { listed, start, cut: false } : "corrupt";
 }
 
-/** Inflates one entry, or says why not. The limit is counted while inflating. */
-function inflate(packed: Uint8Array, limit: number): Uint8Array | ZipProblem {
-  try {
-    const { buffer, engine } = inflateRawSync(packed, { maxOutputLength: Math.max(1, limit), info: true }) as unknown as {
-      buffer: Buffer;
-      engine: { bytesWritten: number };
-    };
-    if (buffer.length > limit) return "larger than the size limit once unpacked";
-    // bytes after the end of the compressed stream would go unseen
-    return engine.bytesWritten === packed.length ? buffer : "corrupt";
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE" ? "larger than the size limit once unpacked" : "corrupt";
-  }
-}
-
 /**
  * Calls `onEntry` for every entry that can be read, one at a time, and returns
- * what stood in the way of the others. `maxBytes` is the limit for all entries
+ * what stood in the way of the others. Of an entry that is damaged or over the
+ * limit it gets the first part. `maxBytes` is the limit for all entries
  * together, `maxEntries` for their number.
  */
 export function readZip(
@@ -161,18 +147,24 @@ export function readZip(
     }
     if (entry.packed === 0) continue; // a folder or an empty file
     const packed = buf.subarray(from, to);
-    let data: Uint8Array | ZipProblem;
-    if (entry.method === 0) data = packed.length > left ? "larger than the size limit once unpacked" : packed;
-    else if (entry.method === 8) data = inflate(packed, left);
-    else data = "an unsupported compression method";
-    if (typeof data === "string") {
-      problems.add(data);
-      // the limit is for the whole container: do not go on spending it
-      if (data === "larger than the size limit once unpacked") return problems;
+    let entryData: Unpacked;
+    if (entry.method === 0) {
+      entryData = packed.length > left ? { data: packed.subarray(0, left), problem: "too large" } : { data: packed };
+    } else if (entry.method === 8) {
+      entryData = unpack("deflate", packed, left);
+    } else {
+      problems.add("an unsupported compression method");
       continue;
     }
+    const { data, problem } = entryData;
+    // what came out of a damaged entry counts too, or many of them could multiply the work
     left -= data.length;
-    onEntry({ name: entry.name, data });
+    if (data.length || !problem) onEntry({ name: entry.name, data });
+    if (problem === "corrupt") problems.add("corrupt");
+    if (problem === "too large") {
+      // the limit is for the whole container: do not go on spending it
+      return problems.add("larger than the size limit once unpacked");
+    }
   }
   unlisted(covered, index.start);
   return problems;

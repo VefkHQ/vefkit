@@ -27,6 +27,9 @@ release notes can credit its author.
   fully checked (closes #217).
 - Secret scan: a token that Word, PowerPoint or Excel splits over several text
   runs, for example because half of it is bold, is found (closes #291).
+- Secret scan: of a gzip file, or a file in a ZIP container, that is corrupt or
+  over the size limit once unpacked, the first part is checked. It is still
+  listed as not fully checked (closes #292).
 - `vefkit doctor` notes when the folders that hold Claude Code or Codex
   sessions can be read by the group or by other users of the machine, and
   prints the `chmod` command that closes them. It reads mode bits only, changes

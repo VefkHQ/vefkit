@@ -139,6 +139,21 @@ test("the unpacked size is counted while inflating, whatever the headers claim",
   assert.match(partly.unscanned!, /larger than the size limit/);
 });
 
+test("the first part of an entry over the limit is scanned, and damaged entries do not multiply the work", () => {
+  const filler = "some text on a line\n".repeat(5000);
+  for (const method of [8, 0]) {
+    const scan = scanFile(zip([{ name: "a.log", data: `${TOKEN}\n${filler}`, method }]), 50_000);
+    assert.deepEqual([...new Set(scan.findings.map((f) => f.rule))], ["github-token"]);
+    assert.match(scan.unscanned!, /larger than the size limit/);
+  }
+  // each would inflate to 1 MB before it fails
+  const bad = { data: Buffer.alloc(1 << 20, "a\n"), tail: "x" };
+  const many = zip(Array.from({ length: 300 }, (_, i) => ({ name: `${i}`, ...bad })));
+  let bytes = 0;
+  readZip(many, LIMIT * 3, ({ data }) => (bytes += data.length));
+  assert.ok(bytes <= LIMIT * 3);
+});
+
 test("what cannot be read is named, never passed as clean", () => {
   const plain = { name: "a.txt", data: "hello hello hello" };
   assert.match(reason(zip([plain, { ...plain, flags: 1 }])), /encrypted entries/);

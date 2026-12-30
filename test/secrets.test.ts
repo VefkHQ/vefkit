@@ -246,6 +246,46 @@ test("scanFile reads gzip, reports binary and oversized gzip as unscanned", () =
   assert.deepEqual(scanFile(Buffer.from([0x89, 0x50, 0x00, 0x01]), 1 << 20), { findings: [], suppressed: 0, unscanned: "binary" });
 });
 
+test("the first part of a gzip that is over the limit, cut off or damaged is scanned", () => {
+  const token = samples["github-token"]!;
+  const filler = Array.from({ length: 20_000 }, (_, i) => `line ${i} ${(i * 7919) % 10007}`).join("\n");
+  const whole = gzipSync(`${token}\n${filler}\n${token}\n`);
+  const half = Math.floor(whole.length / 2);
+  const lines = (buf: Uint8Array, limit = 1 << 20) => {
+    const scan = scanFile(buf, limit);
+    assert.match(scan.unscanned!, /^gzip file not fully checked: /);
+    return scan.findings.map((f) => f.line);
+  };
+  assert.deepEqual(scanFile(whole, 1 << 20).findings.map((f) => f.line), [1, 20_002]);
+  assert.deepEqual(lines(whole, 100_000), [1]);
+  assert.deepEqual(lines(whole.subarray(0, half)), [1]);
+  const damaged = Buffer.from(whole);
+  damaged.fill(0xff, half, half + 50);
+  assert.equal(lines(damaged)[0], 1); // zlib may also find its way back after the damage
+  // a wrong checksum at the end costs nothing but the last word
+  const sum = Buffer.from(whole);
+  sum[sum.length - 6]! ^= 1;
+  assert.deepEqual(lines(sum), [1, 20_002]);
+});
+
+test("a token cut in two by the limit is not reported as a shorter one", () => {
+  const slack = "xoxb" + "-" + "123456789012-123456789012-" + "aBcDeFgHiJkLmNoPqRsTuVwX";
+  const text = `${"word ".repeat(400)}${slack} ${"word ".repeat(400)}`;
+  const at = text.indexOf(slack);
+  for (const limit of [at + 10, at + 30, at + 40, at + slack.length - 1]) {
+    assert.deepEqual(scanFile(gzipSync(text, { level: 0 }), limit).findings, [], `limit ${limit}`);
+  }
+  assert.equal(scanFile(gzipSync(text), 1 << 20).findings.length, 1);
+});
+
+test("a gzip that would unpack to a gigabyte is stopped at the limit", () => {
+  const part = gzipSync(Buffer.alloc(64 << 20, "a\n"));
+  const bomb = Buffer.concat(Array.from({ length: 16 }, () => part)); // members one after the other
+  const started = performance.now();
+  assert.match(scanFile(bomb, 1 << 20).unscanned!, /larger than the size limit/);
+  assert.ok(performance.now() - started < 3000);
+});
+
 test("a NUL byte or UTF-16 without a BOM does not hide a token from scanFile", () => {
   const token = samples["github-token"]!;
   const cases: Buffer[] = [
