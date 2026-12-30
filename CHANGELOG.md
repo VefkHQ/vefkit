@@ -25,6 +25,8 @@ release notes can credit its author.
   names the file inside (`word/document.xml line 2`; `member` in JSON). A
   container that is encrypted, corrupt or over the size limit is listed as not
   fully checked (closes #217).
+- Secret scan: a token that Word, PowerPoint or Excel splits over several text
+  runs, for example because half of it is bold, is found (closes #291).
 - `vefkit doctor` notes when the folders that hold Claude Code or Codex
   sessions can be read by the group or by other users of the machine, and
   prints the `chmod` command that closes them. It reads mode bits only, changes

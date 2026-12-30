@@ -5,6 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { deflateRawSync, gzipSync } from "node:zlib";
 import { scanFile } from "../src/archive/secrets.js";
+import { officeText } from "../src/archive/office-text.js";
 import { isZip, readZip } from "../src/archive/zip.js";
 import { scanCommand } from "../src/commands/scan.js";
 
@@ -71,6 +72,46 @@ test("a token in a deflated and in a stored entry is found once, with the entry 
     assert.deepEqual(scan.findings.map((f) => [f.rule, f.member, f.line]), [["github-token", "word/document.xml", 200]], `method ${method}`);
     assert.equal(scan.unscanned, null);
   }
+});
+
+const run = (text: string, format = "") => `<w:r>${format}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+const docx = (body: string, name = "word/document.xml") =>
+  scanFile(zip([{ name, data: `<?xml version="1.0"?>\n<w:document><w:body>${body}</w:body></w:document>` }]), LIMIT);
+const [HEAD, TAIL] = [TOKEN.slice(0, 15), TOKEN.slice(15)];
+
+test("a token split over text runs is found, in Word, PowerPoint and Excel", () => {
+  const split = docx(`<w:p>${run("intro")}</w:p>\n<w:p>${run(`token ${HEAD}`)}<w:proofErr w:type="x"/>${run(TAIL, "<w:rPr><w:b/></w:rPr>")}</w:p>`);
+  assert.deepEqual(split.findings.map((f) => [f.rule, f.member, f.line]), [["github-token", "word/document.xml", 3]]);
+  const slide = `<a:p><a:r><a:t>${HEAD}</a:t></a:r><a:r><a:rPr b="1"/><a:t>${TAIL}</a:t></a:r></a:p>`;
+  assert.equal(docx(slide, "ppt/slides/slide1.xml").findings.length, 1);
+  assert.equal(docx(`<si><r><t>${HEAD}</t></r><r><rPr><b/></rPr><t>${TAIL}</t></r></si>`, "xl/sharedStrings.xml").findings.length, 1);
+  // a text box is a paragraph inside a run of another one
+  const box = `<w:p>${run(HEAD)}<w:r><w:txbxContent><w:p>${run("in the box")}</w:p></w:txbxContent></w:r>${run(TAIL)}</w:p>`;
+  assert.equal(docx(box).findings.length, 1);
+});
+
+test("a token in one run is reported once, and paragraphs are never joined", () => {
+  assert.equal(docx(`<w:p>${run(`token ${TOKEN} end`)}</w:p>`).findings.length, 1);
+  assert.deepEqual(docx(`<w:p>${run(HEAD)}</w:p><w:p>${run(TAIL)}</w:p>`).findings, []);
+  assert.deepEqual(docx(`<w:p>${run(HEAD)}<w:r><w:tab/></w:r>${run(TAIL)}</w:p>`).findings, []);
+});
+
+test("a marker in one paragraph does not accept a finding in another", () => {
+  const scan = docx(`<w:p>${run("vefkit-allow")}</w:p><w:p>${run("text")}</w:p><w:p>${run(TOKEN)}</w:p>`);
+  assert.equal(scan.findings.length, 1);
+  assert.deepEqual(docx(`<w:p>${run(`${TOKEN} vefkit-allow`)}</w:p>`).findings, []);
+});
+
+test("officeText decodes entities, and broken XML neither throws nor takes long", () => {
+  const text = (xml: string) => officeText(xml).lines.filter(Boolean);
+  assert.deepEqual(text("<w:p><w:t>a &amp; &quot;b&quot; &#65;&#x42; &nope; &#0;</w:t></w:p>"), ['a & "b" AB &nope; &#0;']);
+  assert.deepEqual(text("<w:p><w:t>a</w:t><w:br/><w:t>b</w:t><w:noBreakHyphen/><w:t>c</w:t></w:p>"), ["a", "b-c"]);
+  assert.deepEqual(text("<w:p><!-- <w:t>no</w:t> --><w:t>yes</w:t><w:t/><w:p/></w:p></w:p>"), ["yes"]);
+  assert.deepEqual(text("<w:p><w:t>cut off"), ["cut off"]);
+  for (const broken of ["", "<", "<<<", "</w:p>", "<w:p", "<!--", "<w:p><w:t", "no xml", "<constructor/><w:p><toString/></w:p>"]) assert.deepEqual(text(broken), []);
+  const started = performance.now();
+  for (const part of ["<w:p>", "<w:t>", "<!--", "<", "&#", "<w:p>\n<w:t>x"]) officeText(part.repeat(1_000_000 / part.length));
+  assert.ok(performance.now() - started < 1500, "the time grows with the size, not with its square");
 });
 
 test("a clean container counts as scanned, one with only pictures as binary", () => {

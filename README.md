@@ -715,9 +715,9 @@ scanned only when you name it or re-include it). A finding names the file
 inside, for example `word/document.xml line 2`. The size cap is for all of its entries together,
 and at most 10,000 entries are read. A container that is encrypted, corrupt,
 over a limit, in ZIP64 format or packed with another method than Deflate, and
-one with another archive inside, is listed as not fully checked. A secret that
-Word splits over several pieces of XML (for example, half of it in bold) is not
-recognised.
+one with another archive inside, is listed as not fully checked. In Word,
+PowerPoint and Excel files the text of each paragraph or cell is put together
+first, so a token with half of it in bold is found too.
 
 Text is read as UTF-8, with or without a BOM, or as UTF-16 when the file starts
 with a BOM. `\r\n`, `\n` and a lone `\r` give the same findings and line

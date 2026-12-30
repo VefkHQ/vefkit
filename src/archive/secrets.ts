@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { TextDecoder } from "node:util";
 import { base64Texts, DEFAULT_DECODE_DEPTH, newDecodeBudget, wrappedBase64, type DecodeBudget } from "./base64.js";
+import { isOfficeText, officeText } from "./office-text.js";
 import { isZip, readZip } from "./zip.js";
 import { printable } from "../printable.js";
 
@@ -815,19 +816,25 @@ export function scanFile(
   let suppressed = outer.suppressed;
   let text = false;
   let nested = false;
+  let limited = false;
+  const key = (f: SecretFinding) => `${f.rule}\0${f.digest}`;
   const problems: string[] = [
     ...readZip(content, maxBytes, ({ name, data }) => {
       if (isZip(data) || isGzip(data)) nested = true;
       const inner = scanContent(data, honorMarkers, rules, budget);
       if (inner.unscanned !== "binary") text = true;
-      suppressed += inner.suppressed;
-      for (const finding of inner.findings) findings.push({ ...finding, member: name });
+      const joined = isOfficeText(name) ? scanOfficeText(data, honorMarkers, rules, decodeDepth) : null;
+      if (joined?.unscanned) limited = true;
+      // both read the same text, so neither the counts nor the findings are added up
+      suppressed += Math.max(inner.suppressed, joined?.suppressed ?? 0);
+      const known = new Set(inner.findings.map(key));
+      const found = [...inner.findings, ...(joined?.findings.filter((f) => !known.has(key(f))) ?? [])];
+      for (const finding of found) findings.push({ ...finding, member: name });
     }),
   ];
   if (nested) problems.push("another archive inside");
-  if (budget.truncated) problems.push(BASE64_LIMIT_REASON);
+  if (budget.truncated || limited) problems.push(BASE64_LIMIT_REASON);
   // An entry stored without compression was already found in the raw bytes: name its place once.
-  const key = (f: SecretFinding) => `${f.rule}\0${f.digest}`;
   const inside = new Set(findings.map(key));
   return {
     findings: [...outer.findings.filter((f) => !inside.has(key(f))), ...findings],
@@ -837,6 +844,18 @@ export function scanFile(
 }
 
 const isGzip = (buf: Uint8Array) => buf[0] === 0x1f && buf[1] === 0x8b;
+
+/** Scans the paragraphs of an Office document, with the text runs of each put together. Findings point at lines of the XML. */
+function scanOfficeText(data: Uint8Array, honorMarkers: boolean, rules: readonly SecretRule[], decodeDepth: number): FileScan {
+  const { lines, at } = officeText(decodeText(data) ?? "");
+  const budget = newDecodeBudget(decodeDepth);
+  const { findings, suppressed } = scanLines(lines.join("\n"), rules, honorMarkers, budget);
+  return {
+    findings: findings.map((f) => ({ ...f, line: at[f.line - 1]! })),
+    suppressed,
+    unscanned: budget.truncated ? BASE64_LIMIT_REASON : null,
+  };
+}
 
 /** Scans bytes as they are: text, or the readable part of a binary file. */
 function scanContent(content: Uint8Array, honorMarkers: boolean, rules: readonly SecretRule[], budget: DecodeBudget): FileScan {
