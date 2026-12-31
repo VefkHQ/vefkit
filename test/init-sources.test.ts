@@ -7,11 +7,13 @@ import { CONFIG_SCHEMA_URL, initCommand, sourcesFromArgs, STARTER_CONFIG } from 
 import { ConfigError, loadConfig } from "../src/config.js";
 
 const freshDir = () => mkdtempSync(path.join(tmpdir(), "vefkit-init-sources-"));
+// A folder inside the home is written with ~, and on Windows the temp folder is inside it.
+const HOME = path.join(tmpdir(), "vefkit-no-such-home");
 const configFile = (dir: string) => path.join(dir, "vefkit.config.json");
 
 async function runInit(cwd: string, argv: string[]): Promise<string[]> {
   const lines: string[] = [];
-  assert.equal(await initCommand.run({ argv, cwd, log: (line) => lines.push(line) }), 0);
+  assert.equal(await initCommand.run({ argv, cwd, home: HOME, log: (line) => lines.push(line) }), 0);
   return lines;
 }
 

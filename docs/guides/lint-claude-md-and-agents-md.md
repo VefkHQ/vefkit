@@ -19,6 +19,8 @@ skills/x/SKILL.md
 | File | What it finds |
 | --- | --- |
 | `CLAUDE.md`, `AGENTS.md` | imports and links to missing files, `npm run` scripts that do not exist, files that are too long, credentials |
+| `GEMINI.md` | the same, without the length |
+| `.github/copilot-instructions.md`, `.github/instructions/**/*.instructions.md` | `npm run` scripts that do not exist, credentials |
 | `SKILL.md` | missing or unreadable frontmatter, a name that differs from its folder, broken links, a description that never says when to use the skill |
 | `.claude/agents/*.md` | a missing name or description, a misspelled field, a wrong `tools` or `permissionMode` value |
 | `.mcp.json` | invalid JSON, wrong server fields, hard-coded keys, plain `http://` servers |

@@ -11,6 +11,14 @@ export const MAX_LINT_FILE_BYTES = 1024 * 1024;
 const MEMORY_NAMES = new Set(["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"]);
 const SETTINGS_NAMES = new Set(["settings.json", "settings.local.json"]);
 
+/** `.github/copilot-instructions.md`, or `NAME.instructions.md` within or below `.github/instructions`. */
+function isCopilotInstructions(segments: readonly string[], name: string): boolean {
+  const github = segments.lastIndexOf(".github");
+  if (github < 0) return false;
+  if (github === segments.length - 2) return name === "copilot-instructions.md";
+  return segments[github + 1] === "instructions" && /.\.instructions\.md$/.test(name);
+}
+
 /** The kind of an agent file from its `/`-separated path, or null when lint does not check it. */
 export function classify(rel: string): FileKind | null {
   const segments = rel.split("/");
@@ -18,6 +26,8 @@ export function classify(rel: string): FileKind | null {
   if (name === ".mcp.json") return "mcp";
   if (name === "SKILL.md") return "skill";
   if (MEMORY_NAMES.has(name)) return "memory";
+  if (name === "GEMINI.md") return "gemini";
+  if (isCopilotInstructions(segments, name)) return "copilot";
   const claude = segments.lastIndexOf(".claude");
   if (claude < 0 || claude === segments.length - 1) return null;
   if (claude === segments.length - 2 && SETTINGS_NAMES.has(name)) return "settings";

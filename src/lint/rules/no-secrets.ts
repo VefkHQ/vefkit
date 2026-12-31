@@ -3,7 +3,8 @@ import type { LintRule } from "../types.js";
 
 /**
  * The secret rules of `vefkit archive`, applied to agent files. The value is
- * never printed. Memory files and `.mcp.json` have their own rules
+ * never printed. Memory files (with GEMINI.md and the Copilot
+ * instructions) and `.mcp.json` have their own rules
  * (`memory/no-secrets`, `mcp/hard-coded-secret`), so one secret is reported once.
  */
 export const noSecrets: LintRule = {

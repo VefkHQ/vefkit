@@ -992,8 +992,9 @@ vefkit lint packages/api    # one folder
 vefkit lint --format json   # one JSON document for scripts and CI
 ```
 
-It reads `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md` at any depth, every
-`SKILL.md`, every `.mcp.json`, and below a `.claude` folder `settings.json`,
+It reads `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `GEMINI.md` at any
+depth, GitHub Copilot's `.github/copilot-instructions.md` and
+`.github/instructions/**/*.instructions.md`, every `SKILL.md`, every `.mcp.json`, and below a `.claude` folder `settings.json`,
 `settings.local.json` and Markdown files. Folders are walked with the noise
 excludes (`.git`, `node_modules`, build output). Symlinks are never followed.
 A file over 1 MB is skipped and listed. A folder with none of these files
@@ -1026,11 +1027,11 @@ skill/name-mismatch
 | Rule | Default | Checks | `--fix` |
 | --- | --- | --- | --- |
 | `no-secrets` | error | A credential in a skill, `.mcp.json`, settings or `.claude` Markdown file, found with the same rules as `vefkit archive`. The value is never printed. | |
-| `memory/broken-reference` | error | An `@path` import or a relative Markdown link in `CLAUDE.md`, `CLAUDE.local.md` or `AGENTS.md` points to a file that does not exist. | |
+| `memory/broken-reference` | error | An `@path` import or a relative Markdown link in `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or `GEMINI.md` points to a file that does not exist. Copilot documents no imports, so its files are not checked for them. | |
 | `memory/import-depth` | warning | An `@import` starts a chain more than four hops deep (a file that imports a file that imports …). Claude Code stops at four, so the files past that are not loaded. | |
 | `memory/too-long` | warning | The file has more lines than `maxLines` (default 400). | |
 | `memory/agents-too-large` | warning | An `AGENTS.md` is larger than `maxBytes` (default 32768, Codex's `project_doc_max_bytes`). | |
-| `memory/no-secrets` | error | A credential in a memory file, which every session loads. | |
+| `memory/no-secrets` | error | A credential in a memory file, `GEMINI.md` or a Copilot instruction file, which sessions load. | |
 | `memory/duplicate-heading` | off | The same heading appears twice at one level of the same section. | |
 | `memory/dead-command` | warning | A command such as `npm run build` names a script that the nearest `package.json` does not have. | |
 | `skill/frontmatter` | error | `SKILL.md` has no frontmatter, the frontmatter cannot be read, `name` or `description` is missing or empty, the description is over 1,024 characters, or `compatibility` is over 500. | |
