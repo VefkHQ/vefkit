@@ -331,6 +331,17 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage",
   },
   {
+    // Supabase documents "sb_secret_" for secret keys and "sb_publishable_" for public keys
+    // (not reported). It gives no length; require 20-200 characters so long lines stay linear
+    // and skip lowercase-only snake_case names such as `sb_secret_key_for_the_local_project`.
+    id: "supabase-secret-key",
+    description: "Supabase secret key",
+    regex: /\bsb_secret_[A-Za-z0-9_-]{20,200}(?![A-Za-z0-9_-])/g,
+    previewPrefix: "sb_secret_",
+    accept: (value) => /[0-9A-Z]/.test(value.slice("sb_secret_".length)),
+    rotate: "https://supabase.com/docs/guides/api/api-keys",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.

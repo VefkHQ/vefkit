@@ -57,6 +57,9 @@ release notes can credit its author.
 - `vefkit doctor` now includes Gemini CLI (`~/.gemini/tmp`, respecting
   `GEMINI_CLI_HOME`) in the session folder permission check (closes #289). By
   @vanshoberoi-dev in #293.
+- Secret scan: new rule `supabase-secret-key` detects Supabase secret keys
+  (`sb_secret_` followed by 20-200 characters), ignoring publishable keys and
+  snake_case names (closes #297). By @rajatkolhapure.
 
 ### Changed
 
