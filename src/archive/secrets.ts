@@ -360,6 +360,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     description: "Tailscale key",
     regex: /\btskey-(?:api|auth|client|scim|webhook)-[A-Za-z0-9]{8,32}-[A-Za-z0-9_-]{16,128}(?![A-Za-z0-9_-])/g,
     previewPrefix: "tskey-",
+    accept: (value) => /\d/.test(value.replace(/^tskey-[a-z]+-/, "")),
     rotate: "https://tailscale.com/kb/1277/key-prefixes",
   },
   {

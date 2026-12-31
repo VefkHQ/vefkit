@@ -71,7 +71,7 @@ release notes can credit its author.
   and snake_case names (closes #296). By @rajatkolhapure in #306.
 - Secret scan: new rule `tailscale-key` detects Tailscale `api`, `auth`,
   `client`, `scim`, and `webhook` keys (`tskey-<type>-<id>-<secret>`)
-  (closes #294). By @rajatkolhapure.
+  (closes #294). By @rajatkolhapure in #308.
 
 ### Changed
 

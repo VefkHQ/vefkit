@@ -151,6 +151,7 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     noMatch: [
       "tskey-" + "auth",
       "tskey-" + "auth-xxxx",
+      "tskey-" + "auth-" + "kubernetes-" + "operator-secret-name",
       "tskey-" + "other-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20),
       "x" + "tskey-" + "auth-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20),
       UUID,
