@@ -1054,7 +1054,8 @@ skill/name-mismatch
 | `settings/hook-schema` | error | In the `hooks` of `.claude/settings.json` or `settings.local.json`: a misspelled event name or hook type, a missing required field, or a wrong type (the groups, `matcher`, `hooks`, `type`, the required fields, `args`, `timeout`). A name that is not close to a documented one is only a warning. | |
 | `settings/hook-matcher-ignored` | warning | A hook group has a `matcher` on an event without matcher support (`Stop`, `UserPromptSubmit`, `PostToolBatch`, `TaskCreated`, `TaskCompleted`, `TeammateIdle`, `WorktreeCreate`, `WorktreeRemove`, `MessageDisplay`, `CwdChanged`). Claude Code ignores it and runs the hook every time. `""` and `"*"` are not reported. | |
 | `settings/hook-command-not-found` | warning | A hook `command` that is a relative path, or starts with `$CLAUDE_PROJECT_DIR`, does not exist in the project. | |
-| `settings/ignored-permission` | warning | `permissions.defaultMode` is not a documented mode, or is `auto` or `bypassPermissions` in `.claude/settings.json` or `settings.local.json` of a project, where Claude Code ignores it. | |
+| `settings/ignored-permission` | warning | `permissions.defaultMode` is not a documented mode, or is `auto` or `bypassPermissions` in `.claude/settings.json` or `settings.local.json` of a project, where Claude Code ignores it. Also an `allow`, `ask` or `deny` entry that Claude Code skips or never matches, such as `Write(secrets/**)` in `deny`. | |
+| `settings/broad-permission` | warning | An `allow` entry in a project's `.claude/settings.json` covers every shell command (`Bash`, `Bash(*)`, `PowerShell`), or reads or edits `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gh` or the whole home folder. | |
 | `security/invisible-unicode` | error | Zero-width characters, bidirectional controls and Unicode tag characters (U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+E0000–U+E007F) in any agent file, also as `\u200b` escapes in JSON. The finding names the code point and column. | |
 | `security/pipe-to-shell` | error | Download-and-run in one step (`curl … \| sh`, `wget … \| bash`, `curl … \| tee file \| sh`, `bash <(curl …)`, `iex (irm …)`) in a hook command, an MCP `command`/`args`, or the text of a Markdown agent file. | |
 | `security/risky-env` | warning | An `env` entry in `.mcp.json` or settings that makes programs load extra code: `LD_PRELOAD`, `LD_AUDIT`, `DYLD_INSERT_LIBRARIES`, `NODE_OPTIONS`, `PYTHONSTARTUP`, `GIT_SSH_COMMAND`, `BASH_ENV`, `PERL5OPT`, `RUBYOPT`. | |
@@ -1131,6 +1132,16 @@ Notes on the hook rules:
   absolute path, a PowerShell hook and the settings in your home folder are not
   checked. The message shows the path up to its first space, never the whole
   command, which can hold a credential.
+- `settings/ignored-permission` reports only what the
+  [permissions page](https://code.claude.com/docs/en/permissions) says has no
+  effect, checked on 2026-12-31. A path rule for `Write`, `NotebookEdit`, `Glob`
+  or `Grep` is the one to look for in `deny`: it blocks nothing, while
+  `Edit(path)` and `Read(path)` do. A misspelled tool name is not reported.
+- `settings/broad-permission` does not judge single commands such as
+  `Bash(curl *)`, nor `Read` and `Edit` without a path, and it leaves
+  `settings.local.json` and the settings in your home folder alone.
+- Both name an entry by its place (`permissions.allow[2]`), because its text can
+  hold a credential.
 - The rest of the settings file, hooks in skill or agent frontmatter and plugin
   hooks are not checked.
 

@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": ["Read", "Write", "Write(*)", "Bash(npm run *)", "Bash(echo \"(\")", "Edit(./Finance (2024)/**)", "mcp__github", "mcp__github__get_*"],
+    "ask": ["Bash(run_in_background:true)", "Grep(output_mode:content)", "WebFetch(domain:example.com)"],
+    "deny": ["*", "mcp__*", "Read(./.env)", "Agent(model:opus)", "mcp__github__create_pull_request(repo:acme*)"]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": ["Read", "Edit(src/**)", "Bash(npm run *)", "Read(~/.ssh/known_hosts)", "Read(~/.ssh/id_ed25519.pub)", "Read(~/.sshuttle/x)", "Read(//tmp/**)"],
+    "ask": ["Bash"],
+    "deny": ["Bash(*)", "Read(~/.ssh/**)", "Read(~/**)"]
+  }
+}

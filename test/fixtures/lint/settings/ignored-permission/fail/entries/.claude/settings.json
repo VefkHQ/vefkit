@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      42,
+      "Bash(ls) x",
+      "",
+      "B*",
+      "mcp__*",
+      "mcp__github__get_issue(repo:x)"
+    ],
+    "ask": ["Grep(docs/**)"],
+    "deny": [
+      "Write(secrets/**)",
+      "Bash(command:rm *)",
+      "mcp__github(repo:x)",
+      "Read(./.env"
+    ]
+  }
+}

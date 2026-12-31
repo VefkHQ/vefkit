@@ -488,6 +488,38 @@ test("the settings rules know the user settings file when HOME is a symlink", ()
   }
 });
 
+test("the permission rules name the entry by its place, never by its text", () => {
+  for (const [id, entry] of [
+    ["settings/ignored-permission", `Bash(curl -H 'Authorization: Bearer ${FAKE_TOKEN}'`],
+    ["settings/ignored-permission", `Write(${FAKE_TOKEN}/**)`],
+    ["settings/broad-permission", `Read(~/.ssh/${FAKE_TOKEN})`],
+  ] as const) {
+    const found = settingsFindings(id, { permissions: { allow: ["Bash(ls)", entry] } }, {}, "warning");
+    assert.equal(found.length, 1, entry);
+    assert.match(found[0]!.message, /permissions\.allow\[1\]/);
+    assert.ok(!found[0]!.message.includes(FAKE_TOKEN));
+  }
+});
+
+test("settings/broad-permission tells the home folder from the project", () => {
+  const reported = (path: string) => settingsFindings("settings/broad-permission", { permissions: { allow: [`Read(${path})`] } }, {}, "warning").length === 1;
+  for (const yes of ["~", "~/", "~/*", "~/**", "//", "//**", "//Users/**", "//Users/alice", "//home/alice/**", "//c/Users/alice/**", "//c/Users/alice/.ssh/id_rsa", "//root/.aws/**", "//**/.ssh/**", "~/.config/**", "~/.gnupg"]) assert.ok(reported(yes), yes);
+  for (const no of ["/", "/**", "**", "./**", ".ssh/**", "/.aws/**", "~/notes/**", "~/.config/nvim/**", "~/.config/ghostty/**", "//tmp/**", "//Users/alice/work/**", "~/.ssh/config"]) assert.ok(!reported(no), no);
+  const started = performance.now();
+  for (const part of ["*", "/*", "**/", "a/", "("]) for (const start of ["~/", "//Users/", ""]) reported(start + part.repeat(50_000) + "x");
+  assert.ok(performance.now() - started < 1500);
+});
+
+test("settings/broad-permission leaves the user settings file and other shapes alone", () => {
+  const id = "settings/broad-permission";
+  const allow = (...entries: unknown[]) => ({ permissions: { allow: entries } });
+  assert.equal(settingsFindings(id, allow("Bash"), {}, "warning").length, 1);
+  assert.deepEqual(settingsFindings(id, allow("Bash"), { env: { HOME: path.resolve("/p") } }, "warning"), []);
+  for (const settings of [{}, [], { permissions: [] }, { permissions: { allow: "Bash" } }, allow(null, {}, "Bash(", ")")]) {
+    assert.deepEqual(settingsFindings(id, settings, {}, "warning"), []);
+  }
+});
+
 function agentFindings(text: string) {
   const rule = LINT_RULES.find((r) => r.id === "agent/frontmatter")!;
   const file = { abs: path.resolve("/p/.claude/agents/a.md"), rel: ".claude/agents/a.md", kind: "agent" as const, text, lines: text.split(/\r\n|\r|\n/) };

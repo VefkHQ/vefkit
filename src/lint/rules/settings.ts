@@ -7,11 +7,12 @@ import type { LintFile, LintRule, RuleContext, RuleFinding } from "../types.js";
 import { at, tree } from "./mcp.js";
 
 /**
- * Rules for the `hooks` of `.claude/settings.json` and `settings.local.json`.
+ * Rules for the `hooks` and `permissions` of `.claude/settings.json` and `settings.local.json`.
  *
  * The event names, the hook types and their fields follow the Claude Code hooks
- * reference: https://code.claude.com/docs/en/hooks. No command is ever run, and
- * none is printed in full, because it can hold a credential.
+ * reference: https://code.claude.com/docs/en/hooks, and the permission rules
+ * https://code.claude.com/docs/en/permissions. No command is ever run, and none
+ * is printed in full, because it can hold a credential.
  */
 
 /** True for the home folder, also when HOME or the working folder goes through a symlink. */
@@ -247,32 +248,151 @@ export const PERMISSION_MODES = ["default", "manual", "acceptEdits", "plan", "au
 /** Documented values that a project or local settings file does not apply (settings page, "A value you set is ignored"). */
 const PROJECT_IGNORED_MODES: readonly string[] = ["auto", "bypassPermissions"];
 
+/** The input field a tool is matched by anyway; `Bash(command:rm *)` in deny or ask is ignored ("Match by input parameter"). */
+const PRIMARY_FIELD: Record<string, string> = {
+  Bash: "command", PowerShell: "command", Read: "file_path", Edit: "file_path", Write: "file_path",
+  Grep: "path", Glob: "path", NotebookEdit: "notebook_path", WebFetch: "url",
+};
+/** File tools whose rules never match a path, and the tool whose rule does. */
+const PATH_RULE_TOOL: Record<string, "Edit" | "Read"> = { Write: "Edit", NotebookEdit: "Edit", MultiEdit: "Edit", Glob: "Read", Grep: "Read" };
+
+const PERMISSION_LISTS = ["allow", "ask", "deny"] as const;
+type PermissionList = (typeof PERMISSION_LISTS)[number];
+
+interface PermissionEntry {
+  list: PermissionList;
+  /** how a message names the entry: its text can hold a credential */
+  place: string;
+  node: JsonNode;
+}
+
+function permissionEntries(permissions: ObjectNode): PermissionEntry[] {
+  return PERMISSION_LISTS.flatMap((list) => {
+    const rules = member(permissions, list)?.value;
+    return rules?.type === "array" ? rules.items.map((node, i) => ({ list, place: `permissions.${list}[${i}]`, node })) : [];
+  });
+}
+
+/** `Tool` or `Tool(content)`, or null. Parentheses inside the content are literal, so they need no partner. */
+function parsePermission(rule: string): { tool: string; content?: string } | null {
+  const match = /^([^()]+)(?:\(([^]*)\))?$/.exec(rule.trim());
+  return match ? { tool: match[1]!, content: match[2] } : null;
+}
+
+/** Why an entry does nothing, or null. Only cases that the permissions page names. */
+function whyIgnored({ list, node }: PermissionEntry): string | null {
+  if (node.type !== "string") return `must be a string, not ${describe(node)}`;
+  const rule = parsePermission(node.value);
+  if (!rule) return 'is not "Tool" or "Tool(...)" with the closing parenthesis at the end, so Claude Code skips it';
+  const { tool, content } = rule;
+  if (tool.startsWith("mcp__") && content !== undefined) {
+    if (list === "allow") return "is an MCP rule with parentheses, which Claude Code skips in allow; write the tool name alone";
+    if (tool.includes("*") || !/^mcp__.+?__./.test(tool)) return "has a parameter but does not name one MCP tool, so Claude Code skips it; write mcp__server__tool(...)";
+    return null;
+  }
+  if (list === "allow" && tool.includes("*") && !/^mcp__.+__/.test(tool.slice(0, tool.indexOf("*")))) {
+    return "has a wildcard in the tool name, which Claude Code skips in allow unless it follows mcp__server__; name each tool";
+  }
+  if (content === undefined) return null;
+  const parameter = list === "allow" ? undefined : /^\s*(\w+)\s*:/.exec(content)?.[1];
+  if (parameter && Object.hasOwn(PRIMARY_FIELD, tool)) {
+    if (PRIMARY_FIELD[tool] !== parameter) return null; // a rule for another parameter works
+    const instead = tool === "WebFetch" ? "WebFetch(domain:host)" : `${PATH_RULE_TOOL[tool] ?? tool}(...) with the value alone`;
+    return `matches ${tool} by "${parameter}", which Claude Code ignores; write ${instead}`;
+  }
+  if (Object.hasOwn(PATH_RULE_TOOL, tool) && content.trim() !== "*") {
+    return `is a ${tool} rule with a path, which never matches; write ${PATH_RULE_TOOL[tool]}(...) with the same path`;
+  }
+  return null;
+}
+
+function ignoredMode(file: LintFile, permissions: ObjectNode, ctx: RuleContext): RuleFinding[] {
+  const mode = member(permissions, "defaultMode")?.value;
+  if (mode?.type !== "string") return [];
+  const shown = redactText(mode.value);
+  if (!(PERMISSION_MODES as readonly string[]).includes(mode.value)) {
+    return [at(file, mode.start, `permissions.defaultMode "${shown}" is not a documented mode (${PERMISSION_MODES.join(", ")}), so it is not the mode you mean`)];
+  }
+  // ~/.claude/settings.json is the user file: the modes apply there
+  const project = path.dirname(path.dirname(file.abs));
+  if (isHome(project, ctx)) return [];
+  if (PROJECT_IGNORED_MODES.includes(mode.value)) {
+    return [at(file, mode.start, `permissions.defaultMode "${shown}" is ignored in a project or local settings file; set it in ~/.claude/settings.json or pass --permission-mode`)];
+  }
+  return [];
+}
+
 export const ignoredPermission: LintRule = {
   id: "settings/ignored-permission",
   severity: "warning",
-  description: "permissions.defaultMode is not a documented mode, or is auto or bypassPermissions in a project or local file, which Claude Code ignores",
+  description: "permissions.defaultMode or an entry in allow, ask or deny has no effect: an undocumented mode, a mode that a project file cannot set, or a rule that Claude Code skips or never matches",
   rationale:
-    "Claude Code does not apply auto or bypassPermissions from .claude/settings.json or settings.local.json, so a repository that asks for them runs in the default mode and the author believes it does not; an unknown mode name is a typo that changes nothing.",
+    "Claude Code does not apply auto or bypassPermissions from .claude/settings.json or settings.local.json, so a repository that asks for them runs in the default mode and the author believes it does not; an unknown mode name is a typo that changes nothing. A deny entry that is skipped, or that never matches, blocks nothing while the file says it does.",
   source: "https://code.claude.com/docs/en/settings",
-  checkedAt: CHECKED_AT,
+  checkedAt: "2026-12-31",
   kinds: SETTINGS,
   check(file, ctx: RuleContext) {
     const permissions = member(tree(file) ?? undefined, "permissions")?.value;
     if (permissions?.type !== "object") return [];
-    const mode = member(permissions, "defaultMode")?.value;
-    if (mode?.type !== "string") return [];
-    const shown = redactText(mode.value);
-    if (!(PERMISSION_MODES as readonly string[]).includes(mode.value)) {
-      return [at(file, mode.start, `permissions.defaultMode "${shown}" is not a documented mode (${PERMISSION_MODES.join(", ")}), so it is not the mode you mean`)];
+    const findings = ignoredMode(file, permissions, ctx);
+    for (const entry of permissionEntries(permissions)) {
+      const why = whyIgnored(entry);
+      if (why) findings.push(at(file, entry.node.start, `${entry.place} ${why}`));
     }
-    // ~/.claude/settings.json is the user file: the modes apply there
-    const project = path.dirname(path.dirname(file.abs));
-    if (isHome(project, ctx)) return [];
-    if (PROJECT_IGNORED_MODES.includes(mode.value)) {
-      return [at(file, mode.start, `permissions.defaultMode "${shown}" is ignored in a project or local settings file; set it in ~/.claude/settings.json or pass --permission-mode`)];
-    }
-    return [];
+    return findings.sort((a, b) => a.line - b.line || (a.column ?? 1) - (b.column ?? 1));
   },
 };
 
-export const SETTINGS_RULES: readonly LintRule[] = [hookSchema, hookMatcherIgnored, hookCommandNotFound, ignoredPermission];
+/** A path in the home folder: `~/…`, or an absolute one (`//…`) for one user or for any. */
+const IN_HOME = /^(?:~\/|\/\/(?:[a-z]\/)?(?:users|home)\/[^/]+\/|\/\/root\/|\/\/\*\*\/)(.*)$/i;
+/** All of it: `~/**`, `//**`, `//Users/**`, `//Users/alice/**`. One leading slash is the project, not the disk. */
+const WHOLE_HOME = /^(?:~|\/)\/[/*]*$|^~$|^\/\/(?:[a-z]\/)?(?:users|home)(?:\/[^/]*)?(?:\/\**)?$/i;
+/** Folders that hold private keys and tokens, whole or one entry in them. */
+const KEY_FOLDER = /^(?:\.ssh|\.aws|\.gnupg|\.config\/gh)(?:\/(.*))?$/;
+/** Files in them that hold no secret. */
+const HARMLESS = /(?:^|\/)(?:[^/]*\.pub|known_hosts|config)$/;
+
+/** What of the home folder a path pattern opens, or null. */
+function opensKeys(pattern: string): string | null {
+  if (WHOLE_HOME.test(pattern)) return "the whole home folder, with its keys and tokens";
+  const inside = IN_HOME.exec(pattern)?.[1];
+  if (inside === undefined) return null;
+  if (/^\.config(?:\/\**)?$/.test(inside)) return "~/.config, where tools such as gh keep tokens";
+  const key = KEY_FOLDER.exec(inside);
+  return key && !HARMLESS.test(key[1] ?? "") ? `~/${/^\.config\/gh|^[^/]+/.exec(inside)![0]}, which holds keys or tokens` : null;
+}
+
+export const broadPermission: LintRule = {
+  id: "settings/broad-permission",
+  severity: "warning",
+  description: "A project's .claude/settings.json allows every shell command, or lets Claude read or edit credential folders in the home folder, without asking",
+  rationale:
+    "Everyone who works in the repository and trusts its folder gets the allow rules of .claude/settings.json: a rule for all of Bash, or for ~/.ssh, turns off the question that would have stopped an unwanted command.",
+  source: "https://code.claude.com/docs/en/permissions",
+  checkedAt: "2026-12-31",
+  kinds: SETTINGS,
+  check(file, ctx: RuleContext) {
+    // settings.local.json and the user file are one person's own choice
+    if (path.basename(file.abs) !== "settings.json" || isHome(path.dirname(path.dirname(file.abs)), ctx)) return [];
+    const permissions = member(tree(file) ?? undefined, "permissions")?.value;
+    if (permissions?.type !== "object") return [];
+    const findings: RuleFinding[] = [];
+    for (const { list, place, node } of permissionEntries(permissions)) {
+      if (list !== "allow" || node.type !== "string") continue;
+      const rule = parsePermission(node.value);
+      if (!rule) continue;
+      const content = rule.content?.trim();
+      if (rule.tool === "Bash" || rule.tool === "PowerShell") {
+        if (content === undefined || /^:?\*+$/.test(content)) {
+          findings.push(at(file, node.start, `${place} allows every ${rule.tool} command without asking; list the commands the project needs, such as ${rule.tool}(npm run *)`));
+        }
+      } else if ((rule.tool === "Read" || rule.tool === "Edit") && content !== undefined) {
+        const opened = opensKeys(content);
+        if (opened) findings.push(at(file, node.start, `${place} lets Claude ${rule.tool.toLowerCase()} ${opened}, without asking; name only the files the project needs`));
+      }
+    }
+    return findings;
+  },
+};
+
+export const SETTINGS_RULES: readonly LintRule[] = [hookSchema, hookMatcherIgnored, hookCommandNotFound, ignoredPermission, broadPermission];

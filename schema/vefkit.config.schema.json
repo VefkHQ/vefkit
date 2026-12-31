@@ -375,7 +375,14 @@
               ]
             },
             "settings/ignored-permission": {
-              "description": "permissions.defaultMode is not a documented mode, or is auto or bypassPermissions in a project or local settings file, which Claude Code ignores. Default: warning.",
+              "description": "permissions.defaultMode or an entry in allow, ask or deny has no effect: an undocumented mode, a mode that a project file cannot set, or a rule that Claude Code skips or never matches. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "settings/broad-permission": {
+              "description": "A project's .claude/settings.json allows every shell command, or lets Claude read or edit credential folders in the home folder, without asking. Default: warning.",
               "type": [
                 "string",
                 "array"

@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash",
+      "Bash(*)",
+      "Bash(:*)",
+      "PowerShell(*)",
+      "Read(~/.ssh/**)",
+      "Edit(~/.aws/credentials)",
+      "Read(//Users/alice/.gnupg)",
+      "Read(~/.config/gh/hosts.yml)",
+      "Read(~/**)",
+      "Read(//**)"
+    ]
+  }
+}
