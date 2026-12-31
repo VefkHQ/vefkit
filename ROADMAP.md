@@ -14,7 +14,7 @@ around AI-assisted work, ships on its own, and shares the same config file
 | v0.1.0 | `vefkit archive`, `vefkit init` | on npm |
 | v0.2.0 | `scan`, `lint`, `doctor`, `index`, `rules`, `completion`, session pages for five agents, hardening | on npm as [`@vefkhq/vefkit`](https://www.npmjs.com/package/@vefkhq/vefkit) |
 | v0.2.1 | a GitHub Action, `scan --staged`, `scan -`, `init --preset`, more secret and lint rules, Windows fixes | on npm |
-| `main` | Gemini CLI sessions, secrets inside Office and ZIP files, `scan` on several threads, permission rules in `lint` | in the next release |
+| `main` | Gemini CLI sessions, secrets inside Office and ZIP files, `scan` and `archive` on several threads, permission rules, GEMINI.md and Copilot instructions in `lint` | in the next release |
 | next | open issues in the [v0.1.x](https://github.com/VefkHQ/vefkit/milestone/1) and [v0.2](https://github.com/VefkHQ/vefkit/milestone/2) milestones | in progress |
 | later | ideas below, `vefkit fleet`, `vefkit docs` | not scheduled |
 
@@ -22,9 +22,8 @@ around AI-assisted work, ships on its own, and shares the same config file
 
 - The column of each finding ([#130](https://github.com/VefkHQ/vefkit/issues/130))
 - Assignments inside JSON-escaped strings ([#133](https://github.com/VefkHQ/vefkit/issues/133)) and unquoted `KEY=value` lines ([#9](https://github.com/VefkHQ/vefkit/issues/9))
-- `archive`: check files on several threads, as `scan` does ([#218](https://github.com/VefkHQ/vefkit/issues/218))
 - `scan`: name the file inside a `.tar.gz` ([#304](https://github.com/VefkHQ/vefkit/issues/304))
-- `lint` for more agent files: GEMINI.md and Copilot instructions ([#220](https://github.com/VefkHQ/vefkit/issues/220)), Cursor's `mcp.json` ([#303](https://github.com/VefkHQ/vefkit/issues/303)), `.claude/rules` ([#266](https://github.com/VefkHQ/vefkit/issues/266))
+- `lint` for more agent files: Cursor's `mcp.json` ([#303](https://github.com/VefkHQ/vefkit/issues/303)), `.claude/rules` ([#266](https://github.com/VefkHQ/vefkit/issues/266))
 - `lint`: more checks of permission rules ([#298](https://github.com/VefkHQ/vefkit/issues/298), [#299](https://github.com/VefkHQ/vefkit/issues/299), [#300](https://github.com/VefkHQ/vefkit/issues/300))
 - `doctor --format json` ([#302](https://github.com/VefkHQ/vefkit/issues/302))
 
