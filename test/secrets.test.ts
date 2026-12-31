@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { SECRET_RULES, isBinary, scanBuffer, scanFile, scanText } from "../src/archive/secrets.js";
+import { unpack } from "../src/archive/unpack.js";
 import { checkClaudeSettings } from "../src/archive/claude-settings.js";
 import { RULE_SAMPLES, samples } from "./helpers/secret-samples.js";
 
@@ -282,8 +283,10 @@ test("a gzip that would unpack to a gigabyte is stopped at the limit", () => {
   const part = gzipSync(Buffer.alloc(64 << 20, "a\n"));
   const bomb = Buffer.concat(Array.from({ length: 16 }, () => part)); // members one after the other
   const started = performance.now();
-  assert.match(scanFile(bomb, 1 << 20).unscanned!, /larger than the size limit/);
-  assert.ok(performance.now() - started < 3000);
+  const { data, problem } = unpack("gzip", bomb, 1 << 20);
+  assert.ok(performance.now() - started < 1500);
+  assert.equal(problem, "too large");
+  assert.ok(data.length > 0 && data.length <= 1 << 20);
 });
 
 test("a NUL byte or UTF-16 without a BOM does not hide a token from scanFile", () => {
