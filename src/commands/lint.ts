@@ -66,8 +66,9 @@ export const lintCommand: Command = {
 Checks agent instruction and config files and reports file, line, rule and
 message. Nothing is written unless --fix is given. Without a path the current folder is checked.
 
-Files: CLAUDE.md, CLAUDE.local.md and AGENTS.md at any depth, every SKILL.md,
-every .mcp.json, and below a .claude folder settings.json, settings.local.json
+Files: CLAUDE.md, CLAUDE.local.md, AGENTS.md and GEMINI.md at any depth,
+.github/copilot-instructions.md, .github/instructions/**/*.instructions.md,
+every SKILL.md, every .mcp.json, and below a .claude folder settings.json, settings.local.json
 and Markdown files. Folders are walked with the noise excludes (.git,
 node_modules, build output); symlinks are never followed; files over 1 MB are
 skipped and listed. A file named directly must be one of these.
@@ -158,7 +159,7 @@ Exit codes: 0 no errors, 1 an error finding or too many warnings,
     } else if (format === "sarif") {
       log(lintSarif(report, LINT_RULES));
     } else if (report.files.length === 0 && report.skipped.length === 0) {
-      log("Nothing to lint: no CLAUDE.md, AGENTS.md, SKILL.md, .mcp.json or .claude files here.");
+      log("Nothing to lint: no CLAUDE.md, AGENTS.md, GEMINI.md, Copilot instructions, SKILL.md, .mcp.json or .claude files here.");
     } else {
       for (const line of formatText(report)) log(line);
       if (fixed !== undefined) {

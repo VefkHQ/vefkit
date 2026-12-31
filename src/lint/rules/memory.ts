@@ -8,9 +8,18 @@ import type { LintFile, LintRule, RuleContext, RuleFinding } from "../types.js";
  *
  * Import syntax and the places an import is not evaluated follow the Claude
  * Code memory docs: https://code.claude.com/docs/en/memory
+ *
+ * GEMINI.md has the same `@file.md` imports, also ignored in code:
+ * https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/memport.md
+ * Its depth limit is another one and can be configured, and neither Gemini CLI
+ * nor GitHub Copilot documents a number of lines, so the rules on depth and
+ * length are for Claude Code's files only. Copilot documents no imports.
  */
 
 const MEMORY = ["memory"] as const;
+const WITH_IMPORTS = ["memory", "gemini"] as const;
+/** For rules that rest on no particular agent. */
+const ALL_INSTRUCTIONS = ["memory", "gemini", "copilot"] as const;
 
 /** A whole number option, or the default when it is missing or not a positive integer. */
 export function limit(options: Record<string, unknown>, key: string, fallback: number): number {
@@ -47,10 +56,10 @@ export const brokenReference: LintRule = {
   severity: "error",
   description: "An @import or a relative link points to a file that does not exist",
   rationale:
-    "Claude Code imports @path files relative to the importing file; an import that points nowhere silently drops the instructions it was meant to add.",
+    "Claude Code and Gemini CLI import @path files relative to the importing file; an import that points nowhere silently drops the instructions it was meant to add.",
   source: "https://code.claude.com/docs/en/memory",
   checkedAt: "2026-12-22",
-  kinds: MEMORY,
+  kinds: WITH_IMPORTS,
   check(file, ctx) {
     const findings: RuleFinding[] = [];
     for (const found of imports(file)) {
@@ -181,7 +190,7 @@ export const memoryNoSecrets: LintRule = {
     "A memory file is loaded at the start of every session and committed with the project, so a credential in it reaches every reader of both.",
   source: "https://cwe.mitre.org/data/definitions/798.html",
   checkedAt: "2026-12-22",
-  kinds: MEMORY,
+  kinds: ALL_INSTRUCTIONS,
   check(file) {
     return scanText(file.text).map((finding) => ({
       line: finding.line,
@@ -197,7 +206,7 @@ export const duplicateHeading: LintRule = {
   rationale:
     "Two sections with the same heading usually mean an instruction was pasted twice and the copies have started to differ.",
   advisory: true,
-  kinds: MEMORY,
+  kinds: ALL_INSTRUCTIONS,
   check(file) {
     const findings: RuleFinding[] = [];
     // the open heading at each level above; a heading is compared with its siblings only
@@ -256,7 +265,7 @@ export const deadCommand: LintRule = {
     "An instruction that names a script package.json does not have sends the agent to a command that fails, because npm run only runs names from the scripts object.",
   source: "https://docs.npmjs.com/cli/commands/npm-run",
   checkedAt: "2026-12-22",
-  kinds: MEMORY,
+  kinds: ALL_INSTRUCTIONS,
   check(file, ctx) {
     const commands: { line: number; column: number; text: string }[] = [];
     for (const entry of markdownLines(file.lines)) {

@@ -35,6 +35,11 @@ release notes can credit its author.
   command, or credential folders such as `~/.ssh`. `settings/ignored-permission`
   now also reports `allow`, `ask` and `deny` entries without effect, for example
   `Write(secrets/**)` in `deny`, which blocks nothing (closes #247).
+- `vefkit lint` checks `GEMINI.md` and GitHub Copilot's instruction files
+  (`.github/copilot-instructions.md`, `.github/instructions/**/*.instructions.md`)
+  for hidden characters and comments, download-and-run commands, credentials and
+  missing npm scripts, and `GEMINI.md` also for imports of missing files
+  (closes #220).
 - `vefkit doctor` notes when the folders that hold Claude Code or Codex
   sessions can be read by the group or by other users of the machine, and
   prints the `chmod` command that closes them. It reads mode bits only, changes

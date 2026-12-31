@@ -9,15 +9,17 @@ export type Severity = "error" | "warning";
 /**
  * What a linted file is, which decides the rules that run on it:
  * - `memory`: CLAUDE.md, CLAUDE.local.md, AGENTS.md
+ * - `gemini`: GEMINI.md
+ * - `copilot`: .github/copilot-instructions.md and NAME.instructions.md within or below .github/instructions
  * - `skill`: SKILL.md
  * - `mcp`: .mcp.json
  * - `settings`: .claude/settings.json and .claude/settings.local.json
  * - `agent`: Markdown files below .claude/agents/ (subagents)
  * - `doc`: any other Markdown file below a .claude folder (commands, rules)
  */
-export type FileKind = "memory" | "skill" | "mcp" | "settings" | "agent" | "doc";
+export type FileKind = "memory" | "gemini" | "copilot" | "skill" | "mcp" | "settings" | "agent" | "doc";
 
-export const FILE_KINDS: readonly FileKind[] = ["memory", "skill", "mcp", "settings", "agent", "doc"];
+export const FILE_KINDS: readonly FileKind[] = ["memory", "gemini", "copilot", "skill", "mcp", "settings", "agent", "doc"];
 
 /** Replace the characters from `start` up to `end` (offsets into the file text) with `text`. */
 export interface TextEdit {
