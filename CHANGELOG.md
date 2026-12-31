@@ -59,7 +59,8 @@ release notes can credit its author.
   @vanshoberoi-dev in #293.
 - Secret scan: new rule `supabase-secret-key` detects Supabase secret keys
   (`sb_secret_` followed by 20-200 characters), ignoring publishable keys and
-  snake_case names (closes #297). By @rajatkolhapure.
+  snake_case names (closes #297). By @rajatkolhapure in
+  #305.
 
 ### Changed
 
