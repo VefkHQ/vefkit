@@ -137,6 +137,23 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     match: ["npm" + "_" + rep(MIXED, 36)],
     noMatch: ["npm" + "_" + rep(MIXED, 35), "pypi-" + rep(MIXED, 36), UUID],
   },
+  "vault-token": {
+    match: [
+      "hv" + "s." + rep(MIXED, 24),
+      "hv" + "b." + rep(MIXED, 24),
+      "hv" + "r." + rep(MIXED, 24),
+      '{"token":"' + "hv" + "s." + rep(MIXED, 24) + '"}',
+      "VAULT_TOKEN=" + "hv" + "s." + rep(MIXED, 24),
+      "Token is " + "hv" + "s." + rep(MIXED, 24) + ".",
+    ],
+    noMatch: [
+      "hv" + "s." + rep(MIXED, 23),
+      "hv" + "s.<random>",
+      "hv" + "s.config.json",
+      "x" + "hv" + "s." + rep(MIXED, 24),
+      UUID,
+    ],
+  },
   "supabase-secret-key": {
     match: [
       "sb_" + "secret_" + rep(MIXED + "_-", 24),
