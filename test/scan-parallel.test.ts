@@ -76,7 +76,7 @@ test("a small scan starts no thread, and their number has a limit", () => {
 
 test("a thread that fails ends the run with an error instead of leaving files unchecked", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "vefkit-parallel-"));
-  const jobs = Array.from({ length: 4 }, (_, i) => ({ file: path.join(dir, `${i}`), size: 1 << 20 }));
+  const jobs = Array.from({ length: 4 }, (_, i) => ({ key: `${i}`, input: { file: path.join(dir, `${i}`) }, size: 1 << 20 }));
   const script = (name: string, code: string) => {
     writeFileSync(path.join(dir, name), code);
     return pathToFileURL(path.join(dir, name));

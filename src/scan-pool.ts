@@ -6,10 +6,22 @@ export interface WorkerSetup {
   secrets?: SecretsConfig;
   maxBytes: number;
   decodeDepth?: number;
+  /** the repository that `blob` inputs are read from */
+  repo?: string;
 }
 
-export interface ScanJob {
-  file: string;
+/** Where a thread gets the bytes: a file, a git object id, or the bytes themselves when they are only in memory. */
+export type ScanInput = { file: string } | { blob: string } | { content: Uint8Array };
+
+export interface ScanTask {
+  input: ScanInput;
+  /** false for text whose `vefkit-allow` markers do not count (default true) */
+  honorMarkers?: boolean;
+}
+
+export interface ScanJob<K = string> extends ScanTask {
+  /** what the result is filed under; two jobs never share one */
+  key: K;
   size: number;
 }
 
@@ -29,13 +41,13 @@ export function workerCount(bytes: number, files: number, cores: number = availa
 }
 
 /** Large files first, so that no thread starts a long one when the others are done. */
-function batches(jobs: readonly ScanJob[]): string[][] {
-  const out: string[][] = [];
-  let batch: string[] = [];
+export function batches<K>(jobs: readonly ScanJob<K>[]): ScanJob<K>[][] {
+  const out: ScanJob<K>[][] = [];
+  let batch: ScanJob<K>[] = [];
   let bytes = 0;
-  for (const { file, size } of [...jobs].sort((a, b) => b.size - a.size)) {
-    batch.push(file);
-    bytes += size;
+  for (const job of [...jobs].sort((a, b) => b.size - a.size)) {
+    batch.push(job);
+    bytes += job.size;
     if (bytes >= BATCH_BYTES || batch.length === BATCH_FILES) {
       out.push(batch);
       batch = [];
@@ -48,20 +60,20 @@ function batches(jobs: readonly ScanJob[]): string[][] {
 
 /**
  * Checks files with the secret rules on several threads. The results come back
- * by path and in no order: the caller walks its files again and puts them into
+ * by key and in no order: the caller walks its files again and puts them into
  * the report, so the report cannot depend on which thread was faster. A file
  * that could not be read has no result, and the caller deals with it.
  *
  * A thread that fails rejects the whole call. Its files were not checked, and a
  * run that goes on without them could say clean.
  */
-export async function scanInParallel(
-  jobs: readonly ScanJob[],
+export async function scanInParallel<K>(
+  jobs: readonly ScanJob<K>[],
   setup: WorkerSetup,
   count: number,
   script: URL = new URL("./scan-worker.js", import.meta.url),
-): Promise<Map<string, FileScan>> {
-  const results = new Map<string, FileScan>();
+): Promise<Map<K, FileScan>> {
+  const results = new Map<K, FileScan>();
   const queue = batches(jobs);
   let next = 0;
   const workers: Worker[] = [];
@@ -69,15 +81,15 @@ export async function scanInParallel(
     new Promise<void>((resolve, reject) => {
       const worker = new Worker(script, { workerData: setup });
       workers.push(worker);
-      let batch: string[] | undefined;
+      let batch: ScanJob<K>[] | undefined;
       const more = () => {
         batch = queue[next++];
-        if (batch) worker.postMessage(batch);
+        if (batch) worker.postMessage(batch.map(({ input, honorMarkers }): ScanTask => ({ input, honorMarkers })));
         else resolve();
       };
       worker.on("message", (found: (FileScan | null)[]) => {
         found.forEach((scan, i) => {
-          if (scan) results.set(batch![i]!, scan);
+          if (scan) results.set(batch![i]!.key, scan);
         });
         more();
       });
@@ -92,4 +104,15 @@ export async function scanInParallel(
     await Promise.all(workers.map((worker) => worker.terminate()));
   }
   return results;
+}
+
+/** Runs the jobs on threads when there is enough to do, and gives undefined when the caller should do them itself. */
+export async function scanOnThreads<K>(
+  jobs: readonly ScanJob<K>[],
+  setup: WorkerSetup,
+  /** threads to use for this many bytes and files; injected in tests */
+  count: typeof workerCount = workerCount,
+): Promise<Map<K, FileScan> | undefined> {
+  const threads = count(jobs.reduce((n, job) => n + job.size, 0), jobs.length);
+  return threads ? scanInParallel(jobs, setup, threads) : undefined;
 }

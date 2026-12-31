@@ -111,7 +111,8 @@ function folderStats(dir) {
 
 /** Runs in a child process, so its peak memory belongs to one measurement only. */
 async function measure(source) {
-  const { planArchive, scanPlan } = await import(pathToFileURL(path.join(root, "dist/archive/sync.js")).href);
+  const { planArchive, planJobs, scanPlan } = await import(pathToFileURL(path.join(root, "dist/archive/sync.js")).href);
+  const { scanOnThreads } = await import(pathToFileURL(path.join(root, "dist/scan-pool.js")).href);
   const config = {
     repo: path.join(path.dirname(source), "repo"),
     sources: [{ from: source, to: "notes", area: "notes" }],
@@ -124,7 +125,9 @@ async function measure(source) {
   const t0 = process.hrtime.bigint();
   const plans = planArchive(config);
   const t1 = process.hrtime.bigint();
-  const result = scanPlan(plans, () => false, MAX_FILE_SIZE);
+  // as `vefkit archive` does it: on threads when there is enough to check
+  const done = await scanOnThreads(planJobs(plans), { maxBytes: MAX_FILE_SIZE });
+  const result = scanPlan(plans, () => false, MAX_FILE_SIZE, undefined, undefined, undefined, done);
   const t2 = process.hrtime.bigint();
   process.stdout.write(
     JSON.stringify({

@@ -33,7 +33,7 @@ import { applyBaseline, baselineEntries, BASELINE_FILE, mergeBaseline, readBasel
 import { ConfigError, expandHome, loadConfig } from "../config.js";
 import { parseFormat, scanReport, toJson } from "../output.js";
 import { portable, printable, printablePath } from "../printable.js";
-import { scanInParallel, workerCount, type ScanJob } from "../scan-pool.js";
+import { scanOnThreads, type ScanJob, type workerCount } from "../scan-pool.js";
 import { scanSarif } from "../sarif.js";
 import type { Command, OptionSpec } from "./types.js";
 
@@ -411,19 +411,15 @@ export function scanPaths(
 export async function scanPathsParallel(
   args: Parameters<typeof scanPaths>,
   /** threads to use for this many bytes and files; injected in tests */
-  count: typeof workerCount = workerCount,
+  count?: typeof workerCount,
 ): Promise<ScanResult> {
   const [paths, cwd, exclude, asArchive, gitignore, onUnsupported, onNotice, rules, decodeDepth, secrets] = args;
   const jobs: ScanJob[] = [];
-  let bytes = 0;
   const collect = (file: string) => {
-    const size = lstatSync(file, { throwIfNoEntry: false })?.size ?? 0;
-    bytes += size;
-    jobs.push({ file, size });
+    jobs.push({ key: file, input: { file }, size: lstatSync(file, { throwIfNoEntry: false })?.size ?? 0 });
   };
   scanPaths(paths, cwd, exclude, asArchive, gitignore, undefined, undefined, rules, decodeDepth, secrets, { collect });
-  const threads = count(bytes, jobs.length);
-  const done = threads ? await scanInParallel(jobs, { secrets, maxBytes: MAX_FILE_SIZE, decodeDepth }, threads) : undefined;
+  const done = await scanOnThreads(jobs, { secrets, maxBytes: MAX_FILE_SIZE, decodeDepth }, count);
   return scanPaths(paths, cwd, exclude, asArchive, gitignore, onUnsupported, onNotice, rules, decodeDepth, secrets, { done });
 }
 

@@ -76,6 +76,10 @@ release notes can credit its author.
   `vefkit scan` checks the files on up to four threads when there are 8 MB or
   more of them: 250 MB in 50 files went from 33 to 3.3 seconds on an Apple M4
   Pro. Findings, order and exit codes are the same.
+- `vefkit archive` is faster in the same way, and it no longer starts one git
+  process per file for the check before the commit: a first run over 3,000 small
+  files went from 28 to 2 seconds, and one over 100 MB in 20 files from 9.6 to
+  3.3. The report, the commit and the exit codes are the same (closes #218).
 
 ### Fixed
 

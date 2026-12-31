@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { runArchive } from "../archive/run.js";
+import { runArchiveParallel } from "../archive/run.js";
 import { ConfigError, loadConfig } from "../config.js";
 import { isStarterSources } from "./init.js";
 import { buildSecretRules } from "../archive/secrets.js";
@@ -68,7 +68,7 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
     if (!config.archive) {
       throw new ConfigError(`${config.file} has no "archive" section`);
     }
-    const result = runArchive(
+    const result = await runArchiveParallel(
       config.archive,
       {
         dryRun: values["dry-run"],

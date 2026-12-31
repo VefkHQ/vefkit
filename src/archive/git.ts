@@ -176,6 +176,8 @@ export interface StagedChange {
   status: "A" | "M" | "D";
   /** path relative to the repo, `/`-separated */
   path: string;
+  /** object id of the staged content (all zeros for a deletion) */
+  blob: string;
 }
 
 /**
@@ -190,13 +192,14 @@ export function stage(repo: string, paths: readonly string[], renamed: readonly 
   if (renamed.length) git(repo, ["update-index", "--force-remove", "-z", "--stdin"], renamed.map((p) => `${p}\0`).join(""));
   git(repo, ["add", "-A", "--", ...known]);
   // --relative: the archive can be a folder inside a larger repo
-  const out = git(repo, ["diff", "--cached", "--relative", "--name-status", "--no-renames", "-z", "--", ...known]);
+  const out = git(repo, ["diff", "--cached", "--relative", "--raw", "--no-abbrev", "--no-renames", "-z", "--", ...known]);
   const parts = out.split("\0").filter(Boolean);
   const changes: StagedChange[] = [];
   for (let i = 0; i + 1 < parts.length; i += 2) {
-    const code = parts[i]![0];
+    // ":<old mode> <new mode> <old id> <new id> <status>", then the path
+    const [, , , blob, code] = parts[i]!.split(" ");
     const status = code === "A" || code === "D" ? code : "M";
-    changes.push({ status, path: parts[i + 1]! });
+    changes.push({ status, path: parts[i + 1]!, blob: blob! });
   }
   return changes;
 }
@@ -219,6 +222,45 @@ export function stagedBytes(repo: string, rel: string): Buffer {
     const e = err as { stderr?: Buffer | string; message: string };
     throw new GitError(`git show failed for ${rel}: ${String(e.stderr || e.message).trim()}`);
   }
+}
+
+/** Size in bytes of each object, or 0 for one git does not have. One process, and nothing is read into memory. */
+export function blobSizes(repo: string, ids: readonly string[]): number[] {
+  if (ids.length === 0) return [];
+  const out = git(repo, ["cat-file", "--batch-check=%(objectsize)"], ids.map((id) => `${id}\n`).join("")).split("\n");
+  return ids.map((_, i) => Number(out[i]) || 0);
+}
+
+/**
+ * The content of git objects, read with one process: starting one per file takes
+ * longer than checking a small file. Throws when any of them cannot be read.
+ */
+export function readBlobs(repo: string, ids: readonly string[]): Map<string, Buffer> {
+  let out: Buffer;
+  try {
+    out = execFileSync("git", ["cat-file", "--batch"], {
+      cwd: repo,
+      input: ids.map((id) => `${id}\n`).join(""),
+      stdio: ["pipe", "pipe", "pipe"],
+      maxBuffer: Infinity,
+    });
+  } catch (err) {
+    const e = err as { stderr?: Buffer | string; message: string };
+    throw new GitError(`git cat-file failed: ${String(e.stderr || e.message).trim()}`);
+  }
+  const blobs = new Map<string, Buffer>();
+  let at = 0;
+  for (const id of ids) {
+    // "<id> <type> <size>", the content, a line break; or "<id> missing"
+    const end = out.indexOf(10, at);
+    const [name, type, size] = out.toString("latin1", at, Math.max(at, end)).split(" ");
+    const from = end + 1;
+    const to = from + Number(size);
+    if (name !== id || type !== "blob" || !(to < out.length)) throw new GitError(`git cat-file failed: cannot read ${id}`);
+    blobs.set(id, out.subarray(from, to));
+    at = to + 1;
+  }
+  return blobs;
 }
 
 export interface StagedFile {
@@ -259,10 +301,9 @@ export function stagedFiles(cwd: string): StagedFile[] {
     if (kind === "file") blobs.push({ file, id: id! });
   }
   if (blobs.length) {
-    // one process for all sizes, so a huge file is never read into memory
-    const sizes = git(cwd, ["cat-file", "--batch-check=%(objectsize)"], blobs.map((b) => `${b.id}\n`).join("")).split("\n");
+    const sizes = blobSizes(cwd, blobs.map((b) => b.id));
     blobs.forEach(({ file }, i) => {
-      file.size = Number(sizes[i]);
+      file.size = sizes[i]!;
     });
   }
   return files;

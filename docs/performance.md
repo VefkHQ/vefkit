@@ -7,32 +7,44 @@ touch git.
 
 ## Reference numbers
 
-Apple M4 Pro (12 cores), 24 GB RAM, internal SSD, macOS 26.2, Node v24.22.2,
-29 Dec 2026, median of three runs:
+Apple M4 Pro (12 cores), 24 GB RAM, internal SSD, macOS 27.3.1, Node v24.22.2,
+31 Dec 2026, median of three runs:
 
 | scenario           | files |   MB | plan s | scan s | scan MB/s | peak MB |
 | ------------------ | ----: | ---: | -----: | -----: | --------: | ------: |
-| many small files   | 10000 | 38.6 |    0.2 |  2.146 |        18 |      79 |
-| few large files    |    50 |  250 |  0.009 | 12.015 |      20.8 |     289 |
-| pathological lines |     2 |  3.9 |  0.007 |  0.125 |      31.2 |      71 |
+| many small files   | 10000 | 38.6 |    0.2 |  0.627 |      61.6 |     165 |
+| few large files    |    50 |  250 |  0.007 |  3.297 |      75.8 |     714 |
+| pathological lines |     2 |  3.9 |  0.006 |  0.123 |      31.8 |      70 |
 
 Numbers from any other machine are not comparable.
 
-## `vefkit scan` on several threads
+## Several threads
 
-The table above is one thread, which is what `vefkit archive` uses.
-`vefkit scan` spreads the files over up to four threads when there are 8 MB or
-more to check. The whole command, on the same machine and on folders of the same
-size as in the table, with other programs open:
+`vefkit archive` and `vefkit scan` spread the files over up to four threads when
+there are 8 MB or more to check. On one thread the scan of the 250 MB above took
+12 s with 289 MB of memory at its peak: the threads cost memory, since each
+holds the files it is working on.
+
+`archive` checks every new or changed file twice, before the copy and again from
+the git index. The second check used to start one git process per file, which
+took far longer than the check itself. Now one process reads many files. The
+whole command, first run into an empty repository, on the same machine:
+
+| folder             | before |   now |
+| ------------------ | -----: | ----: |
+| 3,000 files, 12 MB | 27.8 s | 2.0 s |
+| 20 files, 100 MB   |  9.6 s | 3.3 s |
+
+`vefkit scan`, measured on 29 Dec 2026 with other programs open:
 
 | folder              | before (one thread) |   now | peak MB now |
 | ------------------- | ------------------: | ----: | ----------: |
 | 50 files, 250 MB    |              32.8 s | 3.3 s |         661 |
 | 10,000 files, 39 MB |               5.7 s | 0.9 s |         153 |
 
-Lines that match no rule also got cheaper to check, which made one thread almost
-three times as fast. A smaller scan, `--staged` and standard input stay on one
-thread. The report does not depend on the number of threads.
+A smaller run, `scan --staged` and standard input stay on one thread. The report
+does not depend on the number of threads, and a thread that fails ends the run
+with an error and without a commit.
 
 ## The scenarios
 

@@ -15,7 +15,8 @@ import {
 import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { createExcludeMatcher, formatSize, isProtectedPath, type ExcludeMatcher } from "./exclude.js";
-import { scanFile, scanText, SECRET_RULES, type SecretFinding, type SecretRule } from "./secrets.js";
+import type { ScanJob } from "../scan-pool.js";
+import { scanFile, scanText, SECRET_RULES, type FileScan, type SecretFinding, type SecretRule } from "./secrets.js";
 import type { SessionCoverage } from "./session-coverage.js";
 import { planSessions, type SessionInput } from "./session-plan.js";
 
@@ -371,6 +372,20 @@ export function createAllowMatcher(config: ArchiveConfig): (repoRel: string) => 
   };
 }
 
+/** The files `scanPlan` checks, as jobs that threads can do for it. */
+export function planJobs(plans: readonly SourcePlan[], isAllowed: (repoRel: string) => boolean = () => false): ScanJob<PlannedFile>[] {
+  return plans.flatMap((plan) =>
+    [...plan.add, ...plan.modify]
+      .filter((file) => !isAllowed(file.rel))
+      .map((file) => ({
+        key: file,
+        size: file.size,
+        input: file.content ? { content: file.content } : { file: file.src! },
+        honorMarkers: !plan.source.sessions,
+      })),
+  );
+}
+
 /** Scans every file that is about to be added or changed. */
 export function scanPlan(
   plans: readonly SourcePlan[],
@@ -380,6 +395,8 @@ export function scanPlan(
   onFile?: (rel: string, content: Buffer) => void,
   rules: readonly SecretRule[] = SECRET_RULES,
   decodeDepth?: number,
+  /** results of `planJobs` that are already there; a file without one is checked here */
+  done?: ReadonlyMap<PlannedFile, FileScan>,
 ): ScanResult {
   const result: ScanResult = { secrets: [], allowed: [], unscanned: [] };
   for (const plan of plans) {
@@ -387,12 +404,13 @@ export function scanPlan(
       const allowed = isAllowed(file.rel);
       if (allowed) result.allowed.push(file.rel);
       if (allowed && !onFile) continue;
-      const content = file.content ?? readFileSync(file.src);
-      onFile?.(file.rel, content);
+      const ready = done?.get(file);
+      const content = ready && !onFile ? undefined : (file.content ?? readFileSync(file.src));
+      if (content) onFile?.(file.rel, content);
       if (allowed) continue;
       // A session page is transcript text: a marker in it was not put there by
       // the person who owns the archive, so it cannot accept a finding.
-      const scan = scanFile(content, maxBytes, !plan.source.sessions, rules, decodeDepth);
+      const scan = ready ?? scanFile(content!, maxBytes, !plan.source.sessions, rules, decodeDepth);
       if (scan.unscanned) result.unscanned.push({ rel: file.rel, reason: scan.unscanned });
       if (scan.findings.length) result.secrets.push({ rel: file.rel, file: file.src ?? file.rel, findings: scan.findings });
     }

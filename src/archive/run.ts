@@ -5,16 +5,19 @@ import { ArchiveIndex, INDEX, reportIndex } from "./catalog.js";
 import { CLAUDE_PERMISSION_RULE_ID, scanClaudePermissions } from "./claude-settings.js";
 import * as git from "./git.js";
 import { printablePath } from "../printable.js";
+import { batches, scanOnThreads, type ScanJob, type workerCount } from "../scan-pool.js";
 import { acquireLock } from "./lock.js";
-import { allowPatterns, buildSecretRules, disabledRulesNotice, findingPlace, redactText, scanFile, setRedactionRules, suppressedNotice, type SecretsConfig } from "./secrets.js";
+import { allowPatterns, buildSecretRules, disabledRulesNotice, findingPlace, redactText, scanFile, setRedactionRules, suppressedNotice, type FileScan, type SecretsConfig, type SecretRule } from "./secrets.js";
 import { sessionNames } from "./session-page.js";
 import {
   applyPlan,
   createAllowMatcher,
   planArchive,
+  planJobs,
   scanNames,
   scanPlan,
   type FileFindings,
+  type PlannedFile,
   type SkippedEntry,
   type SourcePlan,
 } from "./sync.js";
@@ -188,7 +191,7 @@ function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): v
 /** Builds the default `<area>: <what>` commit message from what was staged. */
 export function buildCommitMessage(
   config: ArchiveConfig,
-  changes: readonly git.StagedChange[],
+  changes: readonly Pick<git.StagedChange, "status" | "path">[],
 ): string {
   const counts = { A: 0, M: 0, D: 0 };
   const areas: string[] = [];
@@ -240,12 +243,54 @@ export function selectSources(sources: readonly ArchiveSource[], only: readonly 
   return sources.filter((s) => only.includes(s.area) || only.includes(s.to));
 }
 
-export function runArchive(
+/**
+ * An archive run that stops wherever there are files to check. It hands out the
+ * jobs and goes on with the results it is given; a file without a result is
+ * checked in place. So there is one run, with or without threads, and its
+ * report cannot depend on which of the two it was.
+ */
+type Steps<T> = Generator<ScanJob<PlannedFile | git.StagedChange>[], T, Scans | undefined>;
+type Scans = ReadonlyMap<PlannedFile | git.StagedChange, FileScan>;
+
+/** Archives on this thread alone. */
+export function runArchive(config: ArchiveConfig, options?: ArchiveOptions, report?: Logger): ArchiveResult {
+  const steps = archiveSteps(config, options, report);
+  let step = steps.next();
+  while (!step.done) step = steps.next(undefined);
+  return step.value;
+}
+
+/** `runArchive` with the files checked on several threads when there is enough to check. */
+export async function runArchiveParallel(
+  config: ArchiveConfig,
+  options?: ArchiveOptions,
+  report?: Logger,
+  /** threads to use for this many bytes and files; injected in tests */
+  count?: typeof workerCount,
+): Promise<ArchiveResult> {
+  const setup = { secrets: options?.secrets, maxBytes: config.maxFileSize, decodeDepth: config.decodeDepth, repo: config.repo };
+  const steps = archiveSteps(config, options, report);
+  let step = steps.next();
+  while (!step.done) {
+    let scans: Scans | undefined;
+    try {
+      scans = await scanOnThreads(step.value, setup, count);
+    } catch (err) {
+      // ends the run where it stands, and lets it release its lock
+      step = steps.throw(err);
+      continue;
+    }
+    step = steps.next(scans);
+  }
+  return step.value;
+}
+
+function* archiveSteps(
   config: ArchiveConfig,
   options: ArchiveOptions = {},
   /** receives every line that must be seen even with --quiet */
   report: Logger = console.log,
-): ArchiveResult {
+): Steps<ArchiveResult> {
   const log: Logger = options.quiet ? () => {} : report;
   setRedactionRules(buildSecretRules(options.secrets));
   if (options.only?.length) config = { ...config, sources: selectSources(config.sources, options.only) };
@@ -298,20 +343,42 @@ export function runArchive(
       }
     }
     const plans = planArchive(config);
-    return archiveRepo(config, options, log, plans, pulled, report);
+    return yield* archiveRepo(config, options, log, plans, pulled, report);
   } finally {
     lock?.release();
   }
 }
 
-function archiveRepo(
+/** Checks staged content that has no result yet, a batch of objects at a time. */
+function scanStagedHere(
+  jobs: readonly ScanJob<git.StagedChange>[],
+  config: ArchiveConfig,
+  rules: readonly SecretRule[],
+  done?: Scans,
+): Map<git.StagedChange, FileScan> {
+  const scans = new Map<git.StagedChange, FileScan>();
+  const left = jobs.filter(({ key }) => {
+    const ready = done?.get(key);
+    if (ready) scans.set(key, ready);
+    return !ready;
+  });
+  for (const batch of batches(left)) {
+    const blobs = git.readBlobs(config.repo, batch.map((job) => job.key.blob));
+    for (const { key, honorMarkers } of batch) {
+      scans.set(key, scanFile(blobs.get(key.blob)!, config.maxFileSize, honorMarkers, rules, config.decodeDepth));
+    }
+  }
+  return scans;
+}
+
+function* archiveRepo(
   config: ArchiveConfig,
   options: ArchiveOptions,
   log: Logger,
   plans: SourcePlan[],
   pulled: boolean,
   report: Logger,
-): ArchiveResult {
+): Steps<ArchiveResult> {
   const result: ArchiveResult = { status: "no-changes", plans, secrets: [], allowed: [], unscanned: [], suppressed: 0, pushed: false };
   if (options.dryRun) log("Dry run: nothing will be copied, committed or pushed.");
   if (pulled && config.mirror) {
@@ -344,7 +411,8 @@ function archiveRepo(
   // 1. Scan what is about to enter the archive, before a single byte is written.
   const isAllowed = createAllowMatcher(config);
   const index = options.index ? new ArchiveIndex(config, plans, rules) : undefined;
-  const scan = scanPlan(plans, isAllowed, config.maxFileSize, index?.capture, rules, config.decodeDepth);
+  const done = yield planJobs(plans, isAllowed);
+  const scan = scanPlan(plans, isAllowed, config.maxFileSize, index?.capture, rules, config.decodeDepth, done as ReadonlyMap<PlannedFile, FileScan> | undefined);
   result.secrets = scan.secrets;
   result.allowed = scan.allowed;
   result.unscanned = scan.unscanned;
@@ -429,11 +497,18 @@ function archiveRepo(
 
   // 3. Scan the bytes that will be committed: the index, not the working tree, and
   //    planned files too. A source file can change between step 1 and the copy.
-  for (const change of staged) {
-    if (change.status === "D" || isAllowed(change.path)) continue;
+  const toCheck = staged.filter((change) => change.status !== "D" && !isAllowed(change.path));
+  const sizes = git.blobSizes(config.repo, toCheck.map((change) => change.blob));
+  const jobs = toCheck.map((change, i) => ({
+    key: change,
+    size: sizes[i]!,
+    input: { blob: change.blob },
+    honorMarkers: !config.sources.some((s) => s.sessions && change.path.startsWith(`${s.to}/`)),
+  }));
+  const checked = scanStagedHere(jobs, config, rules, yield jobs);
+  for (const change of toCheck) {
     const file = path.join(config.repo, change.path);
-    const generated = config.sources.some((s) => s.sessions && change.path.startsWith(`${s.to}/`));
-    const scan = scanFile(git.stagedBytes(config.repo, `./${change.path}`), config.maxFileSize, !generated, rules, config.decodeDepth);
+    const scan = checked.get(change)!;
     result.suppressed += scan.suppressed;
     result.unscanned = result.unscanned.filter((u) => u.rel !== change.path);
     if (scan.unscanned) result.unscanned.push({ rel: change.path, reason: scan.unscanned });
