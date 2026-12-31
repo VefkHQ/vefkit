@@ -60,6 +60,7 @@ function buildSamples(): Record<string, Sample> {
     "stripe-key": { text: "sk_" + "live_" + rep(MIXED, 24) },
     "cloudflare-token": { text: "cfut_" + rep(MIXED, 40) },
     "npm-token": { text: "npm" + "_" + rep(MIXED, 36) },
+    "supabase-secret-key": { text: "sb_" + "secret_" + rep(MIXED + "_-", 24) },
     "crates-io-token": { text: "ci" + "o" + rep(MIXED, 32) },
     "pypi-token": { text: "pypi" + "-" + rep(MIXED, 85) },
     "azure-storage-key": { text: "AccountName=myaccount;" + "Account" + "Key=" + azureKey, secret: azureKey },
