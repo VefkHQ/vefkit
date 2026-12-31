@@ -31,7 +31,8 @@ test("the plain git hook passes clean files with unusual names and blocks a secr
       execFileSync("git", ["init", "-q"], { cwd: dir });
       for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), body);
       if (stage.length) execFileSync("git", ["add", "--", ...stage], { cwd: dir });
-      return spawnSync("sh", ["-c", hook], { cwd: dir, encoding: "utf8" });
+      // Through git, which brings its own sh on Windows, where PATH usually has none.
+      return spawnSync("git", ["-c", `alias.vefkit-hook=!${hook}`, "vefkit-hook"], { cwd: dir, encoding: "utf8" });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

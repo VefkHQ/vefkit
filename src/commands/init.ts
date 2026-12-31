@@ -155,7 +155,7 @@ Options:
   options,
   positionals: "file",
 
-  async run({ argv, cwd, log }) {
+  async run({ argv, cwd, log, home }) {
     const { values, tokens } = parseArgs({
       args: argv,
       allowPositionals: true,
@@ -183,7 +183,7 @@ Options:
         inputs.push({ kind: "preset", value: token.value });
       }
     }
-    const sources = sourcesFromInputs(inputs, cwd);
+    const sources = sourcesFromInputs(inputs, cwd, home);
     const config = {
       $schema: CONFIG_SCHEMA_URL,
       archive: sources.length ? { ...STARTER_CONFIG.archive, sources } : STARTER_CONFIG.archive,
