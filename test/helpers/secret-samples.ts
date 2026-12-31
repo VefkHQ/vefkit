@@ -137,6 +137,22 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     match: ["npm" + "_" + rep(MIXED, 36)],
     noMatch: ["npm" + "_" + rep(MIXED, 35), "pypi-" + rep(MIXED, 36), UUID],
   },
+  "supabase-secret-key": {
+    match: [
+      "sb_" + "secret_" + rep(MIXED + "_-", 24),
+      '{"key":"' + "sb_" + "secret_" + rep(MIXED, 20) + '"}',
+      "SUPABASE_KEY=" + "sb_" + "secret_" + rep(MIXED, 24),
+      "Key is " + "sb_" + "secret_" + rep(MIXED, 24) + ".",
+    ],
+    noMatch: [
+      "sb_" + "publishable_" + rep(MIXED, 24),
+      "sb_" + "secret_" + "xxx",
+      "sb_" + "secret_" + rep(MIXED, 19),
+      "sb_" + "secret_" + "key_for_the_local_project",
+      "x" + "sb_" + "secret_" + rep(MIXED, 24),
+      UUID,
+    ],
+  },
   "shopify-token": {
     match: [
       "shp" + "at_" + rep(MIXED, 24),
