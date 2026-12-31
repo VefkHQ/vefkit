@@ -95,7 +95,9 @@ function pair(tree: Tree, secrets?: SecretsConfig) {
       const { plans, ...rest } = result;
       const text = JSON.stringify({ lines, rest, counts: plans.map((p) => [p.add.length, p.modify.length, p.remove.length]) }, null, 1);
       const tree = result.commit ? execFileSync("git", ["ls-tree", "-r", "HEAD"], { cwd: side.repo, encoding: "utf8" }) : "";
-      reports.push((text + tree).replaceAll(JSON.stringify(side.dir).slice(1, -1), "ROOT").replaceAll(result.commit?.hash ?? "\0", "HASH"));
+      // paths are printed with `/` on Windows and stay as they are in the result
+      const same = [JSON.stringify(side.dir).slice(1, -1), side.dir.replaceAll("\\", "/")].reduce((t, dir) => t.replaceAll(dir, "ROOT"), text + tree);
+      reports.push(same.replaceAll(result.commit?.hash ?? "\0", "HASH"));
       results.push(result);
     }
     assert.equal(reports[1], reports[0]);
