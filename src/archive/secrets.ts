@@ -359,6 +359,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     description: "HashiCorp Vault token",
     regex: /\bhv[sbr]\.[A-Za-z0-9_-]{24,200}(?![A-Za-z0-9_-])/g,
     previewPrefix: "hv",
+    accept: (value) => /\d/.test(value.slice(4)),
     rotate: "https://developer.hashicorp.com/vault/docs/concepts/tokens",
   },
   {

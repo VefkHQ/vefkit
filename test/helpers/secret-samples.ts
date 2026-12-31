@@ -150,6 +150,8 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       "hv" + "s." + rep(MIXED, 23),
       "hv" + "s.<random>",
       "hv" + "s.config.json",
+      "hv" + "s.calculateHorizontalVerticalSync()",
+      "hv" + "s.your-vault-token-goes-right-here",
       "x" + "hv" + "s." + rep(MIXED, 24),
       UUID,
     ],

@@ -71,7 +71,7 @@ release notes can credit its author.
   and snake_case names (closes #296). By @rajatkolhapure in #306.
 - Secret scan: new rule `vault-token` detects HashiCorp Vault 1.10+ tokens
   (`hvs.`, `hvb.`, and `hvr.` followed by 24-200 characters) (closes #295).
-  By @rajatkolhapure.
+  By @rajatkolhapure in #307.
 
 ### Changed
 
