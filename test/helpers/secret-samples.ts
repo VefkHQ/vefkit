@@ -153,6 +153,22 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       UUID,
     ],
   },
+  "shopify-token": {
+    match: [
+      "shp" + "at_" + rep(MIXED, 24),
+      "shp" + "pa_" + rep(MIXED, 24),
+      '{"token":"' + "shp" + "at_" + rep(MIXED, 20) + '"}',
+      "SHOPIFY_TOKEN=" + "shp" + "pa_" + rep(MIXED, 24),
+      "Token is " + "shp" + "at_" + rep(MIXED, 24) + ".",
+    ],
+    noMatch: [
+      "shp" + "at_" + rep(MIXED, 19),
+      "shp" + "at_" + "x".repeat(24),
+      "shp" + "at_" + "token_for_the_test_store",
+      "x" + "shp" + "at_" + rep(MIXED, 24),
+      UUID,
+    ],
+  },
   "azure-storage-key": {
     match: [
       "DefaultEndpointsProtocol=https;AccountName=myaccount;" + "Account" + "Key=" + rep(BASE64, 86) + "==;EndpointSuffix=core.windows.net",

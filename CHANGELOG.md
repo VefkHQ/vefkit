@@ -66,6 +66,9 @@ release notes can credit its author.
   (`sb_secret_` followed by 20-200 characters), ignoring publishable keys and
   snake_case names (closes #297). By @rajatkolhapure in
   #305.
+- Secret scan: new rule `shopify-token` detects Shopify access tokens (`shpat_`
+  and `shppa_` followed by 20-200 characters), ignoring repeated `x` examples
+  and snake_case names (closes #296). By @rajatkolhapure in #306.
 
 ### Changed
 
