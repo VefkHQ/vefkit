@@ -60,6 +60,7 @@ function buildSamples(): Record<string, Sample> {
     "stripe-key": { text: "sk_" + "live_" + rep(MIXED, 24) },
     "cloudflare-token": { text: "cfut_" + rep(MIXED, 40) },
     "npm-token": { text: "npm" + "_" + rep(MIXED, 36) },
+    "tailscale-key": { text: "tskey-" + "auth-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20) },
     "supabase-secret-key": { text: "sb_" + "secret_" + rep(MIXED + "_-", 24) },
     "shopify-token": { text: "shp" + "at_" + rep(MIXED, 24) },
     "crates-io-token": { text: "ci" + "o" + rep(MIXED, 32) },

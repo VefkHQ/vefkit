@@ -353,6 +353,16 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens",
   },
   {
+    // Tailscale key prefixes: "tskey-<type>-<id>-<secret>" where type is one of api, auth,
+    // client, scim, or webhook. Docs give no fixed length; require 8-32 chars for the id and
+    // 16-128 chars for the secret so long lines stay linear.
+    id: "tailscale-key",
+    description: "Tailscale key",
+    regex: /\btskey-(?:api|auth|client|scim|webhook)-[A-Za-z0-9]{8,32}-[A-Za-z0-9_-]{16,128}(?![A-Za-z0-9_-])/g,
+    previewPrefix: "tskey-",
+    rotate: "https://tailscale.com/kb/1277/key-prefixes",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.

@@ -59,6 +59,7 @@ function buildSamples(): Record<string, RuleSample> {
     "stripe-key": whole("sk_" + "live_" + rep(MIXED, 24)),
     "cloudflare-token": whole("cfut_" + rep(MIXED, 40)),
     "npm-token": whole("npm" + "_" + rep(MIXED, 36)),
+    "tailscale-key": whole("tskey-" + "auth-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20)),
     "supabase-secret-key": whole("sb_" + "secret_" + rep(MIXED + "_-", 24)),
     "shopify-token": whole("shp" + "at_" + rep(MIXED, 24)),
     "crates-io-token": whole("ci" + "o" + rep(MIXED, 32)),

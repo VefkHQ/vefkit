@@ -69,6 +69,9 @@ release notes can credit its author.
 - Secret scan: new rule `shopify-token` detects Shopify access tokens (`shpat_`
   and `shppa_` followed by 20-200 characters), ignoring repeated `x` examples
   and snake_case names (closes #296). By @rajatkolhapure in #306.
+- Secret scan: new rule `tailscale-key` detects Tailscale `api`, `auth`,
+  `client`, `scim`, and `webhook` keys (`tskey-<type>-<id>-<secret>`)
+  (closes #294). By @rajatkolhapure.
 
 ### Changed
 
