@@ -78,10 +78,19 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     match: [
       "glp" + "at-" + rep(MIXED + "_-", 20),
       "glp" + "at-" + rep(MIXED + "_-", 27) + "." + rep("0a1b2c3d4", 9),
+      ...["oas", "dt", "rt", "rtr", "cbt", "ptt", "ft", "imt", "agent", "wt", "soat", "ffct"].map((kind) => "gl" + kind + "-" + rep(MIXED, 20)),
+      "gl" + "ptt-" + rep("3f9a1c7e5b", 40),
+      "gl" + "rt-" + "t1_" + rep(MIXED, 27) + "." + rep("0a1b2c3d4", 9),
+      "gl" + "cbt-" + "64_" + rep(MIXED, 20),
     ],
     noMatch: [
       "gitlab: " + "glpat-" + rep(MIXED, 19),
       "gitlab: " + "glpat-" + "x".repeat(20),
+      "glft-container-with-a-long-class-name",
+      "gldt-2026-01-02-release-notes-of-the-team",
+      "glrt-" + "x".repeat(20),
+      "glrt-" + rep(MIXED, 12),
+      "aglrt-" + rep(MIXED, 20),
       UUID,
     ],
   },
@@ -98,14 +107,23 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     noMatch: ["AIza" + rep(MIXED, 34), "AIzb" + rep(MIXED, 35), UUID],
   },
   "slack-token": {
-    match: ["xox" + "b-" + "1234567890-" + rep(MIXED, 20)],
-    noMatch: ["xox" + "b-" + "12345", "xoz" + "b-" + "1234567890-" + rep(MIXED, 20), UUID],
+    match: [
+      "xox" + "b-" + "1234567890-" + rep(MIXED, 20),
+      "xa" + "pp-" + "1-A" + rep("0B7C2D", 10) + "-" + "1234567890123-" + rep("3f9a1c7e5b", 64),
+      "xoxe." + "xox" + "p-1-" + rep("0B7C2D", 160),
+      "xoxe." + "xa" + "pp-" + "1-" + rep("0B7C2D", 160),
+    ],
+    noMatch: ["xox" + "b-" + "12345", "xoz" + "b-" + "1234567890-" + rep(MIXED, 20), "xapp-main-container-for-the-whole-page", UUID],
   },
   "slack-webhook": {
     match: [
       "https://" + "hooks.slack.com" + "/services/" + "T" + rep(MIXED, 10) + "/B" + rep(MIXED, 10) + "/" + rep(MIXED, 24),
+      "https://" + "hooks.slack.com" + "/workflows/" + "T0AB1CD2E/A0AB1CD2E/" + "123456789012345678/" + rep(MIXED, 24),
+      "https://" + "hooks.slack.com" + "/triggers/" + "T0AB1CD2E/" + "1234567890123/" + rep("3f9a1c7e5b", 32),
     ],
     noMatch: [
+      "https://" + "hooks.slack.com" + "/workflows/" + "T0AB1CD2E/A0AB1CD2E",
+      "https://" + "hooks.slack.com" + "/triggers/" + "...",
       "https://" + "hooks.slack.com" + "/services/" + "T" + rep(MIXED, 10) + "/B" + rep(MIXED, 10) + "/",
       "https://" + "hooks.example.com" + "/services/" + "T" + rep(MIXED, 10) + "/B" + rep(MIXED, 10) + "/" + rep(MIXED, 24),
       UUID,
@@ -123,9 +141,16 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     match: ["sk_" + "live_" + rep(MIXED, 24)],
     noMatch: ["sk_" + "test_" + rep(MIXED, 24), "sk_" + "live_" + rep(MIXED, 12), UUID],
   },
+  "webhook-secret": {
+    match: ["whs" + "ec_" + rep(MIXED, 32), "whs" + "ec_" + rep(MIXED + "+/", 43) + "=", `{"secret":"${"whs" + "ec_" + rep(MIXED, 32)}"}`],
+    noMatch: [
+      "whsec_" + "x".repeat(32), "whsec_" + rep(MIXED, 20), "whsec_...", "whsec_test_secret_for_the_local_listener",
+      "whsec_" + "*".repeat(28) + "PzVt", "whsec_for_the_webhook_endpoint_of_the_shop", UUID,
+    ],
+  },
   "cloudflare-token": {
-    match: ["cfk_" + rep(MIXED, 40), "cfut_" + rep(MIXED, 40), "cfat_" + rep(MIXED, 40)],
-    noMatch: ["cfut_" + rep(MIXED, 39), "xcfut_" + rep(MIXED, 40), UUID],
+    match: ["cfk_" + rep(MIXED, 40), "cfut_" + rep(MIXED, 40), "cfat_" + rep(MIXED, 40), "v1" + ".0-" + rep("3f9a1c7e5b", 24) + "-" + rep("3f9a1c7e5b", 146)],
+    noMatch: ["v1.0-" + rep("3f9a1c7e5b", 24) + "-" + rep("3f9a1c7e5b", 40), "v1.0-" + rep("3f9a1c7e5b", 40), "cfut_" + rep(MIXED, 39), "xcfut_" + rep(MIXED, 40), UUID],
   },
   "crates-io-token": {
     match: ["ci" + "o" + rep(MIXED, 32)],

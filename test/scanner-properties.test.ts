@@ -58,6 +58,7 @@ function buildSamples(): Record<string, Sample> {
         "/B" + rep(MIXED, 12) + "/" + rep(MIXED, 12),
     },
     "stripe-key": { text: "sk_" + "live_" + rep(MIXED, 24) },
+    "webhook-secret": { text: "whs" + "ec_" + rep(MIXED, 32) },
     "cloudflare-token": { text: "cfut_" + rep(MIXED, 40) },
     "npm-token": { text: "npm" + "_" + rep(MIXED, 36) },
     "vault-token": { text: "hv" + "s." + rep(MIXED, 24) },

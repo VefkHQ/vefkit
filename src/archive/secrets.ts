@@ -135,10 +135,13 @@ export const SECRET_RULES: readonly SecretRule[] = [
   {
     id: "gitlab-token",
     description: "GitLab access token",
-    // Newer tokens end in "." plus 9 characters.
-    regex: /\bglpat-(?:[A-Za-z0-9_-]{27,}\.[0-9a-z]{9}\b|[A-Za-z0-9_-]{20,})/g,
-    previewPrefix: "glpat-",
-    rotate: "https://docs.gitlab.com/user/profile/personal_access_tokens/",
+    // The prefixes of https://docs.gitlab.com/security/tokens/#token-prefixes: personal, deploy, runner,
+    // job, trigger, feed, mail, agent, workspace, SCIM, feature flag and OAuth. Newer tokens end in "."
+    // plus 9 characters. The shorter prefixes also begin names, so the rest needs digits mixed with letters.
+    regex: /\bgl(?:pat|oas|dt|rt|rtr|cbt|ptt|ft|imt|agent|wt|soat|ffct)-(?:[A-Za-z0-9_-]{27,}\.[0-9a-z]{9}\b|[A-Za-z0-9_-]{20,})/g,
+    previewPrefix: "gl",
+    accept: (value) => value.startsWith("glpat-") || /\d/.test(value) && /[A-Z]|\d[a-f]/.test(value.slice(5)),
+    rotate: "https://docs.gitlab.com/security/tokens/",
   },
   {
     id: "anthropic-key",
@@ -164,15 +167,17 @@ export const SECRET_RULES: readonly SecretRule[] = [
   {
     id: "slack-token",
     description: "Slack token",
-    regex: /\bxox[abeprs]-[A-Za-z0-9-]{10,}/g,
-    previewPrefix: "xox",
+    // app-level tokens begin with xapp-, rotating ones with xoxe. in front of their usual form
+    regex: /\b(?:xoxe\.)?(?:xox[abeprs]-[A-Za-z0-9-]{10,}|xapp-\d-[A-Za-z0-9-]{20,})/g,
+    previewPrefix: "x",
     rotate: "https://api.slack.com/apps",
   },
   {
     id: "slack-webhook",
     description: "Slack webhook URL",
-    regex: /https:\/\/hooks\.slack\.com\/services\/T[A-Za-z0-9]+\/B[A-Za-z0-9]+\/[A-Za-z0-9]+/g,
-    previewPrefix: "https://hooks.slack.com/services/",
+    // incoming webhooks, and the two kinds of address that start a workflow
+    regex: /https:\/\/hooks\.slack\.com\/(?:services\/T[A-Za-z0-9]+\/B[A-Za-z0-9]+\/[A-Za-z0-9]+|(?:workflows|triggers)\/[TE][A-Z0-9]{6,20}\/(?:[A-Z0-9]{6,20}\/)?\d{8,24}\/[A-Za-z0-9]{20,64})/g,
+    previewPrefix: "https://hooks.slack.com/",
     rotate: "https://api.slack.com/apps",
   },
   {
@@ -190,6 +195,15 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://dashboard.stripe.com/apikeys",
   },
   {
+    // Stripe and the services that sign with Standard Webhooks: whoever has it can send events that look genuine.
+    id: "webhook-secret",
+    description: "Webhook signing secret",
+    regex: /\bwhsec_[A-Za-z0-9+/]{32,200}={0,2}(?![A-Za-z0-9+/_-])/g,
+    previewPrefix: "whsec_",
+    accept: (value) => /\d/.test(value) && /[A-Z]/.test(value.slice(6)),
+    rotate: "https://docs.stripe.com/webhooks/signature",
+  },
+  {
     id: "npm-token",
     description: "npm access token",
     regex: /\bnpm_[A-Za-z0-9]{36}\b/g,
@@ -201,7 +215,8 @@ export const SECRET_RULES: readonly SecretRule[] = [
     // gives neither the alphabet nor the checksum length; accept letters, digits, _ and - after the prefix, 40 or more.
     id: "cloudflare-token",
     description: "Cloudflare API token",
-    regex: /\b(?:cfk|cfut|cfat)_[A-Za-z0-9_-]{40,}/g,
+    // and the Origin CA key, which always starts with v1.0- (https://developers.cloudflare.com/fundamentals/api/get-started/ca-keys/)
+    regex: /\b(?:(?:cfk|cfut|cfat)_[A-Za-z0-9_-]{40,}|v1\.0-[0-9a-f]{24}-[0-9a-f]{100,200}(?![0-9A-Za-z]))/g,
     previewPrefix: "cf",
     rotate: "https://dash.cloudflare.com/profile/api-tokens",
   },

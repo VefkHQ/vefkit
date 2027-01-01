@@ -595,7 +595,7 @@ A finding shows the file and line (or `name:` for a secret in a file or folder
 name), the rule and its description, the rotation link when one is known, and a
 redacted preview: **at most the rule's fixed public prefix** (such as `ghp_`,
 `AKIA`, `sk-ant-`, `sk-or-v1-`, `r8_`, `SG.` or
-`https://hooks.slack.com/services/`), followed by `******** (N chars)`. Generic
+`https://hooks.slack.com/`), followed by `******** (N chars)`. Generic
 rules — private key blocks, AWS secret access keys, Discord webhook tokens,
 Telegram bot tokens, passwords in `curl` commands, `Authorization: Bearer`
 headers, passwords inside URLs, hard-coded secret assignments (quoted or as `KEY=value`)
@@ -609,10 +609,10 @@ with built-in and configured custom rules). This applies to text, JSON and SARIF
 output, in normal, `--verbose` and `--dry-run` runs alike.
 
 Detected: private key blocks, AWS access keys, AWS secret access keys, GitHub tokens, Anthropic and
-OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, Stripe live keys, npm
-tokens, PyPI API tokens, crates.io API tokens, Doppler tokens, RubyGems.org API keys, Cloudflare API tokens, Twilio API key SIDs, Telegram bot tokens, OpenRouter keys, Replicate tokens, Hugging Face tokens, SendGrid keys, Groq API keys, JWTs, passwords inside
+OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, Stripe live keys, webhook signing secrets (`whsec_`), npm
+tokens, PyPI API tokens, crates.io API tokens, Doppler tokens, RubyGems.org API keys, Cloudflare API tokens and Origin CA keys, Twilio API key SIDs, Telegram bot tokens, OpenRouter keys, Replicate tokens, Hugging Face tokens, SendGrid keys, Groq API keys, JWTs, passwords inside
 URLs, passwords in `curl -u user:password` commands, `Authorization: Bearer`
-headers, GitLab access tokens, Grafana service account tokens, DigitalOcean tokens, Sentry auth tokens, age secret keys, Azure Storage account keys in connection strings, Supabase secret keys, Shopify access tokens, HashiCorp Vault tokens, Tailscale keys, and hard-coded
+headers, GitLab tokens (access, deploy, runner, job, trigger, feed, agent and the other documented prefixes), Grafana service account tokens, DigitalOcean tokens, Sentry auth tokens, age secret keys, Azure Storage account keys in connection strings, Supabase secret keys, Shopify access tokens, HashiCorp Vault tokens, Tailscale keys, and hard-coded
 `api_key = "…"` and `DB_PASSWORD=…` style assignments. Obvious placeholders (`your_api_key`,
 `<token>`, `xxxx…`) are ignored, and so are vendor sample keys such as
 `AKIAIOSFODNN7EXAMPLE` (see [Allow patterns](#allow-patterns-and-the-sample-filter)). So are values of such assignments that point

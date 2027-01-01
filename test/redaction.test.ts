@@ -57,6 +57,7 @@ function buildSamples(): Record<string, RuleSample> {
       secret: discordToken,
     },
     "stripe-key": whole("sk_" + "live_" + rep(MIXED, 24)),
+    "webhook-secret": whole("whs" + "ec_" + rep(MIXED, 32)),
     "cloudflare-token": whole("cfut_" + rep(MIXED, 40)),
     "npm-token": whole("npm" + "_" + rep(MIXED, 36)),
     "vault-token": whole("hv" + "s." + rep(MIXED, 24)),

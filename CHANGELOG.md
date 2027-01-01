@@ -37,6 +37,10 @@ release notes can credit its author.
 - `vefkit lint` checks Cursor's `.cursor/mcp.json` with the `mcp/` rules that hold
   there: broken JSON, wrong fields, hard-coded credentials, packages without a
   version, plain `http://` servers, a home folder given to a filesystem server.
+- Secret scan: `gitlab-token` finds every token prefix GitLab documents (deploy,
+  runner, job, trigger, feed, agent and more), `slack-token` app-level and rotating
+  tokens, `slack-webhook` the addresses that start a workflow, `cloudflare-token`
+  the Origin CA key. New rule `webhook-secret` for `whsec_` signing secrets.
 - Secret scan: `command-password` also finds a password that is piped into a
   command: `echo '…' | sudo -S`, `echo … | docker login --password-stdin` and
   `echo … | gh auth login --with-token`.
