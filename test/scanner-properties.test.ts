@@ -95,6 +95,7 @@ function buildSamples(): Record<string, Sample> {
       secret: urlPassword,
     },
     "generic-secret": { text: `const apiKey = "${genericValue}";`, secret: genericValue },
+    "env-secret": { text: `APP_TOKEN=${genericValue}`, secret: genericValue },
   };
   const out: Record<string, Sample> = {};
   for (const [rule, { text, secret }] of Object.entries(raw)) {

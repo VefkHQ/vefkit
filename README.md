@@ -596,8 +596,8 @@ redacted preview: **at most the rule's fixed public prefix** (such as `ghp_`,
 `https://hooks.slack.com/services/`), followed by `******** (N chars)`. Generic
 rules — private key blocks, AWS secret access keys, Discord webhook tokens,
 Telegram bot tokens, passwords in `curl` commands, `Authorization: Bearer`
-headers, passwords inside URLs, hard-coded secret assignments and custom rules —
-have no public prefix, so their preview is only `******** (N chars)`.
+headers, passwords inside URLs, hard-coded secret assignments (quoted or as `KEY=value`)
+and custom rules — have no public prefix, so their preview is only `******** (N chars)`.
 
 A finding never shows any other part of a secret: no head, tail or middle of
 the value; no unmasked secret in a file or folder name (including finding paths
@@ -611,7 +611,7 @@ OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, S
 tokens, PyPI API tokens, crates.io API tokens, Doppler tokens, RubyGems.org API keys, Cloudflare API tokens, Twilio API key SIDs, Telegram bot tokens, OpenRouter keys, Replicate tokens, Hugging Face tokens, SendGrid keys, Groq API keys, JWTs, passwords inside
 URLs, passwords in `curl -u user:password` commands, `Authorization: Bearer`
 headers, GitLab access tokens, Grafana service account tokens, DigitalOcean tokens, Sentry auth tokens, age secret keys, Azure Storage account keys in connection strings, Supabase secret keys, Shopify access tokens, HashiCorp Vault tokens, and hard-coded
-`api_key = "…"` style assignments. Obvious placeholders (`your_api_key`,
+`api_key = "…"` and `DB_PASSWORD=…` style assignments. Obvious placeholders (`your_api_key`,
 `<token>`, `xxxx…`) are ignored, and so are vendor sample keys such as
 `AKIAIOSFODNN7EXAMPLE` (see [Allow patterns](#allow-patterns-and-the-sample-filter)). So are values of such assignments that point
 at a secret instead of being one: a file path, a URL without credentials, a
@@ -641,6 +641,16 @@ that ends in `name`, `header`, `label`, `field`, `param`, `path`, `file`, `env`,
 (`SECRET_KEY_HEADER = "x-secret-key-name"`, `secret_name = "prod/db/primary"`).
 A value with a digit, or the same value under another name, is still reported.
 `url-credentials` leaves out the bare word `password` (`user:password@host`).
+
+`env-secret` finds a value without quotes, as in a `.env` file, an `export` or
+`docker run -e DB_PASSWORD=…`. The name is in capitals and ends in `_KEY`,
+`APIKEY`, `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PASSPHRASE` or `_PWD`, where
+an ending such as `_PROD`, `_OLD`, `_BASE` or `_2` may follow. The value has 12
+characters or more, with a letter and a digit. Not findings: `$OTHER_VAR`, a
+path, a URL, a function call, an example (`abc123…`, `whsec_…` cut short with
+`...`), words joined with a number (`node-modules-v2`), and names that say the
+value is public or only an identifier (`VAPID_PUBLIC_KEY`, `CACHE_KEY`). A
+password made only of letters, or of words and a number, is therefore missed.
 
 `url-query-secret` finds a credential in the query string of an `http(s)` URL
 (`?api_key=…`, `access_token`, `auth_token`, `client_secret`, `token`,

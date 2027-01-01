@@ -25,6 +25,9 @@ release notes can credit its author.
   names the file inside (`word/document.xml line 2`; `member` in JSON). A
   container that is encrypted, corrupt or over the size limit is listed as not
   fully checked (closes #217).
+- Secret scan: new rule `env-secret` finds a secret without quotes, such as
+  `DB_PASSWORD=…` or `export API_KEY=…` in a note, a session or a `.env` file
+  (closes #9). It follows the idea of #67 by @mydd7.
 - Secret scan: a token that Word, PowerPoint or Excel splits over several text
   runs, for example because half of it is bold, is found (closes #291).
 - Secret scan: of a gzip file, or a file in a ZIP container, that is corrupt or

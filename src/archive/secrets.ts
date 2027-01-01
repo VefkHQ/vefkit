@@ -10,7 +10,7 @@ import { printable } from "../printable.js";
  * Secret detection for `vefkit archive`.
  *
  * Deliberately small and dependency-free: a list of high-signal token formats
- * plus one generic "key = 'long value'" rule. It is a safety net in front of
+ * plus two generic rules: "key = 'long value'" and an unquoted KEY=value. It is a safety net in front of
  * the commit, not a replacement for a dedicated scanner.
  */
 
@@ -81,6 +81,9 @@ export function hasAllowMarker(line: string): boolean {
 const COMMAND_START = String.raw`(?:^\s*|[;|&(\x60"']\s*|:\s+|\bRUN\s+)(?:[$#>-]\s+)?(?:sudo\s+(?:-\w+\s+)*)?(?:env\s+(?:[A-Za-z_]\w*=\S*\s+)+)?(?:docker\s+(?:compose\s+)?exec\s+(?:-\S+\s+)*\S+\s+)?(?:[\w.\/-]*\/)?`;
 /** From the command name to one of its flags, without leaving the command (`;`, `|`, `&`); bounded so a long line stays linear. */
 const FLAG_GAP = String.raw`(?=\s)[^\n;|&]{0,200}?\s`;
+
+/** What may follow the word in the name of an environment variable: which copy of the secret, or how it is written. */
+const ENV_NAME_ENDINGS = "PROD|PRODUCTION|STAGING|DEV|TEST|LIVE|OLD|NEW|BASE|BASE64|B64|\\d{1,3}";
 
 export const SECRET_RULES: readonly SecretRule[] = [
   {
@@ -446,6 +449,24 @@ export const SECRET_RULES: readonly SecretRule[] = [
       /\b[A-Za-z0-9_.-]{0,64}(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]{0,64}["']?\s*[:=]\s*(?:["'](?=[^"'\s]{16,}["'])|`(?=[^"'`\s/]{16,}`)(?=[^`\d]*\d))([^"'\s]{16,})["'`]/gi,
     group: 1,
   },
+  {
+    // A line of a .env file or a shell, without quotes: DB_PASSWORD=…
+    // The name is in capitals and ends with the word (TOKEN_LIMIT does not), and
+    // does not say that the value is public or only an identifier. The value ends
+    // where a shell, JSON or Markdown would end it, and is not a function call.
+    // The lookahead with \1 takes the whole value at once, without backtracking.
+    id: "env-secret",
+    description: "Hard-coded secret in an environment variable",
+    regex: new RegExp(
+      "(?:(?<![\\w$.?&%{-])|(?<=\\\\[nrt]))" +
+        `(?=[A-Z0-9_]{0,64}(?:(?:API|_)KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=)` +
+        "(?![A-Z0-9_]{0,64}(?:PUBLIC|PUB|PUBLISHABLE|SITE|CACHE|SORT|PRIMARY|FOREIGN|PARTITION|IDEMPOTENCY)_)" +
+        "[A-Z][A-Z0-9_]{0,96}=(?!=)(?=([^\\s\"'`\\\\<>;|()]{12,}))\\1(?!\\()",
+      "g",
+    ),
+    group: 1,
+    accept: isEnvSecret,
+  },
 ];
 
 const PLACEHOLDER =
@@ -521,6 +542,22 @@ function looksLikePlaceholder(value: string): boolean {
   if (PLACEHOLDER.test(value)) return true;
   // a single repeated character or a plain word is not a secret
   return new Set(value).size < 6;
+}
+
+/** Values that are cut short, masked or typed for an example: `whsec_k3J9...`, `sk-***`, `abc123def456`. */
+const TYPED_SAMPLE = /\.{3}|\u2026|\*{3}|xxx|abc123|123456|fake|mock|replace|insert|todo|[_-]here\b/i;
+/** Words, versions and small numbers joined by separators: `node-modules-v2`, `secrets/openai.key`, `gpt4_tokens_2026`. */
+const WORDS_VALUE = /^(?:[A-Z][a-z]*|[a-z]+)?\d{0,4}(?:[-_./:,@+](?:[A-Z][a-z]*|[a-z]+)?\d{0,4})+$/;
+
+/**
+ * True when the unquoted value of an environment variable can be a secret. It
+ * needs a letter and a digit; a reference, a path, a URL, an example and
+ * readable words with a number are not one.
+ */
+function isEnvSecret(value: string): boolean {
+  if (!/[A-Za-z]/.test(value) || !/\d/.test(value)) return false;
+  if (/^(?:[${[]|%\w+%|arn:|[a-z][a-z0-9+.-]{0,31}:\/\/)/i.test(value)) return false;
+  return !TYPED_SAMPLE.test(value) && !WORDS_VALUE.test(value) && !looksLikeReference(value);
 }
 
 const VARIABLE = /\$\{[^}]*\}|\$[A-Za-z_]\w*/g;

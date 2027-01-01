@@ -95,6 +95,7 @@ function buildSamples(): Record<string, RuleSample> {
       secret: urlPassword,
     },
     "generic-secret": { line: `const apiKey = "${genericValue}";`, secret: genericValue },
+    "env-secret": { line: `APP_TOKEN=${genericValue}`, secret: genericValue },
   };
 }
 
@@ -128,6 +129,7 @@ test("every built-in rule has a redaction sample", () => {
   }
   for (const id of [
     "generic-secret",
+    "env-secret",
     "url-credentials",
     "private-key",
     "discord-webhook",

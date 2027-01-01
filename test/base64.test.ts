@@ -144,7 +144,8 @@ test("a token that crosses a line break of `base64` output (76 and 64 columns) i
 });
 
 test("consecutive lines that are not full-width base64 are not joined", () => {
-  const half = b64("GITHUB_TOKEN=" + token);
+  // not after a name such as GITHUB_TOKEN=, where the first half is a finding of its own
+  const half = b64("first note: " + token);
   const cut = Math.floor(half.length / 2) - (Math.floor(half.length / 2) % 4);
   // split at 40 columns: not a wrap width, so the break is not bridged
   assert.deepEqual(scan(half.slice(0, cut) + "\n" + half.slice(cut) + "\n").findings, []);
