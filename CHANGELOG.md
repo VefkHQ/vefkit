@@ -115,6 +115,8 @@ release notes can credit its author.
 
 ### Fixed
 
+- Secret scan: a shell variable in the password of a URL
+  (`postgresql://$DB_USER:$DB_PASSWORD@host`) is no longer reported.
 - Claude Code sessions: the prompt of a scheduled task and a message from another
   session are shown under their own headings, `!command` under `## Command`, and
   editor notes, side-session events and "Request interrupted" are left out. They

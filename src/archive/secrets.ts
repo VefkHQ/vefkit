@@ -86,6 +86,12 @@ const FLAG_GAP = String.raw`(?=\s)[^\n;|&]{0,200}?\s`;
 /** What may follow the word in the name of an environment variable: which copy of the secret, or how it is written. */
 const ENV_NAME_ENDINGS = "PROD|PRODUCTION|STAGING|DEV|TEST|LIVE|OLD|NEW|BASE|BASE64|B64|\\d{1,3}";
 
+/**
+ * `$DB_PASSWORD`, and `\$…` or `$$…` where the line is escaped. In small letters only with
+ * a word for what it holds, because a password can start with a dollar sign.
+ */
+const SHELL_VARIABLE = /^\\*\$\$?(?:[A-Z_][A-Z0-9_]*|(?=\w*(?:pass|pwd|secret|token|key))[a-z_]\w*)$/;
+
 /** Capitals only, as documentation writes what to fill in: `mysql -pSECRET`, `curl -u USER:PASSWORD`. */
 const CAPITALS = /^[\p{Lu}_-]+$/u;
 /** The word itself, as in `user:password@host`. */
@@ -463,7 +469,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
       /\b[a-z][a-z0-9+.-]{0,31}:\/\/(?!([^\s:/@'"]+):\1@(?:localhost|127\.0\.0\.1|\[::1\])(?![\w.-]))[^\s:/@'"]+:([^\s:/@'"]{6,})@[^\s/'"]+/gi,
     group: 2,
     // the word itself, as documentation writes it: scheme://user:password@host
-    accept: (value) => !BARE_WORD.test(value),
+    accept: (value) => !BARE_WORD.test(value) && !SHELL_VARIABLE.test(value),
   },
   {
     // Backticks quote a template string in code but also any word in Markdown

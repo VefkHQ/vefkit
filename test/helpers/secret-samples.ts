@@ -507,6 +507,7 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
   },
   "url-credentials": {
     match: [
+      "postgres://app:$" + rep("aB3xY7", 12) + "@db.internal/app",
       "DATABASE_URL=" + "postgres://" + "admin:" + rep(MIXED, 12) + "@" + "db.internal:5432/app",
       // only the bare word is documentation; anything added to it is a password
       "postgres://" + "app:" + "password123" + "@" + "db.internal/shop",
@@ -518,6 +519,10 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       "postgres://" + "app:" + rep(MIXED, 12) + "@" + "localhost/shop",
     ],
     noMatch: [
+      "psql postgresql://$DB_USER:$DB_PASSWORD@localhost:$DB_PORT/$DB_NAME",
+      '{"args": ["-c", "npx pkg --dsn \\"postgresql://$POSTGRES_USER:$POSTGRES_PASSWORD@db.internal:5432/app\\""]}',
+      "mysql://root:$$MYSQL_ROOT_PASSWORD@db:3306/app",
+      "redis://app:$redis_password@cache.internal:6379",
       "postgres://" + "user:" + "password" + "@" + "localhost:5432/app",
       "postgresql://" + "postgres:" + "postgres" + "@" + "localhost:5432/app",
       "postgres://" + "invalid:" + "invalid" + "@" + "127.0.0.1:5432/app",
