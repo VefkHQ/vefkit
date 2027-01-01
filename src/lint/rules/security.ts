@@ -121,6 +121,9 @@ export const PIPE_TO_SHELL: readonly RegExp[] = [
 
 const pipesToShell = (text: string) => PIPE_TO_SHELL.some((pattern) => pattern.test(text));
 
+/** `curl ... | bash`: the three dots stand for a URL, so this names the habit and is no command to run. */
+const NAMED_ONLY = new RegExp(String.raw`\b${DOWNLOAD}(?:\s+-\S+)*\s+(?:\.{3}|…)\s*(?=[|)])`, "gi");
+
 /** Every string in a settings file that is run as a command: `"command": "…"` at any depth (hooks, status line). */
 function commandStrings(node: JsonNode, out: (JsonNode & { type: "string" })[]): void {
   if (node.type === "array") for (const item of node.items) commandStrings(item, out);
@@ -168,7 +171,7 @@ export const pipeToShell: LintRule = {
     }
     // Markdown: text and inline code are instructions; a fenced block is documentation
     for (const entry of markdownLines(file.lines)) {
-      if (!entry.fenced && pipesToShell(entry.text)) findings.push({ line: entry.line, message: `this line ${message}` });
+      if (!entry.fenced && pipesToShell(entry.text.replace(NAMED_ONLY, ""))) findings.push({ line: entry.line, message: `this line ${message}` });
     }
     return findings;
   },

@@ -1065,7 +1065,7 @@ skill/name-mismatch
 | `skill/misspelled-field` | warning | A frontmatter field is at most two characters away from a known one, such as `allowed_tools` for `allowed-tools` or `user-invokable` for `user-invocable`. Claude Code ignores an unknown field without an error. Fields that are not close to a known one are left alone. | |
 | `skill/name-mismatch` | error | The skill `name` is not kebab-case (lowercase letters, digits, single hyphens, at most 64 characters) or differs from its folder name. | yes |
 | `skill/vague-description` | warning | The description is under 40 characters (`minLength`) or never says when to use the skill. | |
-| `skill/broken-link` | error | A relative link, or a bundled file named in inline code (`scripts/…`, `references/…`, `assets/…`), does not exist. | |
+| `skill/broken-link` | error | A relative link, or a bundled file named in inline code (`scripts/…`, `references/…`, `assets/…`), does not exist. A bundled file is also looked up in the folders above the skill, up to the linted one. | |
 | `skill/too-long` | warning | The body after the frontmatter has more lines than `maxLines` (default 500). | |
 | `skill/frontmatter-whitespace` | off | Trailing whitespace on a frontmatter line, or no newline at the end of `SKILL.md`. | yes |
 | `agent/frontmatter` | error | A subagent in `.claude/agents/`: the frontmatter cannot be read, `name` or `description` is missing or empty, the `name` is one Claude Code skips (starts with `-`, contains `:`, over 256 characters), `tools` or `disallowedTools` is not text or a list, or `permissionMode` is not a documented mode. A misspelled optional field, such as `max_turns` for `maxTurns`, is only a warning. | |
@@ -1183,7 +1183,8 @@ Notes on the security rules:
   characters of a flag emoji, and joiners between letters of scripts that
   need them (Arabic, Persian, Devanagari and others).
 - `security/pipe-to-shell` treats a fenced code block in a Markdown file as
-  documentation and reports nothing there. In hook commands and `.mcp.json`
+  documentation and reports nothing there, and neither for `curl ... | sh`,
+  where three dots stand in for the address. In hook commands and `.mcp.json`
   every match is reported, because that text is executed.
 - `security/html-comment-instructions` skips comments in code and comments
   that tools write for themselves (`markdownlint`, `prettier-ignore`,

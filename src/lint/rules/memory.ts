@@ -268,9 +268,13 @@ export const deadCommand: LintRule = {
   kinds: ALL_INSTRUCTIONS,
   check(file, ctx) {
     const commands: { line: number; column: number; text: string }[] = [];
+    // after a `cd` on its own line the rest of the block runs in another folder
+    let moved = false;
     for (const entry of markdownLines(file.lines)) {
+      if (!entry.fenced || /^\s*(?:`{3}|~{3})/.test(entry.text)) moved = false;
       if (entry.fenced) {
-        if (SHELL_LANGUAGES.has(entry.language)) commands.push({ line: entry.line, column: 1, text: entry.text });
+        if (/^\s*(?:\$\s+)?(?:cd|pushd)\s/.test(entry.text)) moved = true;
+        if (!moved && SHELL_LANGUAGES.has(entry.language)) commands.push({ line: entry.line, column: 1, text: entry.text });
       } else {
         for (const span of codeSpans(entry.text)) commands.push({ line: entry.line, column: span.column, text: span.text });
       }

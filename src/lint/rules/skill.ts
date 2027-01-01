@@ -231,6 +231,21 @@ export const vagueDescription: LintRule = {
 
 const BUNDLED = /^(?:\.\/)?(?:scripts|references|reference|assets|templates|examples)\/[^\s*?<>|"'`$]+\.[A-Za-z0-9]+$/;
 
+/**
+ * True when `target` exists in the skill folder or in a folder above it, up to
+ * the folder that is linted. A skill of a project often names the scripts of
+ * that project (`scripts/release.mjs` at the root), not files of its own.
+ */
+function existsAtOrAbove(file: LintFile, target: string, exists: (abs: string) => boolean): boolean {
+  let dir = path.dirname(file.abs);
+  const levels = file.rel.split(/[\\/]/).length;
+  for (let i = 0; i < levels; i++) {
+    if (exists(path.join(dir, target))) return true;
+    dir = path.dirname(dir);
+  }
+  return false;
+}
+
 export const brokenLink: LintRule = {
   id: "skill/broken-link",
   severity: "error",
@@ -251,8 +266,8 @@ export const brokenLink: LintRule = {
     for (const entry of lines) {
       if (entry.fenced) continue;
       for (const span of codeSpans(entry.text)) {
-        if (BUNDLED.test(span.text) && !ctx.exists(resolveFrom(file, span.text))) {
-          findings.push({ line: entry.line, column: span.column, message: `bundled file ${span.text} does not exist in the skill folder` });
+        if (BUNDLED.test(span.text) && !existsAtOrAbove(file, span.text, (abs) => ctx.exists(abs))) {
+          findings.push({ line: entry.line, column: span.column, message: `bundled file ${span.text} does not exist in the skill folder or the project` });
         }
       }
     }

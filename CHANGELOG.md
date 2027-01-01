@@ -98,6 +98,11 @@ release notes can credit its author.
 
 ### Fixed
 
+- `vefkit lint`: three false alarms are gone. `skill/broken-link` accepts a script
+  that a skill names and the project has (`scripts/release.mjs` at the root),
+  `memory/dead-command` stops at a `cd` on an earlier line of the same code
+  block, and `security/pipe-to-shell` no longer reports a sentence that only
+  names the habit (``never run `curl ... | bash` ``).
 - Secret scan: `generic-secret` no longer reports constants and message ids that
   repeat their name (`changePassword: "label.change-password"`), translations in
   Japanese, Chinese, Thai or Khmer, `arn:…` and `urn:…` names, `sha256:…`

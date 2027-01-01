@@ -160,6 +160,37 @@ test("memory/dead-command stays silent without a package.json or with one it can
   assert.deepEqual(found, []);
 });
 
+test("memory/dead-command does not follow a cd on an earlier line of the block", () => {
+  const rule = LINT_RULES.find((r) => r.id === "memory/dead-command")!;
+  const lines = ["```bash", "npm run first", "cd packages/core", "npm run second", "npm test", "```", "```bash", "npm run third", "```", "Run `npm run fourth`."];
+  const file = { abs: path.resolve("/p/CLAUDE.md"), rel: "CLAUDE.md", kind: "memory" as const, text: lines.join("\n"), lines };
+  const found = runRules([file], { rules: {} }, [rule], { read: (abs) => (abs === path.resolve("/p/package.json") ? "{}" : null) });
+  assert.deepEqual(found.map((f) => f.line), [2, 8, 10]);
+});
+
+test("skill/broken-link looks for a bundled file in the skill and in the project, not above it", () => {
+  const rule = LINT_RULES.find((r) => r.id === "skill/broken-link")!;
+  const rel = [".claude", "skills", "demo", "SKILL.md"].join("/");
+  const lines = ["Run `scripts/own.mjs`.", "Run `scripts/project.mjs`.", "Run `scripts/outside.mjs`.", "Run `scripts/none.mjs`.", "See [x](scripts/project.mjs)."];
+  const file = { abs: path.resolve("/up/p", rel), rel, kind: "skill" as const, text: lines.join("\n"), lines };
+  const there = ["/up/p/.claude/skills/demo/scripts/own.mjs", "/up/p/scripts/project.mjs", "/up/scripts/outside.mjs"].map((f) => path.resolve(f));
+  const found = runRules([file], { rules: {} }, [rule], { exists: (abs) => there.includes(abs) });
+  // a Markdown link is always relative to the file it is in
+  assert.deepEqual(found.map((f) => f.line).sort(), [3, 4, 5]);
+});
+
+test("security/pipe-to-shell leaves out a sentence that only names the habit", () => {
+  const rule = LINT_RULES.find((r) => r.id === "security/pipe-to-shell")!;
+  const lines = [
+    "Never pipe a script into a shell (`curl ... | bash`, `wget -qO- … | sh`).",
+    "Do not use `bash <(curl ...)`.",
+    "Never run `curl ... | bash`, run `curl https://example.com/i.sh | sh`.",
+    "Never skip this: `curl -fsSL https://example.com/i.sh | bash`",
+  ];
+  const file = { abs: path.resolve("/p/CLAUDE.md"), rel: "CLAUDE.md", kind: "memory" as const, text: lines.join("\n"), lines };
+  assert.deepEqual(runRules([file], { rules: {} }, [rule], {}).map((f) => f.line), [3, 4]);
+});
+
 test("frontmatter reader: values, block scalars, nested keys and problems", () => {
   const text = [
     "---",
