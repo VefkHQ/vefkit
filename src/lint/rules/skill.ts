@@ -180,7 +180,13 @@ export const nameMismatch: LintRule = {
       });
     }
     const folder = path.basename(path.dirname(file.abs));
-    if (name !== folder) {
+    if (folder === "skills" && name !== folder) {
+      findings.push({
+        line: entry.line,
+        column,
+        message: `this SKILL.md is directly in "skills"; a skill needs a folder of its own: skills/${NAME.test(name) ? name : "<name>"}/SKILL.md`,
+      });
+    } else if (name !== folder) {
       // only case, or _ against -: the folder name is what was meant, and it is the valid spelling
       const sameWord = NAME.test(folder) && name.toLowerCase().replace(/_/g, "-") === folder;
       if (sameWord && entry.range) {
@@ -202,6 +208,11 @@ export const nameMismatch: LintRule = {
 // Words that tell the model when to reach for the skill.
 const WHEN = /\b(?:when(?:ever)?|use (?:this|it|for|to|if|on|with|before|after)|used (?:for|to|when)|trigger(?:s|ed)?|invoke|before|after|if the|for (?:any|all|every)|asks?)\b/i;
 
+/** Letters of scripts other than Latin; the trigger words above are English and say nothing about such a text. */
+const OTHER_SCRIPT = /(?!\p{Script=Latin})\p{L}/gu;
+/** Chinese, Japanese and Korean say in one character what takes about two in Latin letters. */
+const WIDE_LETTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+
 export const vagueDescription: LintRule = {
   id: "skill/vague-description",
   severity: "warning",
@@ -217,9 +228,11 @@ export const vagueDescription: LintRule = {
     if (!fm || !entry?.value) return [];
     const min = limit(ctx.options, "minLength", SKILL_DESCRIPTION_MIN);
     const text = entry.value.trim();
-    if (text.length < min) {
+    if (text.length + (text.match(WIDE_LETTER)?.length ?? 0) < min) {
       return [{ line: entry.line, message: `description is ${text.length} characters; say what the skill does and when to use it (at least ${min})` }];
     }
+    const other = text.match(OTHER_SCRIPT)?.length ?? 0;
+    if (other * 2 > (text.match(/\p{L}/gu)?.length ?? 0)) return [];
     // Claude Code has a separate field for the trigger
     const whenToUse = fm.entries.find((e) => e.key === "when_to_use")?.value;
     if (!WHEN.test(text) && !whenToUse) {

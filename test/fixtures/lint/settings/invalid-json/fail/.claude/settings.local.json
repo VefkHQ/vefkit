@@ -1,0 +1,4 @@
+{
+  // my own settings
+  "permissions": { "allow": ["Bash(git status)"] }
+}

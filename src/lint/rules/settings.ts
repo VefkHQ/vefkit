@@ -2,7 +2,7 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import { redactText } from "../../archive/secrets.js";
 import { closest } from "../../closest.js";
-import { describe, member, type JsonNode } from "../json.js";
+import { describe, JsonSyntaxError, member, parseJsonTree, type JsonNode } from "../json.js";
 import type { LintFile, LintRule, RuleContext, RuleFinding } from "../types.js";
 import { at, tree } from "./mcp.js";
 
@@ -395,4 +395,25 @@ export const broadPermission: LintRule = {
   },
 };
 
-export const SETTINGS_RULES: readonly LintRule[] = [hookSchema, hookMatcherIgnored, hookCommandNotFound, ignoredPermission, broadPermission];
+export const settingsInvalidJson: LintRule = {
+  id: "settings/invalid-json",
+  severity: "error",
+  description: "The settings file is not valid JSON, so Claude Code skips it with its permissions and hooks",
+  rationale:
+    "Settings files are strict JSON: after a comment or a trailing comma Claude Code skips the file, and its deny rules and hooks are not in effect.",
+  source: "https://code.claude.com/docs/en/settings",
+  checkedAt: "2027-01-01",
+  kinds: SETTINGS,
+  check(file) {
+    if (file.text.trim() === "") return [];
+    try {
+      parseJsonTree(file.text);
+      return [];
+    } catch (err) {
+      if (!(err instanceof JsonSyntaxError)) throw err;
+      return [{ ...at(file, err.offset, `invalid JSON: ${err.message}; Claude Code skips the whole file`), unparseable: true }];
+    }
+  },
+};
+
+export const SETTINGS_RULES: readonly LintRule[] = [settingsInvalidJson, hookSchema, hookMatcherIgnored, hookCommandNotFound, ignoredPermission, broadPermission];

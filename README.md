@@ -1079,6 +1079,7 @@ skill/name-mismatch
 | `mcp/duplicate-server` | warning | A server name appears twice under `mcpServers`: only the last entry is used. | yes |
 | `mcp/unpinned-package` | warning | A server is started with `npx`, `pnpx`, `pnpm dlx`, `yarn dlx`, `bunx`, `bun x`, `uvx`, `uv tool run` or `pipx run` and a package without an exact version (`pkg`, `pkg@latest`, `pkg@^1`). Pin it: `pkg@1.2.3`, or `pkg==1.2.3` for `uvx`, `uv tool run` and `pipx run`. Paths, URLs and git references are not checked. | |
 | `mcp/broad-root` | warning | A filesystem MCP server is given `/`, `~`, `$HOME`, `${HOME}`, `%USERPROFILE%`, a drive root (`C:\`), or a user home directory (`/Users/<name>`, `/home/<name>`, `C:\Users\<name>`), including via Docker `--mount`/`-v`. Pass one project folder instead. | |
+| `settings/invalid-json` | error | `.claude/settings.json` or `settings.local.json` does not parse, for example after a comment or a trailing comma. Claude Code then skips the whole file, with its `deny` rules and hooks. | |
 | `settings/hook-schema` | error | In the `hooks` of `.claude/settings.json` or `settings.local.json`: a misspelled event name or hook type, a missing required field, or a wrong type (the groups, `matcher`, `hooks`, `type`, the required fields, `args`, `timeout`). A name that is not close to a documented one is only a warning. | |
 | `settings/hook-matcher-ignored` | warning | A hook group has a `matcher` on an event without matcher support (`Stop`, `UserPromptSubmit`, `PostToolBatch`, `TaskCreated`, `TaskCompleted`, `TeammateIdle`, `WorktreeCreate`, `WorktreeRemove`, `MessageDisplay`, `CwdChanged`). Claude Code ignores it and runs the hook every time. `""` and `"*"` are not reported. | |
 | `settings/hook-command-not-found` | warning | A hook `command` that is a relative path, or starts with `$CLAUDE_PROJECT_DIR`, does not exist in the project. | |
@@ -1123,7 +1124,9 @@ Notes on the skill rules:
   reported by `skill/frontmatter` with its line number.
 - `skill/vague-description` looks for trigger wording such as "Use when",
   "before", "after" or "asks", or a `when_to_use` field. It is a hint, not a
-  judgement of the text.
+  judgement of the text. The words are English, so a description written in
+  another script (Chinese, Japanese, Cyrillic, Arabic) is only checked for its
+  length, where a Chinese, Japanese or Korean character counts as two.
 
 Notes on the subagent rule:
 
@@ -1210,7 +1213,7 @@ vefkit lint --fix             # apply them, then report what is left
 | `mcp/duplicate-server` | Removes the later copy of a server entry, only when both entries are byte-identical. |
 
 - Only files that `vefkit lint` checks are ever written, each in place.
-- A file that could not be read as what it is (`mcp/invalid-json`, or a
+- A file that could not be read as what it is (`mcp/invalid-json`, `settings/invalid-json`, or a
   frontmatter line `skill/frontmatter` cannot read) is not touched.
 - Fixes that overlap are applied one per run; the summary says when another
   run would repair more. Once nothing is fixable, `--fix` changes nothing.

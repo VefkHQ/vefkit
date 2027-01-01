@@ -14,6 +14,9 @@ release notes can credit its author.
 - `vefkit lint`: new rule `memory/agents-too-large` (warning) reports an
   `AGENTS.md` that exceeds Codex's default `project_doc_max_bytes` limit of
   32 KiB. By @AboRady5 in #278.
+- New lint rule `settings/invalid-json`: a `.claude/settings.json` with a comment
+  or a trailing comma is skipped by Claude Code, with its `deny` rules and hooks.
+  `vefkit lint` reported such a file as clean.
 - `vefkit archive`: `"sessionFormat": "gemini"` turns Gemini CLI sessions
   (`~/.gemini/tmp`) into Markdown pages with the prompts and replies. Rewound
   messages are left out, and a conversation shortened with `/compress` stays
@@ -100,6 +103,11 @@ release notes can credit its author.
 
 ### Fixed
 
+- `vefkit lint`: `skill/vague-description` no longer calls a Chinese, Japanese or
+  Cyrillic description vague because it has no English "when",
+  `skill/name-mismatch` says what is wrong with a `SKILL.md` directly in
+  `skills/`, and `security/pipe-to-shell` leaves out a list of commands
+  (`check curl, wget, … | sh`) and a `Net.WebClient` that downloads nothing.
 - `vefkit lint`: three false alarms are gone. `skill/broken-link` accepts a script
   that a skill names and the project has (`scripts/release.mjs` at the root),
   `memory/dead-command` stops at a `cd` on an earlier line of the same code
