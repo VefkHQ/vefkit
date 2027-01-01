@@ -54,7 +54,12 @@ export interface SourcePlan {
   unchanged: number;
   skipped: SkippedEntry[];
   /** new and changed session pages with masked values (`onSecret: "redact"`), and how many each rule found */
-  redacted?: { rel: string; rules: Record<string, number> }[];
+  redacted?: {
+    rel: string;
+    rules: Record<string, number>;
+    /** the archive held this page with a value in it, and Git history still does */
+    wasArchived?: true;
+  }[];
 }
 
 export interface FileFindings {

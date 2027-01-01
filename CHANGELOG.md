@@ -39,7 +39,8 @@ release notes can credit its author.
   version, plain `http://` servers, a home folder given to a filesystem server.
 - `"onSecret": "redact"` on a session source archives its pages with every found
   value replaced by `[REDACTED:<rule>]` instead of blocking the run. The default
-  stays `"block"`, and ordinary files always block.
+  stays `"block"`, and ordinary files always block. Pages archived with a value
+  earlier are masked on the next run, and the run says that Git history keeps them.
 - A run blocked by findings in session pages ends with the `archive.exclude` lines
   that leave those sessions out, ready to paste.
 - Secret scan: `grafana-token` also finds Grafana Cloud access policy tokens (`glc_`).

@@ -148,6 +148,10 @@ function printPlans(log: Logger, report: Logger, plans: readonly SourcePlan[], v
       report(`! Masked ${plural(values, "secret")} in ${plural(plan.redacted.length, "session page")}. The original transcript still has the value: rotate it if it is real.`);
       printList(report, "!", plan.redacted.map(({ rel, rules }) =>
         `${rel}  (${Object.entries(rules).map(([rule, count]) => `${count} ${rule}`).join(", ")})`), verbose);
+      const exposed = plan.redacted.filter((page) => page.wasArchived).length;
+      if (exposed) {
+        report(`! ${exposed === 1 ? "1 of these pages was" : `${exposed} of these pages were`} already in the archive with the value. Git history keeps that version.`);
+      }
     }
   }
 }

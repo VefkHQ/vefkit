@@ -305,8 +305,10 @@ transcript itself is never changed, and the masked page goes through the normal
 scan, which still blocks the run if anything is left. Three limits:
 
 - Only what the scan recognises is masked. A password in a sentence stays.
-- A page that is already in the archive is masked when its session changes, and
-  Git history keeps the earlier version.
+- A page that was archived with the value earlier is masked on the next run, but
+  Git history keeps the earlier version. The run says so. A page whose
+  transcript is gone stays as it is, only its index entry is masked: check the
+  archive with `vefkit scan`.
 - Ordinary copied files and file names still block the run.
 
 Rotate a real key anyway: it is still in the original transcript.
@@ -1375,7 +1377,8 @@ vefkit archive --dry-run --format json | jq '.status'
   `withoutPrompt`, `skipped`, `skipReasons` (counts by reason), `partial`,
   `retained` and `rewritten` (a count of pages). With `"onSecret": "redact"` a
   source with newly masked pages has `redacted`, a list of `{ "file", "rules" }`
-  with the number of values per rule. Skipped conversions count
+  with the number of values per rule, plus `"wasArchived": true` when the
+  archive already held the page with a value in it. Skipped conversions count
   under `coverage.skipped` and are excluded from `sources[].excluded`.
 - `secrets` lists every finding. `file` is the source file to fix and
   `archivePath` is where it would land in the archive. `line` is 1-based, and

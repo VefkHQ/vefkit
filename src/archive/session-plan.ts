@@ -77,22 +77,18 @@ export function planSessions(
     return previous;
   };
 
-  // A page that is in the archive as rendered needs no second look. One with a
-  // mask in it is masked again, and then equals the archived copy.
-  const isArchived = (rel: string, content: Buffer) => {
-    const dest = path.join(root, rel);
-    if (!lstatSync(dest, { throwIfNoEntry: false })?.isFile()) return false;
-    const old = generatedMarkdown(readFileSync(dest), headers.page);
-    return !!old && content.equals(old);
-  };
+  // Every page is masked on every run, so that one archived before the setting, or
+  // before a newer rule, is cleaned too. A page already masked comes out the same.
+  const hide = (content: Buffer) => maskSecrets(content.toString("utf8"), rules, config.decodeDepth);
   const mask = (rel: string, content: Buffer): Buffer => {
-    if (source.onSecret !== "redact" || isArchived(rel, content)) return content;
-    const { text, masked } = maskSecrets(content.toString("utf8"), rules, config.decodeDepth);
+    if (source.onSecret !== "redact") return content;
+    const { text, masked } = hide(content);
     if (!Object.keys(masked).length) return content;
     maskedPages.set(source.to + "/" + rel, masked);
     return Buffer.from(text);
   };
   const maskedPages = new Map<string, Record<string, number>>();
+  const exposed = new Set<string>();
 
   for (const input of inputs) {
     const { rel, size } = input;
@@ -103,7 +99,14 @@ export function planSessions(
       if (size > MAX_SESSION_BYTES) throw new SessionSkip("session exceeds 1 GiB");
       const content = mask(output, render(input));
       const previous = schedule(output, content, headers.page);
-      recordSession(coverage, source.to + "/" + output, content, previous, typed);
+      let earlier = previous;
+      if (previous && maskedPages.has(source.to + "/" + output)) {
+        // a value that is masked only now is not a lost message
+        const { text, masked } = hide(previous);
+        earlier = Buffer.from(text);
+        if (Object.keys(masked).length) exposed.add(source.to + "/" + output);
+      }
+      recordSession(coverage, source.to + "/" + output, content, earlier, typed);
       addEntry(output, content);
     } catch (err) {
       if (!(err instanceof SessionSkip)) throw err;
@@ -117,7 +120,9 @@ export function planSessions(
   }
 
   const changed = [...plan.add, ...plan.modify].filter((file) => maskedPages.has(file.rel));
-  if (changed.length) plan.redacted = changed.map(({ rel }) => ({ rel, rules: maskedPages.get(rel)! }));
+  if (changed.length) plan.redacted = changed.map(({ rel }) => ({
+    rel, rules: maskedPages.get(rel)!, ...(exposed.has(rel) && { wasArchived: true as const }),
+  }));
 
   // Rebuild indexes from the resulting tree. A retained page must remain discoverable.
   for (const rel of pending) {
@@ -126,7 +131,8 @@ export function planSessions(
     if (!lstatSync(file).isFile()) continue;
     const old = generatedMarkdown(readFileSync(file), headers.page);
     if (!old) continue;
-    if (!config.mirror || retain.has(rel)) addEntry(rel, old);
+    // The page stays as it is, but its title must not bring a value into the index.
+    if (!config.mirror || retain.has(rel)) addEntry(rel, source.onSecret === "redact" ? Buffer.from(hide(old).text) : old);
     else plan.remove.push(source.to + "/" + rel);
     if (retain.has(rel)) coverage.retained++;
   }

@@ -539,6 +539,49 @@ test('onSecret "redact" archives the page without the value and reports no chang
   assert.ok(!lines.some((line) => line.includes("Earlier messages")));
 });
 
+test('onSecret "redact" also masks a page that was archived with the value before', t => {
+  const fake = "ghp" + "_" + "b9HgK8am3vx2".repeat(3);
+  const { config, run, lines, garden, dest } = setup(t);
+  writeFileSync(path.join(garden, "third.jsonl"), user("deploy with " + fake) + "\n" + user("thanks"));
+  // the page gets in the way it does before a rule exists
+  assert.equal(run({ secrets: { disabledRules: ["github-token"], rules: [] } }).status, "committed");
+  const page = path.join(dest, "third.session.md");
+  assert.ok(read(page).includes(fake));
+
+  config.sources.find((s) => s.sessions)!.onSecret = "redact";
+  lines.length = 0;
+  const result = run();
+  assert.equal(result.status, "committed");
+  assert.deepEqual(result.plans.flatMap((p) => p.redacted ?? []), [
+    { rel: "sessions/garden/third.session.md", rules: { "github-token": 1 }, wasArchived: true },
+  ]);
+  assert.ok(!read(page).includes(fake));
+  assert.ok(!read(path.join(dest, "INDEX.md")).includes(fake));
+  assert.ok(lines.some((line) => line.includes("1 of these pages was already in the archive with the value. Git history keeps that version.")));
+  assert.ok(!lines.some((line) => line.includes("Earlier messages")));
+
+  lines.length = 0;
+  assert.equal(run().status, "no-changes");
+  assert.ok(!lines.some((line) => line.includes("Masked") || line.includes("already in the archive")));
+});
+
+test('onSecret "redact" keeps the title of a page without a transcript out of the index', t => {
+  const fake = "ghp" + "_" + "b9HgK8am3vx2".repeat(3);
+  const { config, run, garden, dest } = setup(t);
+  const source = path.join(garden, "third.jsonl");
+  writeFileSync(source, user("deploy with " + fake));
+  config.mirror = false;
+  assert.equal(run({ secrets: { disabledRules: ["github-token"], rules: [] } }).status, "committed");
+  config.sources.find((s) => s.sessions)!.onSecret = "redact";
+  rmSync(source);
+
+  assert.equal(run().status, "committed");
+  assert.match(read(path.join(dest, "INDEX.md")), /third\.session\.md/);
+  assert.ok(!read(path.join(dest, "INDEX.md")).includes(fake));
+  assert.ok(read(path.join(dest, "third.session.md")).includes(fake));
+  assert.equal(run().status, "no-changes");
+});
+
 test('onSecret is for session pages only: a copied file still blocks', t => {
   const source = { from: "/tmp/notes", to: "notes" };
   const parse = (extra: object) => parseArchiveConfig({ repo: "/tmp/repo", sources: [{ ...source, ...extra }] }, "/tmp");
