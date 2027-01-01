@@ -210,6 +210,20 @@ test("skill rules: a description in another script, and a SKILL.md directly in s
   assert.deepEqual(lint(".claude/skills/SKILL.md", when), ['this SKILL.md is directly in "skills"; a skill needs a folder of its own: skills/demo/SKILL.md']);
 });
 
+test("skill/broken-link reads ${CLAUDE_SKILL_DIR} as the skill folder and leaves other variables alone", () => {
+  const rule = LINT_RULES.find((r) => r.id === "skill/broken-link")!;
+  const lines = [
+    "See [a](${CLAUDE_SKILL_DIR}/references/there.md) and `${CLAUDE_SKILL_DIR}/references/there.md`.",
+    "See [b](${CLAUDE_SKILL_DIR}/references/gone.md).",
+    "Read `${CLAUDE_SKILL_DIR}/notes/gone.md`.",
+    "Run `${CLAUDE_SKILL_DIR}/scripts/gone.sh --fast` or `${CLAUDE_SKILL_DIR}/scripts/*.sh`.",
+    "See [c](${CLAUDE_PROJECT_DIR}/docs/x.md) and [d]($HOME/x.md).",
+  ];
+  const file = { abs: path.resolve("/p/skills/demo/SKILL.md"), rel: "skills/demo/SKILL.md", kind: "skill" as const, text: lines.join("\n"), lines };
+  const there = path.resolve("/p/skills/demo/references/there.md");
+  assert.deepEqual(runRules([file], { rules: {} }, [rule], { exists: (abs) => abs === there }).map((f) => f.line), [2, 3]);
+});
+
 test("frontmatter reader: values, block scalars, nested keys and problems", () => {
   const text = [
     "---",

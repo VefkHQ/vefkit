@@ -1,7 +1,7 @@
 import path from "node:path";
 import { closest } from "../../closest.js";
 import { parseFrontmatter, type Frontmatter } from "../frontmatter.js";
-import { codeSpans, markdownLines, relativeLinks, resolveFrom } from "../markdown.js";
+import { codeSpans, markdownLines, relativeLinks, resolveFrom, SKILL_DIR } from "../markdown.js";
 import type { LintFile, LintRule, RuleFinding } from "../types.js";
 import { limit } from "./memory.js";
 
@@ -244,6 +244,10 @@ export const vagueDescription: LintRule = {
 
 const BUNDLED = /^(?:\.\/)?(?:scripts|references|reference|assets|templates|examples)\/[^\s*?<>|"'`$]+\.[A-Za-z0-9]+$/;
 
+/** One path with an extension and nothing else, as opposed to a command line or a pattern. */
+const NAMED_FILE = /^[^\s*?<>|"'`$]+\.[A-Za-z0-9]+$/;
+const inSkill = (target: string) => (target.startsWith(SKILL_DIR) ? target.slice(SKILL_DIR.length) : target);
+
 /**
  * True when `target` exists in the skill folder or in a folder above it, up to
  * the folder that is linted. A skill of a project often names the scripts of
@@ -272,13 +276,20 @@ export const brokenLink: LintRule = {
     const lines = markdownLines(file.lines);
     const findings: RuleFinding[] = [];
     for (const link of relativeLinks(lines)) {
-      if (!ctx.exists(resolveFrom(file, link.path))) {
+      if (!ctx.exists(resolveFrom(file, inSkill(link.path)))) {
         findings.push({ line: link.line, column: link.column, message: `link target ${link.target} does not exist` });
       }
     }
     for (const entry of lines) {
       if (entry.fenced) continue;
       for (const span of codeSpans(entry.text)) {
+        if (span.text.startsWith(SKILL_DIR)) {
+          const named = inSkill(span.text);
+          if (NAMED_FILE.test(named) && !ctx.exists(resolveFrom(file, named))) {
+            findings.push({ line: entry.line, column: span.column, message: `bundled file ${span.text} does not exist in the skill folder` });
+          }
+          continue;
+        }
         if (BUNDLED.test(span.text) && !existsAtOrAbove(file, span.text, (abs) => ctx.exists(abs))) {
           findings.push({ line: entry.line, column: span.column, message: `bundled file ${span.text} does not exist in the skill folder or the project` });
         }

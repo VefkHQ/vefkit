@@ -116,6 +116,9 @@ export interface LinkTarget {
 
 const LINK = /!?\[(?:[^\]\\]|\\.)*\]\(\s*(<[^>\n]*>|[^\s)]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
 
+/** What Claude Code replaces with the folder of the skill, in the text of a SKILL.md. */
+export const SKILL_DIR = "${CLAUDE_SKILL_DIR}/";
+
 /** Inline links and images outside code whose target is a relative file path. */
 export function relativeLinks(lines: readonly MarkdownLine[]): LinkTarget[] {
   const out: LinkTarget[] = [];
@@ -127,6 +130,8 @@ export function relativeLinks(lines: readonly MarkdownLine[]): LinkTarget[] {
       if (target.startsWith("<")) target = target.slice(1, -1);
       // a scheme (https:, mailto:), a protocol-relative URL, an anchor, an absolute or home path: not ours to check
       if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target) || /^(?:\/|#|~|\?)/.test(target)) continue;
+      // another variable than the skill folder (`${CLAUDE_PROJECT_DIR}/…`) leads to a place this check cannot follow
+      if (target.startsWith("$") && !target.startsWith(SKILL_DIR)) continue;
       let file = target.replace(/[#?].*$/, "");
       if (!file) continue;
       try {

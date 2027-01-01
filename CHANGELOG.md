@@ -106,6 +106,9 @@ release notes can credit its author.
 
 ### Fixed
 
+- `vefkit lint`: `skill/broken-link` reads `${CLAUDE_SKILL_DIR}/references/x.md` as
+  a file of the skill. It reported every such link as broken, and did not check
+  the same path in inline code.
 - `vefkit lint`: `skill/vague-description` no longer calls a Chinese, Japanese or
   Cyrillic description vague because it has no English "when",
   `skill/name-mismatch` says what is wrong with a `SKILL.md` directly in
