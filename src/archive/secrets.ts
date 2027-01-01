@@ -436,6 +436,8 @@ export const SECRET_RULES: readonly SecretRule[] = [
         COMMAND_START + "(?:(?:mysql|mysqldump|mariadb)" + FLAG_GAP + "-p(?!assword\\b)|redis-cli" + FLAG_GAP + "-a[\\s=]+)" +
         "|\\b(?:sshpass\\s+-p|docker\\s+login" + FLAG_GAP + "(?:-p|--password)|(?:mysql|mysqldump|mariadb|wget)" + FLAG_GAP + "--password|aws\\s+configure\\s+set\\s+aws_(?:secret_access_key|session_token))[\\s=]+" +
         "|\\bkubectl" + FLAG_GAP + "--from-literal[\\s=]+[\\w.-]{0,40}(?:[Pp]assword|PASSWORD|[Pp]asswd|[Ss]ecret|SECRET|[Tt]oken|TOKEN|api[_-]?key|API[_-]?KEY)[\\w.-]{0,40}=" +
+        // echo 'password' | sudo -S …: what is piped into a command that reads a password from its input
+        "|\\becho\\s+(?:-n\\s+)?(?=[^|\\n]{6,200}\\|\\s*(?:sudo\\b(?:\\s+-[A-Za-z]+){0,4}\\s+(?:-[A-Za-z]*S\\b|--stdin\\b)|(?:sudo\\s+)?[\\w./-]{1,60}\\s[^|;&\\n]{0,200}?(?:--password-stdin|--with-token)\\b))" +
         ")\\\\?[\"']?([^\\s\"'`$\\\\<]{6,})",
       "gm",
     ),

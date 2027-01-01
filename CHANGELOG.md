@@ -34,6 +34,9 @@ release notes can credit its author.
   names the file inside (`word/document.xml line 2`; `member` in JSON). A
   container that is encrypted, corrupt or over the size limit is listed as not
   fully checked (closes #217).
+- Secret scan: `command-password` also finds a password that is piped into a
+  command: `echo '…' | sudo -S`, `echo … | docker login --password-stdin` and
+  `echo … | gh auth login --with-token`.
 - Secret scan: new rule `env-secret` finds a secret without quotes, such as
   `DB_PASSWORD=…` or `export API_KEY=…` in a note, a session or a `.env` file
   (closes #9). It follows the idea of #67 by @mydd7.

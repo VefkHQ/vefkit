@@ -627,9 +627,11 @@ argument to `sshpass -p`, `docker login -p`/`--password`, `redis-cli -a`,
 `--password` of `mysql`, `mysqldump`, `mariadb` and `wget`, `-pPASSWORD` of
 the three MySQL clients, `kubectl --from-literal` for a name that contains
 `password`, `secret`, `token` or `api_key`, and `aws configure set
-aws_secret_access_key`; `api-key-header`
+aws_secret_access_key`. It also finds one that is piped in:
+`echo '…' | sudo -S`, or into a command with `--password-stdin` or
+`--with-token`. `api-key-header`
 finds the value of an `X-API-Key` header. A shell variable (`-p "$PASSWORD"`)
-and `--password-stdin` are not findings. For the short flags (`-p` of the MySQL
+and `--password-stdin` by itself are not findings. For the short flags (`-p` of the MySQL
 clients, `-a` of `redis-cli`) the name has to be the command itself: at the
 start of a line, after `;`, `|`, `&`, a quote, `run:` or `RUN`, with `sudo`,
 `env`, a path or `docker exec` in front. A container called `mysql` in
