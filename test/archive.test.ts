@@ -395,6 +395,7 @@ test("a file that reaches the base64 decode limit is archived but listed as not 
   const result = runArchive(config, {}, log);
   assert.equal(result.status, "committed");
   assert.deepEqual(result.unscanned.map((u) => [u.rel, u.reason]), [["notes/wide.md", "base64 values over the decode limit"]]);
+  assert.ok(lines.some((l) => l.includes("notes/wide.md  (base64 values over the decode limit)")));
   assert.ok(lines.some((l) => l.includes("1 file archived without a full secret scan")));
 });
 

@@ -644,7 +644,8 @@ It also leaves out a value without digits that repeats its name
 (`changePassword: "label.change-password"`, `refresh_token: "test-refresh-token"`),
 a sentence in a script written without spaces (a Japanese or Thai translation of
 "wrong password"), and the name of a resource or a digest (`arn:…`, `urn:…`,
-`op://…`, `sha256:…`).
+`op://…`, `sha256:…`, `example.com/rac/ssh-token`) or a template with named
+fields (`session:{user_id}:token`).
 `url-credentials` leaves out the bare word `password` (`user:password@host`).
 
 `env-secret` finds a value without quotes, as in a `.env` file, an `export` or

@@ -514,6 +514,8 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       `password = "correct.horse.battery.password"`,
       `new_access_token = "new-access-token-${rep(MIXED, 12)}"`,
       `TOKENIZER_PATH = "${rep(MIXED, 32)}"`,
+      `session_token = "acme.dev/${rep(MIXED, 24)}"`,
+      `session_token = "{tenant}${rep(MIXED, 24)}"`,
       `password = "${"\u043f\u0430\u0440\u043e\u043b\u044c"}${rep(MIXED, 14)}"`,
     ],
     noMatch: [
@@ -545,6 +547,8 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       `password: "#{SecureRandom.hex(16)}aA1!"`,
       `"tokenizer_class": "LlamaTokenizerFast"`,
       `token_type = "email_code_login"`,
+      `SSH_TOKEN_SETTING = "acme.dev/rac/ssh-token"`,
+      `ACCESS_TOKEN_KEY = "oauth_provider:{client_id}:access_token:{token}"`,
       UUID,
     ],
   },

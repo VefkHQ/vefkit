@@ -588,6 +588,11 @@ function looksLikeReference(value: string): boolean {
   if (/^(?:env|file|op|vault):\/\//i.test(value)) return true;
   // the name of a resource, a digest of something, or a string that code puts together (`#{user.token}` in Ruby)
   if (/^(?:urn|arn):|^sha(?:256|384|512):[0-9a-f]{64,128}$|#\{[a-z_][\w.:]{3,}/i.test(value)) return true;
+  // a name under a domain, as Kubernetes labels and session keys have: `example.com/stages/consent/token`
+  if (/^(?:[a-z\d-]+\.)+[a-z]{2,}\/[a-z%][a-z_./%-]*$/i.test(value)) return true;
+  // a template with named fields and no digit around them: `oauth:{client_id}:access_token:{token}`
+  const around = value.replace(/\{[a-z_][a-z\d_.]*\}/gi, "");
+  if (around !== value && /^[a-z_./:-]*$/i.test(around)) return true;
   const rest = value.replace(VARIABLE, "");
   return rest !== value && /^[\w./:~\\-]*$/.test(rest);
 }

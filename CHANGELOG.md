@@ -87,6 +87,8 @@ release notes can credit its author.
 
 ### Changed
 
+- `vefkit archive` says next to each file why it could not be fully checked for
+  secrets, instead of one list of all possible reasons.
 - The secret scan is faster. Lines that match no rule cost less, and
   `vefkit scan` checks the files on up to four threads when there are 8 MB or
   more of them: 250 MB in 50 files went from 33 to 3.3 seconds on an Apple M4
@@ -106,7 +108,8 @@ release notes can credit its author.
 - Secret scan: `generic-secret` no longer reports constants and message ids that
   repeat their name (`changePassword: "label.change-password"`), translations in
   Japanese, Chinese, Thai or Khmer, `arn:…` and `urn:…` names, `sha256:…`
-  digests, or the class of a tokenizer. In the source of 18 public projects this
+  digests, names under a domain, templates with named fields, or the class of a
+  tokenizer. In the source of 18 public projects this
   removed about 550 of 1,940 findings.
 - `vefkit scan` and `vefkit archive` no longer stop with "Maximum call stack size
   exceeded" at a file with one unbroken run of several million characters, such
