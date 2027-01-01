@@ -17,6 +17,9 @@ release notes can credit its author.
 - New lint rule `settings/invalid-json`: a `.claude/settings.json` with a comment
   or a trailing comma is skipped by Claude Code, with its `deny` rules and hooks.
   `vefkit lint` reported such a file as clean.
+- New lint rule `settings/schema`: a field of the wrong type, such as
+  `"deny": "Read(.env)"` instead of a list, after which Claude Code may not load
+  the file.
 - `vefkit archive`: `"sessionFormat": "gemini"` turns Gemini CLI sessions
   (`~/.gemini/tmp`) into Markdown pages with the prompts and replies. Rewound
   messages are left out, and a conversation shortened with `/compress` stays

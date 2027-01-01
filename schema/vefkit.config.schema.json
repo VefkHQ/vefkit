@@ -360,6 +360,13 @@
                 "array"
               ]
             },
+            "settings/schema": {
+              "description": "A settings field has a value of the wrong type, so Claude Code rejects it and may not load the file. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
             "settings/hook-schema": {
               "description": "A hook has an unknown event name or type, a missing required field, or a value of the wrong type, so it does not run. Default: error.",
               "type": [

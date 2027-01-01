@@ -416,4 +416,62 @@ export const settingsInvalidJson: LintRule = {
   },
 };
 
-export const SETTINGS_RULES: readonly LintRule[] = [settingsInvalidJson, hookSchema, hookMatcherIgnored, hookCommandNotFound, ignoredPermission, broadPermission];
+type FieldType = "array" | "boolean" | "number" | "object" | "string";
+
+/** Fields and the type that the settings reference gives for each. A field that is not here is not checked. */
+const FIELD_TYPES: Readonly<Record<string, FieldType>> = {
+  permissions: "object",
+  "permissions.allow": "array",
+  "permissions.ask": "array",
+  "permissions.deny": "array",
+  "permissions.additionalDirectories": "array",
+  "permissions.defaultMode": "string",
+  alwaysThinkingEnabled: "boolean",
+  apiKeyHelper: "string",
+  attribution: "object",
+  claudeMdExcludes: "array",
+  cleanupPeriodDays: "number",
+  disableAllHooks: "boolean",
+  disabledMcpjsonServers: "array",
+  enableAllProjectMcpServers: "boolean",
+  enabledMcpjsonServers: "array",
+  enabledPlugins: "object",
+  env: "object",
+  includeCoAuthoredBy: "boolean",
+  language: "string",
+  model: "string",
+  outputStyle: "string",
+  respectGitignore: "boolean",
+  sandbox: "object",
+  statusLine: "object",
+  worktree: "object",
+};
+
+export const settingsSchema: LintRule = {
+  id: "settings/schema",
+  severity: "error",
+  description: "A settings field has a value of the wrong type, so Claude Code rejects it and may not load the file",
+  rationale:
+    "Claude Code reports a value of the wrong type as a broken settings file, and nothing in such a file is in effect, including its deny rules and hooks.",
+  source: "https://code.claude.com/docs/en/settings-reference",
+  checkedAt: "2027-01-01",
+  kinds: SETTINGS,
+  check(file) {
+    const root = tree(file);
+    if (!root) return [];
+    if (root.type !== "object") return [at(file, root.start, `the settings must be an object, not ${describe(root)}`)];
+    const findings: RuleFinding[] = [];
+    for (const [field, type] of Object.entries(FIELD_TYPES)) {
+      let value: JsonNode | undefined = root;
+      for (const key of field.split(".")) value = value?.type === "object" ? member(value, key)?.value : undefined;
+      if (!value || value.type === type) continue;
+      // `false` switches all three attributions off
+      if (field === "attribution" && value.type === "boolean") continue;
+      const article = /^[ao]/.test(type) ? "an" : "a";
+      findings.push(at(file, value.start, `"${field}" must be ${article} ${type}, not ${describe(value)}; Claude Code may not load the file`));
+    }
+    return findings.sort((a, b) => a.line - b.line || (a.column ?? 0) - (b.column ?? 0));
+  },
+};
+
+export const SETTINGS_RULES: readonly LintRule[] = [settingsInvalidJson, settingsSchema, hookSchema, hookMatcherIgnored, hookCommandNotFound, ignoredPermission, broadPermission];

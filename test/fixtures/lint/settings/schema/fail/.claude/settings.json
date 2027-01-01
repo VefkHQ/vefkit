@@ -1,0 +1,9 @@
+{
+  "cleanupPeriodDays": "30",
+  "permissions": {
+    "allow": ["Bash(npm run *)"],
+    "deny": "Read(.env)"
+  },
+  "enabledMcpjsonServers": { "tracker": true },
+  "attribution": ""
+}

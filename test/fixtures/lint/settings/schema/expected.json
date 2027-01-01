@@ -1,0 +1,27 @@
+[
+  {
+    "file": ".claude/settings.json",
+    "line": 2,
+    "column": 24
+  },
+  {
+    "file": ".claude/settings.json",
+    "line": 5,
+    "column": 13
+  },
+  {
+    "file": ".claude/settings.json",
+    "line": 7,
+    "column": 28
+  },
+  {
+    "file": ".claude/settings.json",
+    "line": 8,
+    "column": 18
+  },
+  {
+    "file": ".claude/settings.local.json",
+    "line": 1,
+    "column": 1
+  }
+]
