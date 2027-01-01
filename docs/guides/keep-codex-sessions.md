@@ -96,6 +96,9 @@ made-up session whose first prompt contained a synthetic token:
     - in an ordinary note, put "vefkit-allow" on a false-positive line; markers inside session transcripts are ignored.
 ```
 
+To keep these sessions with the values masked, set `"onSecret": "redact"` on the
+source.
+
 Rotate a real exposed key at its provider first. The scanner recognises common
 token formats, not every password or sensitive detail in a conversation.
 

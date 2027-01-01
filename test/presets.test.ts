@@ -54,7 +54,7 @@ test("codex preset: the default folder, CODEX_HOME, empty, relative and with ~",
   const source = parse({ preset: "codex", to: "codex" }, { CODEX_HOME: moved });
   assert.deepEqual(source, {
     from: path.join(moved, "sessions"), to: "codex", area: "codex", preset: "codex preset, CODEX_HOME",
-    sessions: "markdown", sessionFormat: "codex",
+    sessions: "markdown", sessionFormat: "codex", onSecret: "block",
   });
 });
 
@@ -86,6 +86,7 @@ test("a preset source becomes a Markdown session source with the resolved folder
     sessions: "markdown",
     sessionFormat: "claude-code",
     toolResultLines: 5,
+    onSecret: "block",
   });
   const moved = parse({ preset: "claude-code", to: "c" }, { CLAUDE_CONFIG_DIR: path.resolve("/data/claude") });
   assert.deepEqual([moved.from, moved.preset], [path.resolve("/data/claude/projects"), "claude-code preset, CLAUDE_CONFIG_DIR"]);

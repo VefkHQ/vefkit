@@ -9,6 +9,7 @@ import { renderGemini } from "./gemini.js";
 import { recordSession, sessionCoverage } from "./session-coverage.js";
 import { sessionHeaders, sessionRecords, SessionSkip } from "./session-page.js";
 import { readExport, renderAntigravity, renderCodex, renderMuse, renderOpenCode, typedInCodex } from "./transcripts.js";
+import { maskSecrets, type SecretRule } from "./secrets.js";
 import type { SourcePlan } from "./sync.js";
 
 export interface SessionInput {
@@ -24,6 +25,7 @@ export function planSessions(
   root: string,
   inputs: SessionInput[],
   existing: string[],
+  rules?: readonly SecretRule[],
 ): void {
   const { source } = plan;
   const headers = sessionHeaders(source.sessionFormat);
@@ -75,6 +77,23 @@ export function planSessions(
     return previous;
   };
 
+  // A page that is in the archive as rendered needs no second look. One with a
+  // mask in it is masked again, and then equals the archived copy.
+  const isArchived = (rel: string, content: Buffer) => {
+    const dest = path.join(root, rel);
+    if (!lstatSync(dest, { throwIfNoEntry: false })?.isFile()) return false;
+    const old = generatedMarkdown(readFileSync(dest), headers.page);
+    return !!old && content.equals(old);
+  };
+  const mask = (rel: string, content: Buffer): Buffer => {
+    if (source.onSecret !== "redact" || isArchived(rel, content)) return content;
+    const { text, masked } = maskSecrets(content.toString("utf8"), rules, config.decodeDepth);
+    if (!Object.keys(masked).length) return content;
+    maskedPages.set(source.to + "/" + rel, masked);
+    return Buffer.from(text);
+  };
+  const maskedPages = new Map<string, Record<string, number>>();
+
   for (const input of inputs) {
     const { rel, size } = input;
     const output = source.sessionFormat === "antigravity"
@@ -82,7 +101,7 @@ export function planSessions(
       : rel.replace(/\.jsonl?$/, ".session.md");
     try {
       if (size > MAX_SESSION_BYTES) throw new SessionSkip("session exceeds 1 GiB");
-      const content = render(input);
+      const content = mask(output, render(input));
       const previous = schedule(output, content, headers.page);
       recordSession(coverage, source.to + "/" + output, content, previous, typed);
       addEntry(output, content);
@@ -96,6 +115,9 @@ export function planSessions(
       retain.add(output);
     }
   }
+
+  const changed = [...plan.add, ...plan.modify].filter((file) => maskedPages.has(file.rel));
+  if (changed.length) plan.redacted = changed.map(({ rel }) => ({ rel, rules: maskedPages.get(rel)! }));
 
   // Rebuild indexes from the resulting tree. A retained page must remain discoverable.
   for (const rel of pending) {

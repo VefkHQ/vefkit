@@ -32,9 +32,34 @@
               "to"
             ],
             "dependencies": {
-              "toolResultLines": [
-                "sessions"
-              ],
+              "toolResultLines": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "sessions"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "preset"
+                    ]
+                  }
+                ]
+              },
+              "onSecret": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "sessions"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "preset"
+                    ]
+                  }
+                ]
+              },
               "sessionFormat": [
                 "sessions"
               ]
@@ -99,6 +124,15 @@
                 "type": "integer",
                 "minimum": 0,
                 "default": 20
+              },
+              "onSecret": {
+                "description": "What a secret in a generated session page does. \"block\" stops the run. \"redact\" archives the page with the value replaced by \"[REDACTED:<rule>]\". Requires \"sessions\" or \"preset\"; other files always block.",
+                "type": "string",
+                "enum": [
+                  "block",
+                  "redact"
+                ],
+                "default": "block"
               },
               "area": {
                 "description": "The <area> in the commit message. Default: the first segment of \"to\".",

@@ -62,6 +62,7 @@ export function archiveReport(result: ArchiveResult, disabledRules: readonly str
       excluded: plan.skipped.length - (plan.coverage?.skipped ?? 0),
       // Report counts only, including when a file name blocked the scan.
       ...(plan.coverage && { coverage: { ...plan.coverage, rewritten: plan.coverage.rewritten.length } }),
+      ...(plan.redacted && { redacted: plan.redacted.map(({ rel, rules }) => ({ file: portable(redactText(rel)), rules })) }),
     })),
     secrets: result.secrets.flatMap((file) => rows(file.file, file.findings).map((row) => ({ ...row, archivePath: portable(redactText(file.rel)) }))),
     allowed: result.allowed.map((file) => portable(redactText(file))),

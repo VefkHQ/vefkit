@@ -53,6 +53,8 @@ export interface SourcePlan {
   renamed?: string[];
   unchanged: number;
   skipped: SkippedEntry[];
+  /** new and changed session pages with masked values (`onSecret: "redact"`), and how many each rule found */
+  redacted?: { rel: string; rules: Record<string, number> }[];
 }
 
 export interface FileFindings {
@@ -204,7 +206,7 @@ function listFiles(root: string): string[] {
 }
 
 /** Works out what a run would copy and delete. Does not touch the disk. */
-export function planArchive(config: ArchiveConfig): SourcePlan[] {
+export function planArchive(config: ArchiveConfig, secretRules?: readonly SecretRule[]): SourcePlan[] {
   const matcher = createExcludeMatcher(config.exclude);
 
   return config.sources.map((source): SourcePlan => {
@@ -294,7 +296,7 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
           return !migrated;
         });
       }
-      planSessions(config, plan, destRoot, inputs, listFiles(destRoot));
+      planSessions(config, plan, destRoot, inputs, listFiles(destRoot), secretRules);
       return plan;
     }
 

@@ -37,7 +37,7 @@ Ideas we like and have not scheduled. Their issues are closed to keep the open
 list short; the write-ups stay there. If you want to build one, open a
 [discussion](https://github.com/VefkHQ/vefkit/discussions) first.
 
-- **Redact instead of block**: archive a copy with the secrets replaced ([#107](https://github.com/VefkHQ/vefkit/issues/107))
+- **Redact ordinary files too**: session pages can be masked with `"onSecret": "redact"`, copied files still block ([#107](https://github.com/VefkHQ/vefkit/issues/107))
 - **Watch mode**: `vefkit archive --watch` ([#44](https://github.com/VefkHQ/vefkit/issues/44))
 - **Documentation site** on GitHub Pages ([#24](https://github.com/VefkHQ/vefkit/issues/24))
 - **Homebrew tap** ([#26](https://github.com/VefkHQ/vefkit/issues/26))

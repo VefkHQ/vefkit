@@ -47,7 +47,8 @@ start time and the first prompt.
 Nothing is copied or committed. vefkit prints the file, the line and the kind of
 secret, never the value, and exits with `1`. Rotate the key at the provider
 first: it has been sitting in a plain text file. To leave that session out, add
-its file to `archive.exclude`.
+its file to `archive.exclude`. To keep it with the value masked, set
+`"onSecret": "redact"` on the source.
 
 The scan knows common token formats. It can miss a password written in a
 sentence, so keep the repo private.

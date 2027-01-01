@@ -289,6 +289,28 @@ A finding blocks the run and points to the Markdown line. `allowSecrets`
 does not apply to these outputs, and neither do `vefkit-allow` markers found in
 the transcript text: to skip a session, add its file to `archive.exclude`. The
 report ends with the lines to paste there.
+
+To keep such a session without its secret, set `"onSecret": "redact"` on the
+source (the default is `"block"`):
+
+```json
+{ "preset": "claude-code", "to": "sessions", "onSecret": "redact" }
+```
+
+Each value the scan finds is then replaced by `[REDACTED:<rule>]` in the page
+and its index, for example `[REDACTED:github-token]`. A private key goes up to
+its last line. A value that is escaped, inside base64 or broken over several
+lines takes those whole lines with it. The run names the pages and rules, the
+transcript itself is never changed, and the masked page goes through the normal
+scan, which still blocks the run if anything is left. Three limits:
+
+- Only what the scan recognises is masked. A password in a sentence stays.
+- A page that is already in the archive is masked when its session changes, and
+  Git history keeps the earlier version.
+- Ordinary copied files and file names still block the run.
+
+Rotate a real key anyway: it is still in the original transcript.
+
 Keep the archive private. Transcripts and
 index titles can still contain sensitive information.
 
@@ -1351,7 +1373,9 @@ vefkit archive --dry-run --format json | jq '.status'
   source also has a [session coverage](#check-session-coverage) object named
   `coverage`. It contains `candidates`, `withReplies`, `promptOnly`,
   `withoutPrompt`, `skipped`, `skipReasons` (counts by reason), `partial`,
-  `retained` and `rewritten` (a count of pages). Skipped conversions count
+  `retained` and `rewritten` (a count of pages). With `"onSecret": "redact"` a
+  source with newly masked pages has `redacted`, a list of `{ "file", "rules" }`
+  with the number of values per rule. Skipped conversions count
   under `coverage.skipped` and are excluded from `sources[].excluded`.
 - `secrets` lists every finding. `file` is the source file to fix and
   `archivePath` is where it would land in the archive. `line` is 1-based, and

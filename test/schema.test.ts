@@ -20,7 +20,8 @@ interface Schema {
   minLength?: number;
   minimum?: number;
   enum?: Json[];
-  dependencies?: Record<string, string[]>;
+  dependencies?: Record<string, string[] | Schema>;
+  anyOf?: Schema[];
   pattern?: string;
   default?: Json;
   description?: string;
@@ -40,6 +41,7 @@ function typeOf(value: Json): string {
 function validate(value: Json, s: Schema, where = "config"): string[] {
   const problems: string[] = [];
   if (s.if && s.then && validate(value, s.if, where).length === 0) problems.push(...validate(value, s.then, where));
+  if (s.anyOf && s.anyOf.every((option) => validate(value, option, where).length)) problems.push(`${where}: matches no allowed form`);
   const types = s.type === undefined ? [] : Array.isArray(s.type) ? s.type : [s.type];
   if (types.length && !types.includes(typeOf(value)) && !(types.includes("integer") && Number.isInteger(value))) {
     return [`${where}: expected ${types.join(" or ")}, got ${typeOf(value)}`];
@@ -58,7 +60,9 @@ function validate(value: Json, s: Schema, where = "config"): string[] {
     const record = value as Record<string, Json>;
     for (const key of s.required ?? []) if (!(key in record)) problems.push(`${where}: missing "${key}"`);
     for (const [key, child] of Object.entries(record)) {
-      for (const required of s.dependencies?.[key] ?? []) {
+      const needs = s.dependencies?.[key] ?? [];
+      if (!Array.isArray(needs)) problems.push(...validate(value, needs, where));
+      else for (const required of needs) {
         if (!(required in record)) problems.push(`${where}.${key}: missing "${required}"`);
       }
       const sub = s.properties?.[key];
@@ -105,6 +109,10 @@ test("schema: has every key of ArchiveConfig, and no key the parser does not kno
   const session = { from: "example", to: "sessions", sessions: "markdown" };
   const withOptions = parseArchiveConfig({ sources: [session] }, root).sources[0]!;
   assert.deepEqual(validate({ archive: { sources: [{ ...session, toolResultLines: 0 }] } }, schema), []);
+  for (const options of [{ toolResultLines: 5 }, { onSecret: "redact" }]) {
+    assert.deepEqual(validate({ archive: { sources: [{ ...session, ...options }] } }, schema), []);
+    assert.deepEqual(validate({ archive: { sources: [{ preset: "claude-code", to: "c", ...options }] } }, schema), []);
+  }
   // "preset" stands in for "from"; a parsed source keeps it only when one was used
   assert.deepEqual(source, [...Object.keys(withOptions), "preset"].sort());
   assert.deepEqual(validate({ archive: { sources: [{ preset: "claude-code", to: "claude-code" }] } }, schema), []);
@@ -118,6 +126,7 @@ test("schema: has every key of ArchiveConfig, and no key the parser does not kno
     assert.deepEqual(validate({ archive: config }, schema), []);
     assert.equal(parseArchiveConfig(config, root).sources[0]!.sessionFormat, sessionFormat);
   }
+  assert.equal(withOptions.onSecret, archiveSchema.properties!.sources!.items!.properties!.onSecret!.default);
   assert.equal(withOptions.toolResultLines, archiveSchema.properties!.sources!.items!.properties!.toolResultLines!.default);
 });
 
@@ -153,6 +162,8 @@ test("schema: rejects what the parser rejects", () => {
     { archive: { sources: [{ from: "a", to: "a", sessions: "markdown", sessionFormat: "muse", toolResultLines: 2 }] } },
     { archive: { sources: [{ from: "a", to: "a", toolResultLines: 2 }] } },
     { archive: { sources: [{ from: "a", to: "a", sessions: "markdown", toolResultLines: -1 }] } },
+    { archive: { sources: [{ from: "a", to: "a", onSecret: "redact" }] } },
+    { archive: { sources: [{ from: "a", to: "a", sessions: "markdown", onSecret: "hide" }] } },
     { archive: { sources: [{ from: "a", to: "a" }], mirror: "yes" } },
     { archive: { sources: [{ from: "a", to: "a" }], exclude: "*.log" } },
     { archive: { repo: 1, sources: [{ from: "a", to: "a" }] } },

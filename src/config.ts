@@ -35,6 +35,8 @@ export interface ArchiveSource {
   sessions?: "markdown";
   sessionFormat?: SessionFormat;
   toolResultLines?: number;
+  /** what a finding in a generated session page does: "block" (default) stops the run, "redact" masks the value in the page */
+  onSecret?: "block" | "redact";
 }
 
 export interface ArchiveConfig {
@@ -135,6 +137,7 @@ const SOURCE_KEYS = Object.keys({
   sessions: true,
   sessionFormat: true,
   toolResultLines: true,
+  onSecret: true,
 } satisfies Record<keyof ArchiveSource, true>);
 
 function normalizeTarget(to: string, where: string): string {
@@ -241,6 +244,12 @@ export function parseArchiveConfig(
     } else if (s.toolResultLines !== undefined) {
       throw new ConfigError(`${where}.toolResultLines requires sessions: "markdown"`);
     }
+    if (s.onSecret !== undefined) {
+      if (s.onSecret !== "block" && s.onSecret !== "redact") throw new ConfigError(`${where}.onSecret must be "block" or "redact"`);
+      // a copied file is archived as it is: only a page that vefkit writes itself may differ from its source
+      if (!source.sessions) throw new ConfigError(`${where}.onSecret requires sessions: "markdown"`);
+    }
+    if (source.sessions) source.onSecret = s.onSecret ?? "block";
     return source;
   });
 

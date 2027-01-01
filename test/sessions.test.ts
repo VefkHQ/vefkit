@@ -10,7 +10,9 @@ import { test, type TestContext } from "node:test";
 import { renderIndex, renderSession, sessionEntry, sessionLines } from "../src/archive/claude.js";
 import { SessionSkip } from "../src/archive/session-page.js";
 import { runArchive } from "../src/archive/run.js";
-import { scanText } from "../src/archive/secrets.js";
+import { newDecodeBudget } from "../src/archive/base64.js";
+import { maskSecrets, scanBuffer, scanText } from "../src/archive/secrets.js";
+import { RULE_SAMPLES } from "./helpers/secret-samples.js";
 import { parseArchiveConfig } from "../src/config.js";
 
 const fixtures = path.resolve("test/fixtures/sessions");
@@ -442,4 +444,106 @@ test("verbose skips locate malformed JSONL without splitting the summary or expo
   assert.ok(lines.some(line => line.includes("first.jsonl") && line.includes(`(${reason}, line 1)`)));
   assert.ok(lines.some(line => line.includes(`skipped sessions: 2 ${reason}`)));
   assert.ok(!lines.join("\n").includes("private-marker"));
+});
+
+test("masking leaves no built-in secret in a page, whatever form it is written in", () => {
+  const escape = (value: string) => [...value].map((c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+  for (const [id, { match }] of Object.entries(RULE_SAMPLES)) {
+    for (const sample of match) {
+      for (const form of [sample, JSON.stringify(JSON.stringify({ text: sample })), escape(sample), Buffer.from("x = 1\n" + sample + "\n").toString("base64")]) {
+        const page = `# Page\n\n## User\n\n    before\n    ${form}\n    after\n`;
+        const found = scanText(page, undefined, false, newDecodeBudget());
+        const { text, masked } = maskSecrets(page);
+        assert.deepEqual(scanBuffer(Buffer.from(text)), [], id);
+        if (found.length) assert.ok(Object.keys(masked).length, id);
+        if (form === sample) {
+          assert.ok(text.includes("[REDACTED:"), id);
+          assert.ok(!text.includes(sample), id);
+        }
+        // the rest of the page stays, and so does its structure
+        assert.ok(text.startsWith("# Page\n\n## User\n\n    before\n    "), id);
+        assert.ok(text.endsWith("    after\n"), id);
+        // the same page gives the same result, and a masked one is left alone
+        assert.equal(maskSecrets(page).text, text);
+        assert.deepEqual(maskSecrets(text), { text, masked: {} });
+      }
+    }
+  }
+});
+
+test("a masked private key is gone to its last line, also when the last line is missing", () => {
+  const begin = "-----BEGIN " + "RSA PRIVATE KEY-----";
+  const end = "-----END " + "RSA PRIVATE KEY-----";
+  const body = Array.from({ length: 12 }, (_, i) => "MIIEpAIBAAKCAQ" + String(i).padStart(2, "0") + "x7Q".repeat(16));
+  const indent = (lines: string[]) => lines.map((line) => "    " + line).join("\n");
+  const page = (lines: string[]) => `## Tool result\n\n${indent(["cat key", ...lines])}\n\n## User\n\n    thanks\n`;
+  const forms: [string, string[]][] = [
+    ["whole", [begin, ...body, "abc=", end]],
+    ["with headers", [begin, "Proc-Type: 4,ENCRYPTED", "", ...body, end]],
+    ["cut short", [begin, ...body]],
+    ["numbered", [begin, ...body].map((line, i) => `${i + 1}\t${line}`)],
+    ["quoted in code", [`"${begin}\\n" +`, ...body.map((line) => `"${line}\\n" +`)]],
+    ["one line", [`KEY="${[begin, ...body, end].join("\\n")}"`]],
+  ];
+  for (const [name, lines] of forms) {
+    const { text, masked } = maskSecrets(page(lines));
+    assert.ok(!/MIIEpAIBAAKCAQ|x7Qx7Q/.test(text), name);
+    assert.ok(text.includes("[REDACTED:private-key]"), name);
+    assert.equal(masked["private-key"], 1, name);
+    assert.ok(text.startsWith("## Tool result\n\n    cat key\n"), name);
+    assert.ok(text.endsWith("\n\n## User\n\n    thanks\n"), name);
+  }
+});
+
+test("a masked value is masked wherever the page repeats it, and a plain word is not", () => {
+  const value = "Kq7vTz2LmN9xWb4R";
+  const { text } = maskSecrets(`    DB_PASSWORD=${value}\n    I tried ${value} again\n    postgres://app:${"postgres"}x9@db.internal/app postgres\n`);
+  assert.ok(!text.includes(value));
+  assert.match(text, /I tried \[REDACTED:env-secret\] again/);
+  assert.match(text, / postgres\n$/);
+});
+
+test('onSecret "redact" archives the page without the value and reports no change the next time', t => {
+  const fake = "ghp" + "_" + "b9HgK8am3vx2".repeat(3);
+  const { config, run, git, lines, garden, dest } = setup(t);
+  const source = path.join(garden, "third.jsonl");
+  writeFileSync(source, user("deploy with " + fake) + "\n" + user("use " + fake));
+  assert.equal(run().status, "blocked");
+  assert.ok(lines.some((line) => line.includes('"onSecret": "redact"')));
+  const session = config.sources.find((s) => s.sessions)!;
+  session.onSecret = "redact";
+  lines.length = 0;
+  const before = { text: read(source), time: statSync(source).mtimeMs };
+
+  const dry = run({ dryRun: true });
+  assert.equal(dry.status, "dry-run");
+  const result = run();
+  assert.equal(result.status, "committed");
+  assert.deepEqual(result.plans.flatMap((p) => p.redacted ?? []), [{ rel: "sessions/garden/third.session.md", rules: { "github-token": 2 } }]);
+  assert.ok(lines.some((line) => line.includes("Masked 2 secrets in 1 session page")));
+  assert.ok(lines.some((line) => line.includes("third.session.md  (2 github-token)")));
+  assert.ok(!lines.join("\n").includes(fake));
+  assert.match(read(path.join(dest, "third.session.md")), /deploy with \[REDACTED:github-token\]/);
+  assert.match(read(path.join(dest, "INDEX.md")), /REDACTED:github-token/);
+  assert.equal(git("log", "-p", "--all").includes(fake), false);
+  assert.deepEqual({ text: read(source), time: statSync(source).mtimeMs }, before);
+
+  lines.length = 0;
+  assert.equal(run().status, "no-changes");
+  assert.ok(!lines.some((line) => line.includes("Masked")));
+
+  // the session goes on: the earlier messages did not change
+  appendFileSync(source, "\n" + user("done"));
+  lines.length = 0;
+  assert.equal(run().status, "committed");
+  assert.ok(!lines.some((line) => line.includes("Earlier messages")));
+});
+
+test('onSecret is for session pages only: a copied file still blocks', t => {
+  const source = { from: "/tmp/notes", to: "notes" };
+  const parse = (extra: object) => parseArchiveConfig({ repo: "/tmp/repo", sources: [{ ...source, ...extra }] }, "/tmp");
+  assert.throws(() => parse({ onSecret: "redact" }), /onSecret requires sessions: "markdown"/);
+  assert.throws(() => parse({ sessions: "markdown", onSecret: "hide" }), /onSecret must be "block" or "redact"/);
+  assert.equal(parse({ sessions: "markdown", onSecret: "redact" }).sources[0]!.onSecret, "redact");
+  assert.equal(parse({ sessions: "markdown" }).sources[0]!.onSecret, "block");
 });

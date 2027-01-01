@@ -37,6 +37,9 @@ release notes can credit its author.
 - `vefkit lint` checks Cursor's `.cursor/mcp.json` with the `mcp/` rules that hold
   there: broken JSON, wrong fields, hard-coded credentials, packages without a
   version, plain `http://` servers, a home folder given to a filesystem server.
+- `"onSecret": "redact"` on a session source archives its pages with every found
+  value replaced by `[REDACTED:<rule>]` instead of blocking the run. The default
+  stays `"block"`, and ordinary files always block.
 - A run blocked by findings in session pages ends with the `archive.exclude` lines
   that leave those sessions out, ready to paste.
 - Secret scan: `grafana-token` also finds Grafana Cloud access policy tokens (`glc_`).
@@ -122,6 +125,8 @@ release notes can credit its author.
 
 ### Fixed
 
+- Config schema: `toolResultLines` next to `preset` is no longer marked as an error
+  in the editor; vefkit always accepted it.
 - Secret scan: a shell variable in the password of a URL
   (`postgresql://$DB_USER:$DB_PASSWORD@host`) is no longer reported.
 - Claude Code sessions: the prompt of a scheduled task and a message from another

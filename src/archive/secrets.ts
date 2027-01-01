@@ -802,22 +802,24 @@ const WRAP_HEAD = /^[ \t]*([\w.:/-]{8,})/;
 
 /**
  * A token that a terminal or an editor broke over several lines, put together
- * again, or null. `at` is where the first line ends. The second half must hold
+ * again, or null. `at` is where the first line ends, `end` the line after the last one. The second half must hold
  * a letter and a digit, so two ordinary words are never joined.
  */
-function joinWrapped(lines: readonly string[], i: number, skip: (line: number) => boolean): { text: string; at: number } | null {
+function joinWrapped(lines: readonly string[], i: number, skip: (line: number) => boolean): { text: string; at: number; end: number } | null {
   if (i + 1 >= lines.length) return null;
   const tail = WRAP_TAIL.exec(lines[i]!.slice(-512))?.[0];
   if (tail === undefined) return null;
   let text = tail;
+  let end = i + 1;
   for (let j = i + 1; j < lines.length && j < i + MAX_WRAP && !skip(j); j++) {
     const line = lines[j]!.slice(0, 512);
     const head = WRAP_HEAD.exec(line);
     if (!head || (j === i + 1 && !(/\d/.test(head[1]!) && /[a-z]/i.test(head[1]!)))) break;
     text += head[1]!;
+    end = j + 1;
     if (!/^\\?$/.test(line.slice(head[0].length))) break;
   }
-  return text === tail ? null : { text, at: tail.length };
+  return text === tail ? null : { text, at: tail.length, end };
 }
 
 export function scanText(
@@ -881,6 +883,8 @@ function scanLines(
   rules: readonly SecretRule[],
   honorMarkers: boolean,
   decode?: DecodeBudget,
+  /** every match that counts, also one that overlaps a reported finding, with the lines it spans (`end` is exclusive) */
+  onMatch?: (rule: SecretRule, secret: string, line: number, end: number) => void,
 ): LineScan {
   const findings: SecretFinding[] = [];
   let suppressed = 0;
@@ -895,7 +899,8 @@ function scanLines(
     const line = lines[i]!;
     const seen = new Set<string>();
     const dropped = new Set<string>();
-    const report = (rule: SecretRule, secret: string, note = "") => {
+    const report = (rule: SecretRule, secret: string, note = "", end = i + 1) => {
+      onMatch?.(rule, secret, i, end);
       // report each secret once per line, by the most specific rule
       if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) return;
       seen.add(secret);
@@ -908,7 +913,7 @@ function scanLines(
         ...(rule.rotate ? { rotate: rule.rotate } : {}),
       });
     };
-    const scan = (text: string, note = "") => {
+    const scan = (text: string, note = "", end?: number) => {
       for (const rule of rules) {
         for (const m of matchesOf(rule.regex, text, () => (pieces = true))) {
           const secret = m[rule.group ?? 0] ?? m[0];
@@ -923,7 +928,7 @@ function scanLines(
             dropped.add(secret);
             continue;
           }
-          report(rule, secret, note);
+          report(rule, secret, note, end);
         }
       }
     };
@@ -943,12 +948,12 @@ function scanLines(
         let any = false;
         for (const decoded of base64Texts(block.text, decode)) {
           any = true;
-          scan(decoded, " (inside base64)");
+          scan(decoded, " (inside base64)", block.end);
         }
         // joined text that is not text (a stray line after the run, such as `---`): decode the lines one by one
         if (!any) {
           for (let k = i; k < block.end; k++) {
-            for (const decoded of base64Texts(lines[k]!, decode)) scan(decoded, " (inside base64)");
+            for (const decoded of base64Texts(lines[k]!, decode)) scan(decoded, " (inside base64)", block.end);
           }
         }
       } else if (!wrapped64?.members.has(i)) {
@@ -969,11 +974,118 @@ function scanLines(
           dropped.add(m[0]);
           continue;
         }
-        report(rule, m[0]);
+        report(rule, m[0], "", wrapped.end);
       }
     }
   }
   return { findings, suppressed, pieces };
+}
+
+const KEY_BEGIN = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY/;
+const KEY_END = /-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
+/** How far below its first line the last line of a private key is looked for. */
+const KEY_LINES = 200;
+/** What may stand before the key text in quoted, numbered or diff output, and after it in code. */
+const KEY_LEAD = /^\s*(?:\d+\s*[:|\u2192\t]\s*)?[\s>|+"'`\u2502-]*/;
+const KEY_TRAIL = /(?:\\[nr])*["'`,;+\\\s]*$/;
+
+/**
+ * The line after the last one of a private key that starts on line `i`. The
+ * scan reports only the first line, but all of the key has to go. Without a
+ * last line (a shortened tool result) everything that looks like key text does.
+ */
+function privateKeyEnd(lines: readonly string[], i: number): number {
+  if (KEY_END.test(plainForm(lines[i]!))) return i + 1;
+  const limit = Math.min(lines.length, i + 1 + KEY_LINES);
+  for (let k = i + 1; k < limit; k++) {
+    if (KEY_END.test(plainForm(lines[k]!))) return k + 1;
+    // text of a page is indented, so this is the next heading or a note of the page itself
+    if (/^\S/.test(lines[k]!) && /^\s/.test(lines[i]!)) break;
+  }
+  let end = i + 1;
+  for (let k = end; k < lines.length; k++) {
+    const core = lines[k]!.replace(KEY_LEAD, "").slice(0, 4096).replace(KEY_TRAIL, "");
+    if (core === "") continue; // dropped only when more of the key follows
+    const text = /^[A-Za-z0-9+/=]+$/.test(core);
+    const full = (text && core.length >= 24) || /[A-Za-z0-9+/]{40}/.test(core) || /^[A-Z][A-Za-z]*-[A-Z][A-Za-z]*: /.test(core);
+    // the last line of a key can be short; a lone word after a lone first line is not part of one
+    if (!full && !(text && end > i + 1)) break;
+    end = k + 1;
+    if (!full) break;
+  }
+  return end;
+}
+
+/** A value this long that mixes letters and digits is masked wherever the text repeats it; "postgres" is not. */
+const isDistinct = (secret: string) => secret.length >= 12 && /\d/.test(secret) && /[A-Za-z]/.test(secret);
+
+const MASK_PASSES = 10;
+
+/**
+ * The text with every finding replaced by `[REDACTED:<rule>]`, and how many
+ * values each rule found. A value that is not in the line as it was found
+ * (escaped, in base64, broken over lines) takes its whole line or lines with
+ * it. The result is scanned again until nothing is left; what remains after
+ * the last pass is for the caller's own scan to report.
+ */
+export function maskSecrets(
+  text: string,
+  rules: readonly SecretRule[] = SECRET_RULES,
+  decodeDepth: number = DEFAULT_DECODE_DEPTH,
+): { text: string; masked: Record<string, number> } {
+  const masked: Record<string, number> = {};
+  for (let pass = 0; pass < MASK_PASSES; pass++) {
+    const found: { rule: SecretRule; secret: string; line: number; end: number }[] = [];
+    // an allow marker in a transcript was not put there by the owner of the archive
+    const { findings } = scanLines(text, rules, false, newDecodeBudget(decodeDepth), (rule, secret, line, end) =>
+      found.push({ rule, secret, line, end }),
+    );
+    if (!found.length) break;
+    for (const { rule } of findings) masked[rule] = (masked[rule] ?? 0) + 1;
+    // lines at even places, the line breaks between them at odd ones
+    const parts = text.split(/(\r\n|\r|\n)/);
+    const lines = parts.filter((_, i) => i % 2 === 0);
+    const values = new Map<string, string>();
+    const byLine = new Map<number, typeof found>();
+    for (const match of found) {
+      const list = byLine.get(match.line);
+      if (list) list.push(match);
+      else byLine.set(match.line, [match]);
+      if (match.rule.id !== "private-key" && isDistinct(match.secret)) values.set(match.secret, match.rule.id);
+    }
+    const gone = new Set<number>();
+    for (const [i, matches] of byLine) {
+      const line = lines[i]!;
+      const key = matches.find((m) => m.rule.id === "private-key");
+      if (key && KEY_BEGIN.test(plainForm(line))) {
+        const end = privateKeyEnd(lines, i);
+        const begin = line.search(KEY_BEGIN);
+        const last = KEY_END.exec(line);
+        const rest = begin >= 0 && last && last.index > begin ? line.slice(last.index + last[0].length) : "";
+        parts[2 * i] = (begin >= 0 ? line.slice(0, begin) : /^\s*/.exec(line)![0]) + marker("private-key") + rest;
+        for (let k = i + 1; k < end; k++) gone.add(k);
+        continue;
+      }
+      const inLine = new Map(matches.filter((m) => line.includes(m.secret)).map((m) => [m.secret, m.rule.id]));
+      if (inLine.size) {
+        parts[2 * i] = replaceValues(line, inLine);
+        continue;
+      }
+      parts[2 * i] = /^\s*/.exec(line)![0] + marker(matches[0]!.rule.id);
+      for (let k = i + 1; k < Math.max(...matches.map((m) => m.end)); k++) gone.add(k);
+    }
+    text = replaceValues(parts.filter((_, at) => !gone.has(Math.ceil(at / 2))).join(""), values);
+  }
+  return { text, masked };
+}
+
+const marker = (rule: string) => `[REDACTED:${rule}]`;
+
+/** Replaces the values in one go, the longest first, so a marker is never searched. */
+function replaceValues(text: string, values: ReadonlyMap<string, string>): string {
+  if (!values.size) return text;
+  const any = [...values.keys()].sort((a, b) => b.length - a.length).map((v) => v.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&"));
+  return text.replace(new RegExp(any.join("|"), "g"), (value) => marker(values.get(value)!));
 }
 
 /** Decodes a text file (UTF-16 with a BOM, UTF-8 otherwise), or null for binary data. */

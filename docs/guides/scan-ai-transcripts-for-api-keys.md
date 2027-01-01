@@ -24,7 +24,8 @@ agents keep sessions? Run `npx @vefkhq/vefkit doctor --sessions`.
 
 Rotate it at the provider first; the report links to the page for many
 providers. Deleting the transcript does not make an exposed key safe again.
-vefkit does not edit or redact transcripts.
+vefkit never edits the transcripts themselves. Its archive can hold pages with
+the values masked: see `onSecret` in the README.
 
 ## What it does not do
 

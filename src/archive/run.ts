@@ -143,6 +143,12 @@ function printPlans(log: Logger, report: Logger, plans: readonly SourcePlan[], v
       for (const s of plan.skipped) log(`    ! ${printablePath(redactText(`${plan.source.to}/${s.rel}`))}  (${redactText(s.reason)})`);
     }
     printCoverage(log, report, plan, verbose);
+    if (plan.redacted) {
+      const values = plan.redacted.reduce((n, page) => n + Object.values(page.rules).reduce((a, b) => a + b, 0), 0);
+      report(`! Masked ${plural(values, "secret")} in ${plural(plan.redacted.length, "session page")}. The original transcript still has the value: rotate it if it is real.`);
+      printList(report, "!", plan.redacted.map(({ rel, rules }) =>
+        `${rel}  (${Object.entries(rules).map(([rule, count]) => `${count} ${rule}`).join(", ")})`), verbose);
+    }
   }
 }
 
@@ -204,6 +210,7 @@ function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): v
     log(`    - in an ordinary note, put "vefkit-allow" on a false-positive line; markers inside session transcripts are ignored.`);
     const excludes = sessionExcludes(result);
     if (excludes.length) {
+      log(`  To archive these sessions with the values masked, set "onSecret": "redact" on their source.`);
       log(`  To archive the other sessions now, add ${excludes.length === 1 ? "this line" : "these lines"} to "archive.exclude":`);
       excludes.forEach((line, i) => log(`    ${printablePath(redactText(JSON.stringify(line)))}${i < excludes.length - 1 ? "," : ""}`));
     }
@@ -364,7 +371,7 @@ function* archiveSteps(
         }
       }
     }
-    const plans = planArchive(config);
+    const plans = planArchive(config, buildSecretRules(options.secrets));
     return yield* archiveRepo(config, options, log, plans, pulled, report);
   } finally {
     lock?.release();
