@@ -112,6 +112,10 @@ release notes can credit its author.
 
 ### Fixed
 
+- Claude Code sessions: the prompt of a scheduled task and a message from another
+  session are shown under their own headings, `!command` under `## Command`, and
+  editor notes, side-session events and "Request interrupted" are left out. They
+  were shown as typed by the user. Existing pages change on the next run.
 - Codex sessions: text that Codex writes as a user message (hook texts, internal
   and external context, plugin recommendations, older warnings) and the tags
   with the local path around an attached image are no longer shown as typed by

@@ -277,8 +277,10 @@ Git checks out CRLF files. Unchanged pages keep their modification times.
 
 This mode reads JSONL without a `!*.jsonl` rule. Explicit exclusions still
 apply. It writes only Markdown. It keeps conversation text, tool names and
-result excerpts with an omission count. It shows a slash command as one line under `## Command`, and skips local
-command output, background task notices, setup messages, injected
+result excerpts with an omission count. It shows a slash command as one line under `## Command`, and a
+`!command` the same way. The prompt of a scheduled task and a message from another
+session have their own headings, because nobody typed them there. It skips local
+command output, background task notices, editor notes, setup messages, injected
 `<system-reminder>` blocks, compaction summaries, reasoning, tool inputs,
 images, subagents and workflow journals.
 

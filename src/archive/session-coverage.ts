@@ -29,7 +29,8 @@ function* turns(page: Buffer) {
     const end = text.indexOf("\n## ", start + 1);
     const section = text.slice(start + 1, end === -1 ? undefined : end);
     start = end;
-    const user = section.startsWith("## User\n\n");
+    // the prompt of a scheduled task starts a session the way a typed one does
+    const user = section.startsWith("## User\n\n") || section.startsWith("## Scheduled task\n\n");
     if (!user && !section.startsWith("## Assistant\n\n")) continue;
     const note = section.search(/\n\n\S/);
     const body = (note === -1 ? section : section.slice(0, note)).trimEnd();

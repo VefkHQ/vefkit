@@ -38,6 +38,9 @@ export function* sessionRecords(lines: Iterable<string>): Generator<unknown> {
   }
 }
 
+export type PageHeading =
+  "User" | "Assistant" | "Tool" | "Tool result" | "Command" | "Scheduled task" | "Message from another session";
+
 /** Only explicitly selected text enters the page, regardless of the input format. */
 export class SessionPage {
   private readonly sections: string[] = [];
@@ -55,7 +58,7 @@ export class SessionPage {
     if (Number.isFinite(date.getTime())) this.date = date.toISOString();
   }
 
-  append(heading: "User" | "Assistant" | "Tool" | "Tool result" | "Command", text: string, note = ""): void {
+  append(heading: PageHeading, text: string, note = ""): void {
     if (!text.trim() && !note) return;
     // Indented code keeps pasted Markdown, including arbitrary fences, inert.
     const body = text ? "    " + text.replace(/\r\n?|\n/g, "\n    ") + "\n\n" : "";

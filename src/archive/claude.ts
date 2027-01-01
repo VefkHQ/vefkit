@@ -1,4 +1,4 @@
-import { isRecord, SessionPage, sessionHeaders, sessionRecords, SessionSkip } from "./session-page.js";
+import { isRecord, type PageHeading, SessionPage, sessionHeaders, sessionRecords, SessionSkip } from "./session-page.js";
 import { closeSync, openSync, readSync } from "node:fs";
 import { markdownLabel, relativeLink } from "./markdown.js";
 
@@ -80,7 +80,12 @@ function withoutReminders(text: string): string {
 }
 
 const COMMAND_TAGS = ["command-name", "command-message", "command-args"];
-const NOTICE_TAGS = ["local-command-stdout", "local-command-stderr", "local-command-caveat", "task-notification"];
+const NOTICE_TAGS = ["local-command-stdout", "local-command-stderr", "local-command-caveat", "task-notification", "side-sessions-event", "ide_opened_file", "ide_selection"];
+// `!command` typed at the prompt, with what it printed
+const SHELL_TAGS = ["bash-input", "bash-stdout", "bash-stderr"];
+const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/;
+// One block with attributes around text that is worth keeping, but that the person did not type here.
+const SENT = /^<(scheduled-task|cross-session-message)((?: [\w-]{1,40}="[^"]{0,1000}")*)>/;
 
 /**
  * Reads a message that consists of nothing but closed `<tag>…</tag>` blocks
@@ -108,14 +113,29 @@ function onlyBlocks(text: string, tags: readonly string[]): Map<string, string> 
 /**
  * Claude Code writes slash commands, local command output and background task
  * notices as user records. None of them is something the user typed as a
- * prompt: a command becomes one line under its own heading, the rest is left out.
+ * prompt: a command becomes one line under its own heading, the prompt of a
+ * scheduled task and a message from another session get theirs, the rest is left out.
  */
-function harnessRecord(text: string): { command: string } | "skip" | null {
+function harnessRecord(text: string): { heading: PageHeading; text: string } | "skip" | null {
   const command = onlyBlocks(text, COMMAND_TAGS);
   if (command?.has("command-name")) {
     const name = command.get("command-name")!.trim();
     const args = (command.get("command-args") ?? "").trim().replace(/\s+/g, " ");
-    return { command: args ? `${name} ${args}` : name };
+    return { heading: "Command", text: args ? `${name} ${args}` : name };
+  }
+  const shell = onlyBlocks(text, SHELL_TAGS)?.get("bash-input")?.trim();
+  if (shell) return { heading: "Command", text: `! ${shell}` };
+  const block = text.trim();
+  if (INTERRUPTED.test(block)) return "skip";
+  const sent = SENT.exec(block);
+  // the closing tag has to be the end of the message: text after it was typed
+  if (sent && block.indexOf(`</${sent[1]}>`) === block.length - sent[1]!.length - 3) {
+    const name = / (?:from-)?name="([^"]+)"/.exec(sent[2]!)?.[1];
+    const body = block.slice(sent[0].length, -(sent[1]!.length + 3)).trim();
+    return {
+      heading: sent[1] === "scheduled-task" ? "Scheduled task" : "Message from another session",
+      text: name ? `${name}\n\n${body}` : body,
+    };
   }
   return onlyBlocks(text, NOTICE_TAGS) ? "skip" : null;
 }
@@ -129,13 +149,15 @@ export function renderSession(lines: Iterable<string>, maxBytes: number, toolRes
     if (typeof row.timestamp === "string") page.start(row.timestamp);
     const role = row.type === "user" ? "User" : "Assistant";
     const content = row.message.content;
+    const synthetic = row.message.model === "<synthetic>";
     const say = (raw: string) => {
-      if (role !== "User") return page.append(role, raw);
+      // Claude Code writes this reply itself when a turn needs no answer
+      if (role !== "User") return synthetic && raw === "No response requested." ? undefined : page.append(role, raw);
       const text = withoutReminders(raw);
       const harness = harnessRecord(text);
       if (harness === "skip") return;
       // its own heading, so a session that starts with /clear is not titled "/clear" in the index
-      if (harness) return page.append("Command", harness.command);
+      if (harness) return page.append(harness.heading, harness.text);
       page.append(role, text);
     };
     if (typeof content === "string") say(content);
@@ -170,7 +192,8 @@ export function sessionEntry(name: string, content: Buffer, header = sessionHead
   const text = content.toString("utf8");
   const start = text.slice(header.length, header.length + 24);
   const date = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(start) ? start : "Undated";
-  const prompt = /^## User\n\n(?:    [ \t]*\n)*    (.+)$/m.exec(text)?.[1]?.trim() || "Untitled session";
+  const first = (heading: string) => new RegExp(`^## ${heading}\\n\\n(?:    [ \\t]*\\n)*    (.+)$`, "m").exec(text)?.[1]?.trim();
+  const prompt = first("User") || first("Scheduled task") || "Untitled session";
   return { name, date, title: [...prompt.slice(0, 240)].slice(0, 120).join(""), size: content.length };
 }
 

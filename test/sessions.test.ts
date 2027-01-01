@@ -88,6 +88,44 @@ test("slash commands become one line, command output and task notices are left o
   assert.throws(() => renderSession([user("<local-command-stdout>ok</local-command-stdout>")], 4096), /no supported/);
 });
 
+test("what Claude Code or another session wrote is not shown as typed by the user", () => {
+  const task = '<scheduled-task name="weekly-report" file="/home/demo/hidden.md">\nWrite the report for <week>.\n</scheduled-task>';
+  const synthetic = JSON.stringify({ type: "assistant", message: { model: "<synthetic>", content: [{ type: "text", text: "No response requested." }] } });
+  const page = renderSession([
+    user(task),
+    user("<side-sessions-event>\nhidden\n</side-sessions-event>"),
+    user("[Request interrupted by user]"),
+    user("[Request interrupted by user for tool use]"),
+    synthetic,
+    JSON.stringify({ type: "user", message: { content: [
+      { type: "text", text: "<ide_opened_file>hidden</ide_opened_file>" }, { type: "text", text: "Explain this file" },
+    ] } }),
+    user('<cross-session-message from="hidden-id" from-name="Docs session">\nThe page is ready.\n</cross-session-message>'),
+    user("<bash-input>git status</bash-input><bash-stdout>hidden</bash-stdout><bash-stderr></bash-stderr>"),
+  ], 4096);
+  const body = page.toString().split("\n").slice(5).filter(Boolean).map(l => l.trim());
+  assert.deepEqual(body, [
+    "## Scheduled task", "weekly-report", "", "Write the report for <week>.",
+    "## User", "Explain this file",
+    "## Message from another session", "Docs session", "", "The page is ready.",
+    "## Command", "! git status",
+  ]);
+  assert.equal(sessionEntry("a.md", page).title, "Explain this file");
+  assert.equal(sessionEntry("a.md", renderSession([user(task)], 4096)).title, "weekly-report");
+
+  // typed by a person: text after the block, a mention, an unclosed tag, the same words from the model
+  for (const typed of [task + " and then my question", "[Request interrupted by user] what does this mean?",
+    "<scheduled-task name=\"a\"> is the tag", "<bash-input>git status", "<bash-stdout>x</bash-stdout> why?"]) {
+    assert.match(renderSession([user(typed)], 4096).toString(), /^## User$/m, typed);
+  }
+  const reply = JSON.stringify({ type: "assistant", message: { model: "m", content: [{ type: "text", text: "No response requested." }] } });
+  assert.match(renderSession([reply], 4096).toString(), /No response requested/);
+  const started = Date.now();
+  renderSession([user('<scheduled-task name="a">' + "</scheduled-task>".repeat(200_000) + "x")], 8 * 1024 * 1024);
+  renderSession([user("<scheduled-task" + ' a="b"'.repeat(200_000))], 8 * 1024 * 1024);
+  assert.ok(Date.now() - started < 2000);
+});
+
 test("pasted markup stays inside code and cannot create links in the index", () => {
   const page = renderSession([user("[link](elsewhere) | <tag>\r\n~~~\n## User")], 4096);
   assert.match(page.toString(), /\n    ~~~\n    ## User/);
