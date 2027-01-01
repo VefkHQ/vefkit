@@ -7,7 +7,8 @@ import { test, type TestContext } from "node:test";
 import { runArchive } from "../src/archive/run.js";
 import { SessionPage, SessionSkip } from "../src/archive/session-page.js";
 import { recordSession, sessionCoverage } from "../src/archive/session-coverage.js";
-import { MAX_EXPORT_BYTES, readExport, renderAntigravity, renderMuse, renderOpenCode } from "../src/archive/transcripts.js";
+import { typedInClaude } from "../src/archive/claude.js";
+import { MAX_EXPORT_BYTES, readExport, renderAntigravity, renderMuse, renderOpenCode, typedInCodex } from "../src/archive/transcripts.js";
 import { parseArchiveConfig } from "../src/config.js";
 
 const prompt = "Which trees grow here?";
@@ -362,6 +363,30 @@ test("rewrite warnings separate exclusions and skip details from the bounded pag
     assert.equal(after.some(s => s.includes("more (use --verbose)")), !verbose);
     assert.doesNotMatch(after.join("\n"), /broken\.json|ignored\.md|excluded:/);
   }
+});
+
+test("a page that only loses text the agent wrote is not reported as rewritten", () => {
+  const page = (...turns: [string, string][]) => Buffer.from(turns.map(([heading, text]) =>
+    `\n## ${heading}\n\n    ${text.replaceAll("\n", "\n    ")}\n`).join(""));
+  const rewritten = (old: Buffer, now: Buffer, typed: (text: string) => string) => {
+    const coverage = sessionCoverage(1);
+    recordSession(coverage, "a.md", now, old, typed);
+    return coverage.rewritten.length;
+  };
+  const task = '<scheduled-task name="weekly" file="/a.md">\nWrite it\n</scheduled-task>';
+  const old = page(["User", task], ["Assistant", "Done."], ["User", "[Request interrupted by user]"],
+    ["Assistant", "No response requested."], ["User", "Hello"], ["Assistant", "Hi"]);
+  const now = page(["Scheduled task", "weekly\n\nWrite it"], ["Assistant", "Done."], ["User", "Hello"], ["Assistant", "Hi"]);
+  assert.equal(rewritten(old, now, typedInClaude), 0);
+  assert.equal(rewritten(now, now, typedInClaude), 0);
+  // what was typed or answered still counts
+  assert.equal(rewritten(old, page(["Scheduled task", "weekly\n\nWrite it"], ["User", "Hello"], ["Assistant", "Hi"]), typedInClaude), 1);
+  assert.equal(rewritten(old, page(["Scheduled task", "weekly\n\nWrite it"], ["Assistant", "Done."], ["Assistant", "Hi"]), typedInClaude), 1);
+  assert.equal(rewritten(old, page(["Scheduled task", "weekly\n\nWrite it"], ["Assistant", "Done."], ["User", "Hello"]), typedInClaude), 1);
+
+  const image = page(["User", '<image name=[Image #1] path="/a.png">\n</image>\nWhat is this?'], ["User", "<goal_context>x</goal_context>"], ["Assistant", "A cat"]);
+  assert.equal(rewritten(image, page(["User", "What is this?"], ["Assistant", "A cat"]), typedInCodex), 0);
+  assert.equal(rewritten(image, page(["User", "What is that?"], ["Assistant", "A cat"]), typedInCodex), 1);
 });
 
 test("removing the final answer warns even when the remaining messages match", t => {

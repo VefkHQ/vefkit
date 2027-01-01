@@ -140,6 +140,9 @@ function harnessRecord(text: string): { heading: PageHeading; text: string } | "
   return onlyBlocks(text, NOTICE_TAGS) ? "skip" : null;
 }
 
+/** The text of a user turn on a page, or "" when Claude Code or another session wrote it. */
+export const typedInClaude = (text: string) => (harnessRecord(text) ? "" : text);
+
 /** Pure conversion. Only explicitly supported content blocks enter the document. */
 export function renderSession(lines: Iterable<string>, maxBytes: number, toolResultLines = 20): Buffer {
   const page = new SessionPage("claude-code", maxBytes);

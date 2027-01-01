@@ -41,16 +41,34 @@ function* turns(page: Buffer) {
   }
 }
 
-function* messages(page: Buffer) {
-  for (const turn of turns(page)) if (turn.message) yield turn;
+/** What a person typed, out of the text of a user turn; "" when the agent wrote all of it. */
+export type TypedText = (text: string) => string;
+
+/**
+ * The part of a turn that is compared. Earlier versions showed text that the agent
+ * wrote as typed by the user; a page without it has not lost a message.
+ */
+function compared({ user, message }: { user: boolean; message: string }, typed: TypedText): string {
+  if (message === "## Assistant\n\n    No response requested.") return "";
+  if (!user) return message;
+  if (message.startsWith("## Scheduled task\n")) return "";
+  const text = typed(message.slice(message.indexOf("\n\n") + 2).replace(/^ {4}/gm, "")).trim();
+  return text && "## User\n\n" + text;
+}
+
+function* messages(page: Buffer, typed: TypedText) {
+  for (const turn of turns(page)) {
+    const message = compared(turn, typed);
+    if (message) yield { message, omittedRequest: turn.omittedRequest };
+  }
 }
 
 /** Compaction can remove early turns even as a file grows. Compare the old
  * conversation against the new prefix without storing a second message list. */
 export function recordSession(
-  coverage: SessionCoverage, rel: string, page: Buffer, previous?: Buffer,
+  coverage: SessionCoverage, rel: string, page: Buffer, previous?: Buffer, typed: TypedText = (text) => text,
 ): void {
-  const prior = previous && messages(previous);
+  const prior = previous && messages(previous, typed);
   let comparing = !!prior;
   let changed = false;
   let prompt = false;
@@ -61,10 +79,11 @@ export function recordSession(
     if (!message) continue;
     if (user) prompt = true;
     else if (prompt && !omittedRequest) reply = true;
-    if (prior && comparing) {
+    const now = prior && comparing ? compared({ user, message }, typed) : "";
+    if (prior && now) {
       const old = prior.next();
       if (old.done) comparing = false;
-      else if (old.value.message !== message || old.value.omittedRequest !== omittedRequest) {
+      else if (old.value.message !== now || old.value.omittedRequest !== omittedRequest) {
         changed = true;
         comparing = false;
       }

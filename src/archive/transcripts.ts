@@ -192,6 +192,12 @@ const codexHarnessText = (text: string) => {
     || CODEX_CONTEXT.some(pattern => pattern.test(t)) || CODEX_MEDIA_TAG.test(t);
 };
 
+/** The text of a user turn on a page without what Codex wrote; the parts of a message are joined by line breaks. */
+export function typedInCodex(text: string): string {
+  const rest = text.split("\n").filter(line => !CODEX_MEDIA_TAG.test(line.trim())).join("\n");
+  return codexHarnessText(rest) ? "" : rest;
+}
+
 const CODEX_TOOL_CALLS = new Set([
   "function_call", "custom_tool_call", "tool_search_call", "local_shell_call", "web_search_call", "image_generation_call",
 ]);

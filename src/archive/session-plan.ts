@@ -3,12 +3,12 @@ import path from "node:path";
 import type { ArchiveConfig } from "../config.js";
 import { generatedMarkdown } from "./markdown.js";
 import {
-  MAX_SESSION_BYTES, renderIndex, renderSession, sessionEntry, sessionLines, type SessionEntry,
+  MAX_SESSION_BYTES, renderIndex, renderSession, sessionEntry, sessionLines, typedInClaude, type SessionEntry,
 } from "./claude.js";
 import { renderGemini } from "./gemini.js";
 import { recordSession, sessionCoverage } from "./session-coverage.js";
 import { sessionHeaders, sessionRecords, SessionSkip } from "./session-page.js";
-import { readExport, renderAntigravity, renderCodex, renderMuse, renderOpenCode } from "./transcripts.js";
+import { readExport, renderAntigravity, renderCodex, renderMuse, renderOpenCode, typedInCodex } from "./transcripts.js";
 import type { SourcePlan } from "./sync.js";
 
 export interface SessionInput {
@@ -41,6 +41,7 @@ export function planSessions(
       default: return renderSession(sessionLines(abs), max, source.toolResultLines);
     }
   };
+  const typed = { "claude-code": typedInClaude, codex: typedInCodex }[source.sessionFormat as string];
   const projects = new Map<string, SessionEntry[]>();
   const pending = new Set(existing);
   const retain = new Set<string>();
@@ -83,7 +84,7 @@ export function planSessions(
       if (size > MAX_SESSION_BYTES) throw new SessionSkip("session exceeds 1 GiB");
       const content = render(input);
       const previous = schedule(output, content, headers.page);
-      recordSession(coverage, source.to + "/" + output, content, previous);
+      recordSession(coverage, source.to + "/" + output, content, previous, typed);
       addEntry(output, content);
     } catch (err) {
       if (!(err instanceof SessionSkip)) throw err;
