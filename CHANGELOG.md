@@ -31,6 +31,9 @@ release notes can credit its author.
 - Secret scan: text inside a JSON string is also read without its escapes, so
   `\"password\": \"…\"` in a session transcript is found (closes #133). First
   written for `.json` and `.jsonl` in #160 by @AmmarJamil23; it now covers every file.
+- Secret scan: a finding in a `.tar` or `.tar.gz` names the file inside and its
+  line there (`in/notes.md line 3`; `member` in JSON), and a clean archive counts
+  as scanned. Before, the line was counted over the whole archive (closes #304).
 - Secret scan: a token that Word, PowerPoint or Excel splits over several text
   runs, for example because half of it is bold, is found (closes #291).
 - Secret scan: of a gzip file, or a file in a ZIP container, that is corrupt or

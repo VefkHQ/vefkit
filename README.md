@@ -724,6 +724,12 @@ binary file only the readable bytes are checked: a token stored as plain text in
 it still blocks the run, but compressed or encoded content is not opened. If such
 a file may contain credentials, add it to `archive.exclude`.
 
+A tar archive, as it is (`.tar`) or in a gzip (`.tar.gz`, `.tgz`), is read file by
+file, and a finding names the file inside: `in/notes.md line 3`. It is recognised
+by its content, not by its name. File names, records and anything that is not
+part of a file are checked too. An archive that is cut off or damaged, holds a
+sparse file, more than 50,000 entries or another archive is listed as not fully checked.
+
 ZIP containers are opened in memory the same way: `.docx`, `.xlsx`, `.pptx`,
 `.odt`, `.epub` and plain `.zip` (`*.zip` is excluded by default, so it is
 scanned only when you name it or re-include it). A finding names the file
@@ -1320,8 +1326,8 @@ vefkit archive --dry-run --format json | jq '.status'
   `archivePath` is where it would land in the archive. `line` is 1-based, and
   `0` when the secret is in a file or folder name (the name is masked) or in a
   `permissions.allow` entry; in the latter case `entry` names the key path. For
-  a finding in a ZIP container such as a `.docx`, `member` names the file inside
-  it and `line` is a line of that file.
+  a finding in a ZIP container such as a `.docx`, or in a tar archive, `member`
+  names the file inside it and `line` is a line of that file.
 - `allowed` lists the files that skipped the scan through `archive.allowSecrets`.
 - `unscanned` lists files archived without a readable scan, with the reason.
 - `commit` is `{ "hash": "…", "message": "…" }` after a commit and `null`

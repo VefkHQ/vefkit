@@ -247,6 +247,14 @@ test("scanFile reads gzip, reports binary and oversized gzip as unscanned", () =
   assert.deepEqual(scanFile(Buffer.from([0x89, 0x50, 0x00, 0x01]), 1 << 20), { findings: [], suppressed: 0, unscanned: "binary" });
 });
 
+test("in a binary file, filler between two words keeps them apart, and UTF-16 and UTF-32 text stays readable", () => {
+  const token = samples["github-token"]!;
+  const rulesIn = (buf: Uint8Array) => scanFile(buf, 1 << 20).findings.map((f) => f.rule);
+  assert.deepEqual(rulesIn(Buffer.from(`name00${"\0".repeat(12)}${token}${"\0".repeat(4)}next`)), ["github-token"]);
+  assert.deepEqual(rulesIn(Buffer.from(` ${token} `, "utf16le")), ["github-token"]);
+  assert.deepEqual(rulesIn(Buffer.from([...` ${token} `].join("\0\0\0") + "\0\0\0")), ["github-token"]);
+});
+
 test("the first part of a gzip that is over the limit, cut off or damaged is scanned", () => {
   const token = samples["github-token"]!;
   const filler = Array.from({ length: 20_000 }, (_, i) => `line ${i} ${(i * 7919) % 10007}`).join("\n");

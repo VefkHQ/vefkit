@@ -53,7 +53,7 @@ export interface ArchiveResult {
   secrets: FileFindings[];
   /** repo-relative paths that skipped the secret scan (`archive.allowSecrets`) */
   allowed: string[];
-  /** files archived without a readable scan (binary, not UTF-8 text, or gzip or ZIP not read in full), with the reason */
+  /** files archived without a readable scan (binary, not UTF-8 text, or gzip, tar or ZIP not read in full), with the reason */
   unscanned: { rel: string; reason: string }[];
   /** findings dropped by the built-in sample filter or `secrets.allowPatterns` in the final scan */
   suppressed: number;
@@ -457,7 +457,7 @@ function* archiveRepo(
     printList(log, "!", result.allowed, options.verbose ?? false);
   }
   if (result.unscanned.length) {
-    log(`! ${plural(result.unscanned.length, "file")} archived without a full secret scan (binary, not UTF-8 text, base64 values over the decode limit, or gzip or ZIP that could not be read in full):`);
+    log(`! ${plural(result.unscanned.length, "file")} archived without a full secret scan (binary, not UTF-8 text, base64 values over the decode limit, or gzip, tar or ZIP that could not be read in full):`);
     printList(log, "!", result.unscanned.map((u) => u.rel), options.verbose ?? false);
   }
   const preview = result.secrets.length ? undefined : index?.render(true);

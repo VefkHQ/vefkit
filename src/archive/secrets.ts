@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { TextDecoder } from "node:util";
 import { base64Texts, DEFAULT_DECODE_DEPTH, newDecodeBudget, wrappedBase64, type DecodeBudget } from "./base64.js";
 import { isOfficeText, officeText } from "./office-text.js";
+import { isTar, readTar } from "./tar.js";
 import { unpack } from "./unpack.js";
 import { isZip, readZip } from "./zip.js";
 import { printable } from "../printable.js";
@@ -45,7 +46,7 @@ export interface SecretFinding {
    * When set, reports show this instead of a file line number.
    */
   entry?: string;
-  /** name of the file inside a ZIP container (e.g. `word/document.xml`); `line` is then a line of that file */
+  /** name of the file inside a ZIP container or a tar archive (e.g. `word/document.xml`); `line` is then a line of that file */
   member?: string;
 }
 
@@ -882,7 +883,8 @@ export interface FileScan {
 /**
  * Scans the bytes of one file to be archived. Gzip and ZIP (which includes
  * .docx and .xlsx) are opened in memory first, up to `maxBytes` of output, so a
- * compressed note is scanned like a plain one. Only one level is opened. Of a
+ * compressed note is scanned like a plain one. Of a tar archive, as it is or in
+ * a gzip, each file is scanned on its own. Only one level is opened. Of a
  * file that is corrupt or over the size limit once decompressed the first part
  * is scanned. Such a file, and a binary one, is reported as unscanned instead
  * of passing silently.
@@ -903,40 +905,59 @@ export function scanFile(
     if (problem) partly = `gzip file not fully checked: ${problem === "corrupt" ? "corrupt" : "larger than the size limit once unpacked"}`;
   }
   const budget = newDecodeBudget(decodeDepth);
+  if (isTar(content)) {
+    const entries: ContainerEntry[] = [];
+    const { problems, rest } = readTar(content, (entry) => entries.push(entry));
+    const scan = scanEntries("tar", scanContent(rest, honorMarkers, rules, budget), (onEntry) => {
+      entries.forEach(onEntry);
+      return problems;
+    });
+    // the part of a gzip that could be unpacked ends in the middle of an entry
+    return partly ? { ...scan, unscanned: partly } : scan;
+  }
   const outer = scanContent(content, honorMarkers, rules, budget);
   if (partly) return { ...outer, unscanned: partly };
   // a ZIP inside a gzip is a second level, which stays closed
   if (content !== buf || !isZip(content)) return outer;
+  return scanEntries("ZIP", outer, (onEntry) => readZip(content, maxBytes, onEntry));
 
-  const findings: SecretFinding[] = [];
-  let suppressed = outer.suppressed;
-  let text = false;
-  let nested = false;
-  let limited = false;
-  const key = (f: SecretFinding) => `${f.rule}\0${f.digest}`;
-  const problems: string[] = [
-    ...readZip(content, maxBytes, ({ name, data }) => {
-      if (isZip(data) || isGzip(data)) nested = true;
-      const inner = scanContent(data, honorMarkers, rules, budget);
-      if (inner.unscanned !== "binary") text = true;
-      const joined = isOfficeText(name) ? scanOfficeText(data, honorMarkers, rules, decodeDepth) : null;
-      if (joined?.unscanned) limited = true;
-      // both read the same text, so neither the counts nor the findings are added up
-      suppressed += Math.max(inner.suppressed, joined?.suppressed ?? 0);
-      const known = new Set(inner.findings.map(key));
-      const found = [...inner.findings, ...(joined?.findings.filter((f) => !known.has(key(f))) ?? [])];
-      for (const finding of found) findings.push({ ...finding, member: name });
-    }),
-  ];
-  if (nested) problems.push("another archive inside");
-  if (budget.truncated || limited) problems.push(BASE64_LIMIT_REASON);
-  // An entry stored without compression was already found in the raw bytes: name its place once.
-  const inside = new Set(findings.map(key));
-  return {
-    findings: [...outer.findings.filter((f) => !inside.has(key(f))), ...findings],
-    suppressed,
-    unscanned: problems.length ? `ZIP file not fully checked: ${problems.join(", ")}` : text ? null : "binary",
-  };
+  /** Adds the findings in the files of a container to those in its raw bytes. */
+  function scanEntries(format: string, outer: FileScan, read: (onEntry: (entry: ContainerEntry) => void) => Iterable<string>): FileScan {
+    const findings: SecretFinding[] = [];
+    let suppressed = outer.suppressed;
+    let text = false;
+    let nested = false;
+    let limited = false;
+    const key = (f: SecretFinding) => `${f.rule}\0${f.digest}`;
+    const problems: string[] = [
+      ...read(({ name, data }) => {
+        if (isZip(data) || isGzip(data)) nested = true;
+        const inner = scanContent(data, honorMarkers, rules, budget);
+        if (inner.unscanned !== "binary") text = true;
+        const joined = isOfficeText(name) ? scanOfficeText(data, honorMarkers, rules, decodeDepth) : null;
+        if (joined?.unscanned) limited = true;
+        // both read the same text, so neither the counts nor the findings are added up
+        suppressed += Math.max(inner.suppressed, joined?.suppressed ?? 0);
+        const known = new Set(inner.findings.map(key));
+        const found = [...inner.findings, ...(joined?.findings.filter((f) => !known.has(key(f))) ?? [])];
+        for (const finding of found) findings.push({ ...finding, member: name });
+      }),
+    ];
+    if (nested) problems.push("another archive inside");
+    if (budget.truncated || limited) problems.push(BASE64_LIMIT_REASON);
+    // An entry stored without compression was already found in the raw bytes: name its place once.
+    const inside = new Set(findings.map(key));
+    return {
+      findings: [...outer.findings.filter((f) => !inside.has(key(f))), ...findings],
+      suppressed,
+      unscanned: problems.length ? `${format} file not fully checked: ${problems.join(", ")}` : text ? null : "binary",
+    };
+  }
+}
+
+interface ContainerEntry {
+  name: string;
+  data: Uint8Array;
 }
 
 const isGzip = (buf: Uint8Array) => buf[0] === 0x1f && buf[1] === 0x8b;
@@ -963,10 +984,11 @@ function scanContent(content: Uint8Array, honorMarkers: boolean, rules: readonly
   const text = decodeText(content);
   // One NUL byte must not switch the scan off. Token formats are ASCII, so
   // read the bytes as Latin-1 and drop the NULs, which also turns UTF-16
-  // text without a BOM back into readable lines. The file still counts as
-  // not fully scanned.
+  // text without a BOM back into readable lines. Four or more in a row are
+  // filler (UTF-32 has three): what stands on either side is not one word. The
+  // file still counts as not fully scanned.
   if (text === null) {
-    const readable = Buffer.from(content).toString("latin1").replaceAll("\0", "");
+    const readable = Buffer.from(content).toString("latin1").replace(/\0{4,}/g, " ").replaceAll("\0", "");
     return done(scanLines(readable, rules, honorMarkers, budget), "binary");
   }
   // Text in another encoding (Latin-1, Windows-1252) decodes to replacement
