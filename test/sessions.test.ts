@@ -317,6 +317,21 @@ test("allow markers inside a transcript do not accept a finding in the generated
   assert.equal(scanText("key " + fake + " vefkit-allow", undefined, false).length, 1);
 });
 
+test("a blocked run ends with the exclude lines that let the other sessions through", t => {
+  const fake = "ghp" + "_" + "b9HgK8am3vx2".repeat(3);
+  const { config, run, lines, garden, dest } = setup(t);
+  writeFileSync(path.join(garden, "third.jsonl"), user("first") + "\n" + user(fake));
+  writeFileSync(path.join(garden, "fourth.jsonl"), user("second") + "\n" + user(fake));
+  assert.equal(run().status, "blocked");
+  const start = lines.findIndex(line => line.includes('these lines to "archive.exclude"'));
+  const exclude = JSON.parse(`[${lines.slice(start + 1).join("")}]`) as string[];
+  assert.deepEqual([...exclude].sort(), ["fourth.jsonl", "third.jsonl"]);
+  config.exclude = [...config.exclude, ...exclude];
+  assert.equal(run().status, "committed");
+  assert.ok(!existsSync(path.join(dest, "third.session.md")));
+  assert.ok(readdirSync(dest).some(name => name.endsWith(".session.md")));
+});
+
 test("incomplete and oversized live sessions retain their last good page and index", t => {
   const { config, run, garden, dest } = setup(t);
   config.maxFileSize = 1024;

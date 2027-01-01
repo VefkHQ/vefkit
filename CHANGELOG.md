@@ -37,6 +37,9 @@ release notes can credit its author.
 - `vefkit lint` checks Cursor's `.cursor/mcp.json` with the `mcp/` rules that hold
   there: broken JSON, wrong fields, hard-coded credentials, packages without a
   version, plain `http://` servers, a home folder given to a filesystem server.
+- A run blocked by findings in session pages ends with the `archive.exclude` lines
+  that leave those sessions out, ready to paste.
+- Secret scan: `grafana-token` also finds Grafana Cloud access policy tokens (`glc_`).
 - Secret scan: `gitlab-token` finds every token prefix GitLab documents (deploy,
   runner, job, trigger, feed, agent and more), `slack-token` app-level and rotating
   tokens, `slack-webhook` the addresses that start a workflow, `cloudflare-token`

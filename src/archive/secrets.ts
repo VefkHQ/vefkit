@@ -289,10 +289,11 @@ export const SECRET_RULES: readonly SecretRule[] = [
     },
     {
     // Grafana service account tokens: 32 alphanumeric characters and an 8-character lowercase CRC32 checksum.
+    // Grafana Cloud access policy tokens: glc_ and Base64 (https://grafana.com/docs/grafana-cloud/developer-resources/api-reference/cloud-api/).
     id: "grafana-token",
-    description: "Grafana service account token",
-    regex: /\bglsa_[A-Za-z0-9]{32}_[0-9a-f]{8}\b/g,
-    previewPrefix: "glsa_",
+    description: "Grafana token",
+    regex: /\b(?:glsa_[A-Za-z0-9]{32}_[0-9a-f]{8}\b|glc_(?=[A-Za-z+/]{0,400}\d)[A-Za-z0-9+/]{32,400}={0,2}(?![A-Za-z0-9+/_-]))/g,
+    previewPrefix: "gl",
     rotate: "https://grafana.com/docs/grafana/latest/administration/service-accounts/",
   },
   {

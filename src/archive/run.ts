@@ -146,6 +146,23 @@ function printPlans(log: Logger, report: Logger, plans: readonly SourcePlan[], v
   }
 }
 
+/**
+ * The `archive.exclude` lines that leave out the sessions with a finding. The
+ * report names the page, but what has to be excluded is the file it was made from.
+ */
+function sessionExcludes(result: ArchiveResult): string[] {
+  const lines = new Set<string>();
+  for (const { rel } of result.secrets) {
+    const source = result.plans.find((p) => p.source.sessions && rel.startsWith(p.source.to + "/"))?.source;
+    const name = /([^/]+)\.session\.md$/.exec(rel)?.[1];
+    if (!source || !name) continue;
+    const format = source.sessionFormat ?? "claude-code";
+    // an Antigravity page is named after the folder of its conversation; Gemini CLI has written both endings
+    lines.add(name + (format === "antigravity" ? "/" : format === "gemini" ? ".json*" : format === "opencode" || format === "muse" ? ".json" : ".jsonl"));
+  }
+  return [...lines];
+}
+
 function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): void {
   const { secrets } = result;
   const total = secrets.reduce((n, f) => n + f.findings.length, 0);
@@ -185,6 +202,11 @@ function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): v
     log(`    - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.`);
   } else {
     log(`    - in an ordinary note, put "vefkit-allow" on a false-positive line; markers inside session transcripts are ignored.`);
+    const excludes = sessionExcludes(result);
+    if (excludes.length) {
+      log(`  To archive the other sessions now, add ${excludes.length === 1 ? "this line" : "these lines"} to "archive.exclude":`);
+      excludes.forEach((line, i) => log(`    ${printablePath(redactText(JSON.stringify(line)))}${i < excludes.length - 1 ? "," : ""}`));
+    }
   }
 }
 

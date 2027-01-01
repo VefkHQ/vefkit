@@ -319,8 +319,9 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     noMatch: ["pypi" + "-" + rep(MIXED, 84), "pypi-publish-helper", UUID],
     },
   "grafana-token": {
-    match: ["glsa" + "_" + rep(MIXED, 32) + "_" + "0a1b2c3d"],
+    match: ["glsa" + "_" + rep(MIXED, 32) + "_" + "0a1b2c3d", "glc" + "_" + rep(MIXED + "+/", 90) + "="],
     noMatch: [
+      "glc" + "_" + rep(MIXED, 20), "glc_" + "x".repeat(40), "glc_create_context_for_the_window_of_the_player",
       "glsa" + "_" + rep(MIXED, 31) + "_" + "0a1b2c3d",
       "glsa" + "_" + rep(MIXED, 32) + "_" + "0a1b2c",
       UUID,
