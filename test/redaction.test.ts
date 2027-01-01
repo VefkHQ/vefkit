@@ -321,6 +321,14 @@ test("a finding path with a secret in its name is masked in text, JSON and SARIF
   }
 });
 
+test("the leak check ignores the random end of a temp folder and nothing else", () => {
+  const secret = "aB3dE5gH7jK9mN1pQ";
+  assertNoSecretInOutput("in /tmp/vefkit-custom-redaction-xjK9my/notes", secret);
+  for (const line of ["/tmp/vefkit-custom-redaction-xjK9my/jK9m.md", "/tmp/vefkit-custom-redaction-xjK9mN1y/notes", "vefkit: jK9m"]) {
+    assert.throws(() => assertNoSecretInOutput(line, secret), /leaked/);
+  }
+});
+
 test("mirror removal lines mask a secret in the removed file name", () => {
   const cases: [string, SecretsConfig | undefined][] = [
     [samples["github-token"]!.secret, undefined],
