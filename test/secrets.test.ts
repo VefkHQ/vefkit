@@ -605,3 +605,52 @@ test("an unquoted environment variable is reported once, by the most specific ru
   assert.deepEqual(scanText(`DB_PASSWORD="${rep(MIXED, 24)}"`).map((f) => f.rule), ["generic-secret"]);
   assert.deepEqual(scanText(`A_TOKEN=${rep(MIXED, 16)} B_TOKEN=${"0a1b2c3d4e5f6789"}`).map((f) => f.rule), ["env-secret", "env-secret"]);
 });
+
+/** The text as a JSON string inside a transcript line, `depth` levels deep. */
+const inTranscript = (text: string, depth = 1): string => {
+  let out = text;
+  for (let i = 0; i < depth; i++) out = JSON.stringify({ type: "tool_result", content: out });
+  return out;
+};
+
+test("a secret in JSON inside a JSON string is found, at any depth, once and on its line", () => {
+  const password = rep("zY9xW8vU7tS6rQ5p", 20);
+  const key = rep(MIXED, 24);
+  const config = JSON.stringify({ user: "app", password, api_key: key }, null, 2);
+  for (const depth of [1, 2, 3]) {
+    const findings = scanText(`{"type":"user"}\n${inTranscript(config, depth)}\n`);
+    assert.deepEqual(findings.map((f) => [f.rule, f.line, f.preview]), [
+      ["generic-secret", 2, "******** (20 chars)"],
+      ["generic-secret", 2, "******** (24 chars)"],
+    ], `depth ${depth}`);
+  }
+  // the same text on a page made from the session, and in a line that is cut short
+  assert.equal(scanText(`    ${inTranscript(config)}`).length, 2);
+  assert.equal(scanText(inTranscript(config).slice(0, -5)).length, 2);
+});
+
+test("a command after an escaped line break is read as the start of a line", () => {
+  const line = inTranscript(`echo "start"\nsshpass -p ${rep(MIXED, 12)} ssh deploy@host\n`);
+  assert.deepEqual(scanText(line).map((f) => f.rule), ["command-password"]);
+});
+
+test("a token found with and without the escapes is one finding", () => {
+  const github = samples["github-token"]!;
+  assert.deepEqual(scanText(inTranscript(JSON.stringify({ token: github }))).map((f) => f.rule), ["github-token"]);
+});
+
+test("placeholders, references and markers count inside escaped JSON too", () => {
+  for (const value of ["your_password_here", "${DB_PASSWORD_PROD}", "/run/secrets/db-password", "example-key-for-docs-1"]) {
+    assert.deepEqual(scanText(inTranscript(JSON.stringify({ password: value, api_key: value }))), [], value);
+  }
+  assert.deepEqual(scanText(`${inTranscript(JSON.stringify({ password: rep(MIXED, 20) }))} // vefkit-allow`), []);
+  // a Windows path is not a run of line breaks
+  assert.deepEqual(scanText(String.raw`{"cwd":"C:\\new\\temp\\repo","say":"\"tokens\" in C:\\new\\secrets\\readme2.md"}`), []);
+});
+
+test("a long line of escaped quotes and backslashes is read in linear time", () => {
+  const start = process.hrtime.bigint();
+  for (const line of ['\\"a\\": '.repeat(200_000), "\\".repeat(1_000_000) + '"', '\\"' + "\\".repeat(1_000_000), '\\"' + "\\\\x".repeat(300_000)]) scanText(line);
+  const ms = Number(process.hrtime.bigint() - start) / 1e6;
+  assert.ok(ms < 5_000, `took ${ms.toFixed(0)} ms`);
+});

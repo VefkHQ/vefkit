@@ -697,6 +697,19 @@ function plainForm(line: string): string {
     .replace(INVISIBLE, "");
 }
 
+/**
+ * Text inside a JSON string, as a session transcript keeps tool calls and
+ * results, without its escapes: `\"password\": \"…\"` reads as written, and `\n`
+ * starts a line. One pass over the line, for any depth of nesting, and no JSON
+ * is parsed: a transcript line can be megabytes long or cut short. A line
+ * without an escaped quote is returned as it is. The lookbehind starts each
+ * run of backslashes once, which keeps the search linear.
+ */
+function unescapeJson(line: string): string {
+  if (!line.includes('\\"')) return line;
+  return line.replace(/(?<!\\)\\+(["nrt])/g, (_, c: string) => (c === '"' ? c : c === "t" ? " " : "\n"));
+}
+
 /** Lines that one wrapped token may span. */
 const MAX_WRAP = 4;
 const WRAP_TAIL = /[\w.:/-]{8,}(?=\\?$)/;
@@ -804,6 +817,8 @@ function scanLines(
       for (const secret of [...seen]) seen.add(plainForm(secret));
       scan(plain);
     }
+    const unescaped = unescapeJson(plain);
+    if (unescaped !== plain) scan(unescaped);
     if (decode) {
       // the finding stays on this line; the decoded text is only where it was found
       const block = wrapped64?.starts.get(i);

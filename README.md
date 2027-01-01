@@ -664,6 +664,11 @@ four characters or more. The decoded text is never printed. The pairs that
 documentation uses (`user:password`, `username:password` and the `Aladdin`
 example of RFC 7617) and placeholder passwords are not findings.
 
+Text inside a JSON string is read without its escapes as well, at any depth:
+`\"password\": \"…\"` in a transcript line or on a page made from a session is the
+same finding as `"password": "…"`, and `\n` counts as a line break. The finding
+is on the line of the file.
+
 Base64 is looked into too, because a secret pasted as `echo … | base64` or a
 Kubernetes `Secret` does not show its plain text. A run of 24 or more base64
 characters (standard or URL-safe alphabet, with or without `=` padding) is

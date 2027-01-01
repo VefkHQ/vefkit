@@ -21,7 +21,6 @@ around AI-assisted work, ships on its own, and shares the same config file
 ## Next
 
 - The column of each finding ([#130](https://github.com/VefkHQ/vefkit/issues/130))
-- Assignments inside JSON-escaped strings ([#133](https://github.com/VefkHQ/vefkit/issues/133))
 - `scan`: name the file inside a `.tar.gz` ([#304](https://github.com/VefkHQ/vefkit/issues/304))
 - `lint` for more agent files: Cursor's `mcp.json` ([#303](https://github.com/VefkHQ/vefkit/issues/303)), `.claude/rules` ([#266](https://github.com/VefkHQ/vefkit/issues/266))
 - `lint`: more checks of permission rules ([#298](https://github.com/VefkHQ/vefkit/issues/298), [#299](https://github.com/VefkHQ/vefkit/issues/299), [#300](https://github.com/VefkHQ/vefkit/issues/300))
