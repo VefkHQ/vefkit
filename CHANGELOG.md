@@ -112,6 +112,10 @@ release notes can credit its author.
 
 ### Fixed
 
+- Codex sessions: text that Codex writes as a user message (hook texts, internal
+  and external context, plugin recommendations, older warnings) and the tags
+  with the local path around an attached image are no longer shown as typed by
+  the user; a web search and a generated image get their line as a tool call.
 - Secret scan: the access key ID in a presigned S3 download link is no longer an
   `aws-access-key` finding. One session with such links gave hundreds.
 - Secret scan: a password in a command that Markdown quotes ends at the backtick

@@ -160,7 +160,26 @@ const CODEX_CONTEXT_TAGS = [
   "context_window_guidance",
   // user-role harness blocks from codex-rs/core/src/context/ (same commit)
   "user_shell_command", "turn_aborted", "subagent_notification", "skill",
+  "agent_message_board_notification", "recommended_plugins", "goal_context",
 ].map(name => `<${name}>`);
+
+/**
+ * Harness text with more than a plain tag in front, from `contextual_user_message.rs`,
+ * `world_state/additional_context.rs` and `protocol/src/items.rs` (openai/codex at commit
+ * cfbdbdcc4a6308425c91e70d30fca332f1bdd530). A `user_goal` is what the person set as the
+ * goal, so it stays. The last three are warnings of older versions.
+ */
+const CODEX_CONTEXT = [
+  /^<codex_internal_context source="(?!user_goal")/,
+  /^<hook_prompt hook_run_id="/,
+  /^<external_([^<>]{1,200})>[^]*<\/external_\1>$/,
+  /^Warning: The maximum number of unified exec processes you can keep open is/,
+  /^Warning: apply_patch was requested via [^]*Use the apply_patch tool instead of exec_command\.$/,
+  /^Warning: Your account was flagged for potentially high-risk cyber activity/,
+];
+
+/** Written around an attached file, each as a part of its own; the opening one holds the local path (`protocol/src/models.rs`). */
+const CODEX_MEDIA_TAG = /^(?:<(?:image|audio)(?: name=[^\n]*)?>|<\/(?:image|audio)>)$/;
 
 /**
  * Codex also writes other harness text as user messages, such as the AGENTS.md block
@@ -169,10 +188,13 @@ const CODEX_CONTEXT_TAGS = [
  */
 const codexHarnessText = (text: string) => {
   const t = text.trim();
-  return t.startsWith("# AGENTS.md instructions") || CODEX_CONTEXT_TAGS.some(tag => t.startsWith(tag));
+  return t.startsWith("# AGENTS.md instructions") || CODEX_CONTEXT_TAGS.some(tag => t.startsWith(tag))
+    || CODEX_CONTEXT.some(pattern => pattern.test(t)) || CODEX_MEDIA_TAG.test(t);
 };
 
-const CODEX_TOOL_CALLS = new Set(["function_call", "custom_tool_call", "tool_search_call"]);
+const CODEX_TOOL_CALLS = new Set([
+  "function_call", "custom_tool_call", "tool_search_call", "local_shell_call", "web_search_call", "image_generation_call",
+]);
 
 export function renderCodex(lines: Iterable<string>, maxBytes: number): Buffer {
   const page = new SessionPage("codex", maxBytes);
@@ -195,7 +217,7 @@ export function renderCodex(lines: Iterable<string>, maxBytes: number): Buffer {
         .filter(part => item.role !== "user" || !codexHarnessText(part))
         .join("\n");
       page.append(item.role === "user" ? "User" : "Assistant", text);
-    } else if (typeof item.type === "string" && (CODEX_TOOL_CALLS.has(item.type) || item.type === "local_shell_call")) {
+    } else if (typeof item.type === "string" && CODEX_TOOL_CALLS.has(item.type)) {
       page.append("Tool", typeof item.name === "string" && item.name ? item.name : item.type);
     }
   }

@@ -70,6 +70,41 @@ test("the Codex reader keeps prompts, replies and one line per tool call, and sk
   assert.ok(!page.includes("hidden"));
 });
 
+test("text that Codex itself writes as the user stays off the page", () => {
+  const page = renderCodex([
+    ...[
+      "<codex_internal_context source=\"memory\">\nhidden\n</codex_internal_context>",
+      "<goal_context>hidden</goal_context>",
+      "<hook_prompt hook_run_id=\"run-1\">hidden</hook_prompt>",
+      "<external_calendar>hidden\nhidden</external_calendar>",
+      "<agent_message_board_notification>hidden</agent_message_board_notification>",
+      "<recommended_plugins>hidden</recommended_plugins>",
+      "Warning: The maximum number of unified exec processes you can keep open is 60 (hidden)",
+      "Warning: apply_patch was requested via shell, hidden. Use the apply_patch tool instead of exec_command.",
+      "Warning: Your account was flagged for potentially high-risk cyber activity (hidden)",
+    ].map(text => message("user", "input_text", text)),
+    line("response_item", { type: "message", role: "user", content: [
+      { type: "input_text", text: "<image name=[Image #1] path=\"/home/demo/hidden.png\">" },
+      { type: "input_image", image_url: "data:hidden" },
+      { type: "input_text", text: "</image>" },
+      { type: "input_text", text: "What is wrong in this picture?" },
+    ] }),
+    line("response_item", { type: "web_search_call", status: "completed", action: { type: "search", query: "hidden" } }),
+    line("response_item", { type: "image_generation_call", status: "completed", result: "hidden" }),
+    // typed by a person
+    message("user", "input_text", "<external_notes>mine</external_notes> and a question"),
+    message("user", "input_text", "<image> is the tag to use, right?"),
+    message("user", "input_text", "Warning: this is my own note"),
+    message("user", "input_text", "<codex_internal_context source=\"user_goal\">ship it</codex_internal_context>"),
+  ], max).toString("utf8");
+  assert.ok(!page.includes("hidden"), page);
+  assert.deepEqual(page.split("\n").filter(l => l.startsWith("    ")).map(l => l.trim()), [
+    "What is wrong in this picture?", "web_search_call", "image_generation_call",
+    "<external_notes>mine</external_notes> and a question", "<image> is the tag to use, right?",
+    "Warning: this is my own note", "<codex_internal_context source=\"user_goal\">ship it</codex_internal_context>",
+  ]);
+});
+
 test("a broken or half-written line does not stop the file", () => {
   const lines = rollout();
   lines.splice(3, 0, "{not json", "", "[1,2]", "null");

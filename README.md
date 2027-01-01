@@ -333,7 +333,7 @@ own session folder on this machine:
 
 The `codex` page has the prompts, the replies and one line per tool call (its
 name only). Reasoning, tool arguments and tool output are left out, and so are
-the instructions, environment notes and shell-command notes Codex adds as user messages (recognised by their tag names in the Codex source, or the `# AGENTS.md instructions` heading; a prompt you wrapped in your own tags stays). Compressed
+the instructions, environment notes, hook texts, warnings and shell-command notes Codex adds as user messages and the tags around an attached image (recognised by their form in the Codex source, or the `# AGENTS.md instructions` heading; a prompt you wrapped in your own tags stays). Compressed
 `.jsonl.zst` files and `archived_sessions` are skipped (the `.zst` ones are
 counted in the skip list). A line vefkit does not know or cannot parse is
 skipped; OpenAI says the [transcript format may change](https://learn.chatgpt.com/docs/hooks.md).
