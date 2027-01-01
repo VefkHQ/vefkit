@@ -509,6 +509,12 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       `api_key_name = "sk-live-abcd1234efgh5678"`,
       `client_secret = "words-only-but-a-real-secret"`,
       `secret_env = "prod_db_pass_2026"`,
+      // one word of the name in the value is not a repetition, and a key-shaped value never is
+      `client_secret = "my-very-long-secret-phrase"`,
+      `password = "correct.horse.battery.password"`,
+      `new_access_token = "new-access-token-${rep(MIXED, 12)}"`,
+      `TOKENIZER_PATH = "${rep(MIXED, 32)}"`,
+      `password = "${"\u043f\u0430\u0440\u043e\u043b\u044c"}${rep(MIXED, 14)}"`,
     ],
     noMatch: [
       // the name of a header, a variable or a stored secret, or a path to one
@@ -522,6 +528,23 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       `apiKey = "your_api_key_goes_here"`,
       `token = '\${SECRET_FROM_VAULT_NAME}'`,
       `"apiKeyHelper": "/usr/local/bin/fetch-anthropic-key.sh"`,
+      // constants and message ids that repeat their name
+      `changePassword: 'label.change-password',`,
+      `LLM_TOKEN_COUNT_PROMPT = "llm.token_count.prompt"`,
+      `COOKIE_NAME_WEBAPP_ACCESS_TOKEN = "webapp_access_token"`,
+      `"refresh_token": "test-refresh-token"`,
+      `"token-counting-2024-11-01": "token-counting-2024-11-01"`,
+      // a translation in a script without spaces
+      `"incorrect-password": "${"\u0e23\u0e2b\u0e31\u0e2a\u0e1c\u0e48\u0e32\u0e19\u0e44\u0e21\u0e48\u0e16\u0e39\u0e01\u0e15\u0e49\u0e2d\u0e07"}"`,
+      `"no-api-keys": "API${"\u30ad\u30fc\u306f\u307e\u3060\u4f5c\u6210\u3055\u308c\u3066\u3044\u307e\u305b\u3093\u3002"}"`,
+      // names of resources, digests, references and strings that code puts together
+      `OPENAI_API_KEY = "arn:aws:secretsmanager:eu-west-1:111122223333:secret:openai-api-key-AbCdEf"`,
+      `TOKEN_TYPE_URI_JWT = "urn:ietf:params:oauth:token-type:jwt"`,
+      `"secretstorage-3.5.0.tar.gz": "sha256:${rep(HEX, 64)}"`,
+      `password: "op://Private/database/password"`,
+      `password: "#{SecureRandom.hex(16)}aA1!"`,
+      `"tokenizer_class": "LlamaTokenizerFast"`,
+      `token_type = "email_code_login"`,
       UUID,
     ],
   },

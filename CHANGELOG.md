@@ -98,6 +98,11 @@ release notes can credit its author.
 
 ### Fixed
 
+- Secret scan: `generic-secret` no longer reports constants and message ids that
+  repeat their name (`changePassword: "label.change-password"`), translations in
+  Japanese, Chinese, Thai or Khmer, `arn:…` and `urn:…` names, `sha256:…`
+  digests, or the class of a tokenizer. In the source of 18 public projects this
+  removed about 550 of 1,940 findings.
 - `vefkit scan` and `vefkit archive` no longer stop with "Maximum call stack size
   exceeded" at a file with one unbroken run of several million characters, such
   as a signed metadata file. The rest is checked, and the file is listed as not

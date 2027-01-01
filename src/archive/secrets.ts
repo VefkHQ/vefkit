@@ -585,6 +585,9 @@ function looksLikeReference(value: string): boolean {
   // a password inside a URL is still reported by the url-credentials rule
   if (/^https?:\/\/[^\s@]+$/i.test(value)) return true;
   if (/^[A-Z][A-Z0-9_]*$/.test(value)) return true;
+  if (/^(?:env|file|op|vault):\/\//i.test(value)) return true;
+  // the name of a resource, a digest of something, or a string that code puts together (`#{user.token}` in Ruby)
+  if (/^(?:urn|arn):|^sha(?:256|384|512):[0-9a-f]{64,128}$|#\{[a-z_][\w.:]{3,}/i.test(value)) return true;
   const rest = value.replace(VARIABLE, "");
   return rest !== value && /^[\w./:~\\-]*$/.test(rest);
 }
@@ -602,7 +605,7 @@ const DIGEST_VALUE = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{128}|[
  * header, of a variable, of a stored secret, or a path to it. As with digests
  * the word must end the name (`secret_name`, not `NAME_SECRET`).
  */
-const POINTER_WORDS = "name|header|label|field|param|path|file|env|var|ref";
+const POINTER_WORDS = "name|header|label|field|param|path|file|env|var|ref|type|prefix|attr";
 const POINTER_NAME = new RegExp(`(?:[_.-](?:${POINTER_WORDS}|${POINTER_WORDS.toUpperCase()})|${POINTER_WORDS.replace(/\b[a-z]/g, (c) => c.toUpperCase())})$`);
 /** Words of letters only, joined by separators: `x-secret-key-name`, `prod/db/primary-credentials`. No digit anywhere. */
 const POINTER_VALUE = /^[./]{0,2}[A-Za-z]+(?:[-_/.:][A-Za-z]+)+$/;
@@ -619,6 +622,44 @@ function looksLikeDigestOrId(match: string, value: string): boolean {
   if (DIGEST_NAME.test(name) && DIGEST_VALUE.test(value)) return true;
   if (POINTER_NAME.test(name) && POINTER_VALUE.test(value)) return true;
   return /(?:_id|Id)$/.test(name) && UUID_VALUE.test(value);
+}
+
+/** Letters and the separators of identifiers, and no digit. */
+const LETTERS_VALUE = /^[A-Za-z_.:/-]+$/;
+
+/** The words of an identifier in lower case: `newApiKey`, `new-api-key` and `NEW_API_KEY` are the same three. */
+const wordsOf = (text: string): string[] =>
+  text
+    .replace(/([a-z\d])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z\d]+/)
+    .filter(Boolean);
+
+/**
+ * True when the value only repeats its own name, as constants and message ids
+ * do: `changePassword: "label.change-password"`, `CSRF_TOKEN_KEY = "csrf_token"`.
+ * The name must have two words, and the value no digits unless it is the very
+ * same identifier.
+ */
+function repeatsName(name: string, value: string): boolean {
+  const inName = wordsOf(name);
+  const inValue = wordsOf(value);
+  if (inName.length < 2 || inValue.length < 2) return false;
+  if (inName.join() === inValue.join()) return true;
+  if (!LETTERS_VALUE.test(value)) return false;
+  return inName.every((word) => inValue.includes(word)) || inValue.every((word) => inName.includes(word));
+}
+
+/**
+ * True when the catch-all rule matched text and no secret: a sentence in a
+ * script that is written without spaces (translations of "Wrong password"), a
+ * value that repeats its name, or the setting of a tokenizer.
+ */
+function looksLikeText(match: string, value: string): boolean {
+  if (/[^\0-\u024f]{3}/.test(value) && !/[!-~]{12}/.test(value)) return true;
+  const name = /^[A-Za-z0-9_.-]*/.exec(match)?.[0] ?? "";
+  if (repeatsName(name, value)) return true;
+  return LETTERS_VALUE.test(value) && /tokeni[sz]/i.test(name) && !/api[_-]?key|secret|token(?!i[sz])|passw(?:or)?d|private[_-]?key/i.test(name);
 }
 
 function redact(secret: string, rule: SecretRule): string {
@@ -831,7 +872,7 @@ function scanLines(
           if (rule.accept && !rule.accept(secret)) continue;
           // only the catch-all rule reads a path or a variable name as "not a secret";
           // a value matched by its own format (an AWS secret key may start with "/") is one
-          if (rule.id === "generic-secret" && (looksLikeReference(secret) || looksLikeDigestOrId(m[0], secret))) continue;
+          if (rule.id === "generic-secret" && (looksLikeReference(secret) || looksLikeDigestOrId(m[0], secret) || looksLikeText(m[0], secret))) continue;
           if (isSuppressed(rule, secret)) {
             // the decoded spelling of a dropped value is not a second one
             if (!dropped.has(secret) && !dropped.has(plainForm(secret))) suppressed++;
