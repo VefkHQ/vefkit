@@ -100,7 +100,9 @@ export const SECRET_RULES: readonly SecretRule[] = [
   {
     id: "aws-access-key",
     description: "AWS access key ID",
-    regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
+    // a presigned S3 URL names the key that signed it, and the ID alone opens nothing: a transcript
+    // has hundreds of these download links of other services
+    regex: /(?<!X-Amz-Credential=)\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
     previewPrefix: "AKIA",
     rotate: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html",
   },

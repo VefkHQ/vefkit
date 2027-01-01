@@ -646,6 +646,9 @@ a sentence in a script written without spaces (a Japanese or Thai translation of
 "wrong password"), and the name of a resource or a digest (`arn:…`, `urn:…`,
 `op://…`, `sha256:…`, `example.com/rac/ssh-token`) or a template with named
 fields (`session:{user_id}:token`).
+`aws-access-key` leaves out the key ID in a presigned S3 link
+(`X-Amz-Credential=…`): every such link carries it, and the ID alone gives no
+access. The link itself works until it expires.
 `url-credentials` leaves out the bare word `password` (`user:password@host`) and
 a user name that is its own password on this computer
 (`postgres:postgres@localhost`).

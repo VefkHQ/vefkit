@@ -109,6 +109,8 @@ release notes can credit its author.
 
 ### Fixed
 
+- Secret scan: the access key ID in a presigned S3 download link is no longer an
+  `aws-access-key` finding. One session with such links gave hundreds.
 - Secret scan: a password in a command that Markdown quotes ends at the backtick
   (`` `mysql -p…` ``), and one in capitals only (`mysql -pSECRET`,
   `curl -u USER:PASSWORD`) is what to fill in and no finding.

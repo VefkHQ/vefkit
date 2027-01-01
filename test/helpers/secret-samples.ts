@@ -42,8 +42,11 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     ],
   },
   "aws-access-key": {
-    match: ["AKIA" + rep("Q7ZX2M4N", 16)],
-    noMatch: ["AKIA" + rep("Q7ZX2M4N", 15), "AKIB" + rep("Q7ZX2M4N", 16), UUID],
+    match: [
+      "Credential=" + "AKIA" + "Q7RW2ZX9LM4TB6YC" + "/20261206/us-west-2/s3/aws4_request","AKIA" + rep("Q7ZX2M4N", 16)],
+    noMatch: [
+      // the key ID in a presigned download link
+      "https://files.s3.us-west-2.amazonaws.com/a.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=" + "AKIA" + "Q7RW2ZX9LM4TB6YC" + "%2F20261206%2Fus-west-2%2Fs3%2Faws4_request&X-Amz-Expires=604800","AKIA" + rep("Q7ZX2M4N", 15), "AKIB" + rep("Q7ZX2M4N", 16), UUID],
   },
   "aws-secret-key": {
     match: [
