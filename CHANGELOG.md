@@ -98,6 +98,10 @@ release notes can credit its author.
 
 ### Fixed
 
+- `vefkit scan` and `vefkit archive` no longer stop with "Maximum call stack size
+  exceeded" at a file with one unbroken run of several million characters, such
+  as a signed metadata file. The rest is checked, and the file is listed as not
+  fully checked.
 - `vefkit archive`: on macOS and Windows, a file renamed only in case (`a.md` to
   `A.md`) was deleted from the archive until the next run. It is now archived
   under its new name.

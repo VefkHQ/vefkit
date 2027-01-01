@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { SECRET_RULES, isBinary, scanBuffer, scanFile, scanText } from "../src/archive/secrets.js";
+import { SECRET_RULES, isBinary, scanBuffer, scanFile, redactText, scanText } from "../src/archive/secrets.js";
 import { unpack } from "../src/archive/unpack.js";
 import { checkClaudeSettings } from "../src/archive/claude-settings.js";
 import { RULE_SAMPLES, samples } from "./helpers/secret-samples.js";
@@ -253,6 +253,21 @@ test("in a binary file, filler between two words keeps them apart, and UTF-16 an
   assert.deepEqual(rulesIn(Buffer.from(`name00${"\0".repeat(12)}${token}${"\0".repeat(4)}next`)), ["github-token"]);
   assert.deepEqual(rulesIn(Buffer.from(` ${token} `, "utf16le")), ["github-token"]);
   assert.deepEqual(rulesIn(Buffer.from([...` ${token} `].join("\0\0\0") + "\0\0\0")), ["github-token"]);
+});
+
+test("one unbroken run of ten million characters does not end the scan", () => {
+  const github = samples["github-token"]!;
+  const run = MIXED.repeat(560_000);
+  for (const [start, rule] of [
+    ["eyJ" + "hbGciOi.eyJ", "jwt"],
+    ["A_TOKEN=", "env-secret"],
+  ] as const) {
+    const scan = scanFile(Buffer.from(`${github}\n${start}${run} ${rep("zY9xW8vU7", 30)}\n${github}\n`), 1 << 25);
+    assert.deepEqual(scan.findings.filter((f) => f.rule === "github-token").map((f) => f.line), [1, 3], rule);
+    assert.equal(scan.unscanned, "a line too long to read in one piece");
+    if (rule !== "jwt") assert.deepEqual(scan.findings.filter((f) => f.line === 2).map((f) => f.rule), [rule]);
+  }
+  assert.ok(!redactText(`A_TOKEN=${run} ${github}`).includes(github));
 });
 
 test("the first part of a gzip that is over the limit, cut off or damaged is scanned", () => {

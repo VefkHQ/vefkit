@@ -654,8 +654,7 @@ export function redactText(text: string, rules: readonly SecretRule[] = activeRe
   for (const source of sources) {
     for (const line of source.split(/\r\n|\r|\n/)) {
       for (const rule of rules) {
-        rule.regex.lastIndex = 0;
-        for (const m of line.matchAll(rule.regex)) {
+        for (const m of matchesOf(rule.regex, line)) {
           const secret = m[rule.group ?? 0] ?? m[0];
           if (secret) secrets.add(secret);
         }
@@ -759,15 +758,48 @@ function mayMatch(regex: RegExp, text: string): boolean {
   return found;
 }
 
+/** Characters of one piece when a line is read in pieces, and how far a piece reaches into the next one. */
+const PIECE = 1 << 20;
+const PIECE_OVERLAP = 1 << 16;
+
+/**
+ * Every match of a rule in the text. A regex engine gives up with a RangeError
+ * on a run of millions of characters without a break (a signed file in one
+ * line, say), which must not end the whole scan. Such a text is read in pieces;
+ * of a value longer than the overlap the first part is then the match, or
+ * nothing is, so `onPieces` lets the caller say that it was not fully checked.
+ */
+function matchesOf(regex: RegExp, text: string, onPieces?: () => void): Iterable<RegExpMatchArray> {
+  try {
+    return mayMatch(regex, text) ? [...text.matchAll(regex)] : [];
+  } catch (err) {
+    if (!(err instanceof RangeError)) throw err;
+  }
+  onPieces?.();
+  const found: RegExpMatchArray[] = [];
+  for (let at = 0; at < text.length; at += PIECE) {
+    for (const match of text.slice(at, at + PIECE + PIECE_OVERLAP).matchAll(regex)) found.push(match);
+  }
+  return found;
+}
+
+interface LineScan {
+  findings: SecretFinding[];
+  suppressed: number;
+  /** a line was too long for a rule to read in one piece */
+  pieces: boolean;
+}
+
 /** `scanText` that also counts the findings dropped by the built-in sample filter or `allowPatterns`. */
 function scanLines(
   text: string,
   rules: readonly SecretRule[],
   honorMarkers: boolean,
   decode?: DecodeBudget,
-): { findings: SecretFinding[]; suppressed: number } {
+): LineScan {
   const findings: SecretFinding[] = [];
   let suppressed = 0;
+  let pieces = false;
   const lines = text.split(/\r\n|\r|\n/);
   // base64 that `base64` wrapped over several lines: decoded as one text, reported on its first line
   const wrapped64 = decode && decode.depth > 0 ? wrappedBase64(lines) : null;
@@ -793,8 +825,7 @@ function scanLines(
     };
     const scan = (text: string, note = "") => {
       for (const rule of rules) {
-        if (!mayMatch(rule.regex, text)) continue;
-        for (const m of text.matchAll(rule.regex)) {
+        for (const m of matchesOf(rule.regex, text, () => (pieces = true))) {
           const secret = m[rule.group ?? 0] ?? m[0];
           if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
           if (rule.accept && !rule.accept(secret)) continue;
@@ -857,7 +888,7 @@ function scanLines(
       }
     }
   }
-  return { findings, suppressed };
+  return { findings, suppressed, pieces };
 }
 
 /** Decodes a text file (UTF-16 with a BOM, UTF-8 otherwise), or null for binary data. */
@@ -871,6 +902,9 @@ export function decodeText(buf: Uint8Array): string | null {
 
 /** Why a file is listed as not fully scanned when its base64 values were not all decoded. */
 export const BASE64_LIMIT_REASON = "base64 values over the decode limit";
+
+/** Why a file is listed as not fully scanned when a line has millions of characters without a break. */
+export const LONG_LINE_REASON = "a line too long to read in one piece";
 
 export interface FileScan {
   findings: SecretFinding[];
@@ -928,12 +962,14 @@ export function scanFile(
     let text = false;
     let nested = false;
     let limited = false;
+    let long = outer.unscanned === LONG_LINE_REASON;
     const key = (f: SecretFinding) => `${f.rule}\0${f.digest}`;
     const problems: string[] = [
       ...read(({ name, data }) => {
         if (isZip(data) || isGzip(data)) nested = true;
         const inner = scanContent(data, honorMarkers, rules, budget);
         if (inner.unscanned !== "binary") text = true;
+        if (inner.unscanned === LONG_LINE_REASON) long = true;
         const joined = isOfficeText(name) ? scanOfficeText(data, honorMarkers, rules, decodeDepth) : null;
         if (joined?.unscanned) limited = true;
         // both read the same text, so neither the counts nor the findings are added up
@@ -945,6 +981,7 @@ export function scanFile(
     ];
     if (nested) problems.push("another archive inside");
     if (budget.truncated || limited) problems.push(BASE64_LIMIT_REASON);
+    if (long) problems.push(LONG_LINE_REASON);
     // An entry stored without compression was already found in the raw bytes: name its place once.
     const inside = new Set(findings.map(key));
     return {
@@ -977,9 +1014,10 @@ function scanOfficeText(data: Uint8Array, honorMarkers: boolean, rules: readonly
 /** Scans bytes as they are: text, or the readable part of a binary file. */
 function scanContent(content: Uint8Array, honorMarkers: boolean, rules: readonly SecretRule[], budget: DecodeBudget): FileScan {
   // a file that hit the decode limit was not fully checked, whatever else is true of it
-  const done = (r: { findings: SecretFinding[]; suppressed: number }, unscanned: string | null): FileScan => ({
-    ...r,
-    unscanned: budget.truncated ? BASE64_LIMIT_REASON : unscanned,
+  const done = ({ findings, suppressed, pieces }: LineScan, unscanned: string | null): FileScan => ({
+    findings,
+    suppressed,
+    unscanned: budget.truncated ? BASE64_LIMIT_REASON : pieces ? LONG_LINE_REASON : unscanned,
   });
   const text = decodeText(content);
   // One NUL byte must not switch the scan off. Token formats are ASCII, so
