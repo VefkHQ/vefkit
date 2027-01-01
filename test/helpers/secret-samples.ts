@@ -360,11 +360,15 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     ],
   },
   "curl-user-password": {
-    match: ["curl -u " + "admin:" + rep(MIXED, 18) + " https://api.internal/v1/jobs"],
+    match: [
+      "curl -u " + "admin:" + rep(MIXED, 18) + " https://api.internal/v1/jobs",
+      "Use `curl -u " + "admin:" + rep(MIXED, 18) + "`.",
+    ],
     noMatch: [
       "curl -u admin https://api.internal/v1/jobs",
       "curl -u \"$USER:$PASS\" https://api.internal",
       "curl -u admin:<password> https://api.internal",
+      "Use `curl -u user:password` or `curl -u USER:PASSWORD`.",
       UUID,
     ],
   },
@@ -418,11 +422,16 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       "        run: mysql -h 127.0.0.1 -uroot -p" + rep(MIXED, 18) + " < schema.sql",
       "  - redis-cli -a " + rep(MIXED, 18) + " flushall",
       "RUN mysql -uroot -p" + rep(MIXED, 18) + " < /docker-entrypoint-initdb.d/init.sql",
+      "Run `mysql -uroot -p" + rep(MIXED, 18) + "` to open it.",
     ],
     noMatch: [
       "docker login -u deploy -p \"$REGISTRY_PASSWORD\" registry.internal",
       "docker login -u deploy --password-stdin registry.internal",
       "sshpass -p <password> ssh deploy@host",
+      // what to fill in, in capitals (also in Turkish), and a backtick that ends the command in Markdown
+      "Run `mysql -pSECRET`, then `mysql -uroot -p\u015e\u0130FREN\u0130Z`.",
+      "wget --password=YOUR_PASS https://files.internal/a",
+      "Use `mysql -pabcde`.",
       "mysql --password",
       // the name is a word of another command, not the command
       "docker run --name mariadb -p127.0.0.1:3306:3306 mariadb:11",
@@ -554,6 +563,8 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       `password: "#{SecureRandom.hex(16)}aA1!"`,
       `"tokenizer_class": "LlamaTokenizerFast"`,
       `token_type = "email_code_login"`,
+      `"output_cost_per_token": "output_cost_per_million_tokens"`,
+      `github_token = "gh[a-z]_[A-Za-z0-9]{36}"`,
       `SSH_TOKEN_SETTING = "acme.dev/rac/ssh-token"`,
       `ACCESS_TOKEN_KEY = "oauth_provider:{client_id}:access_token:{token}"`,
       UUID,

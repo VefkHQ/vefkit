@@ -109,6 +109,9 @@ release notes can credit its author.
 
 ### Fixed
 
+- Secret scan: a password in a command that Markdown quotes ends at the backtick
+  (`` `mysql -p…` ``), and one in capitals only (`mysql -pSECRET`,
+  `curl -u USER:PASSWORD`) is what to fill in and no finding.
 - Secret scan: `url-credentials` no longer reports `postgres:postgres@localhost`,
   a user name that is its own password on this computer.
 - `vefkit lint`: `skill/broken-link` reads `${CLAUDE_SKILL_DIR}/references/x.md` as

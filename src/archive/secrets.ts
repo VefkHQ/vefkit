@@ -86,6 +86,11 @@ const FLAG_GAP = String.raw`(?=\s)[^\n;|&]{0,200}?\s`;
 /** What may follow the word in the name of an environment variable: which copy of the secret, or how it is written. */
 const ENV_NAME_ENDINGS = "PROD|PRODUCTION|STAGING|DEV|TEST|LIVE|OLD|NEW|BASE|BASE64|B64|\\d{1,3}";
 
+/** Capitals only, as documentation writes what to fill in: `mysql -pSECRET`, `curl -u USER:PASSWORD`. */
+const CAPITALS = /^[\p{Lu}_-]+$/u;
+/** The word itself, as in `user:password@host`. */
+const BARE_WORD = /^(?:password|passwd|passphrase)$/i;
+
 export const SECRET_RULES: readonly SecretRule[] = [
   {
     id: "private-key",
@@ -383,8 +388,9 @@ export const SECRET_RULES: readonly SecretRule[] = [
     // "curl" and the flag is bounded so a long line stays linear.
     id: "curl-user-password",
     description: "Password in a curl command",
-    regex: /\bcurl\b[^\n]{0,300}?\s(?:-u|--user)[\s=]+\\?["']?[^\s:"'$\\]{1,64}:([^\s"'$\\]{4,})/g,
+    regex: /\bcurl\b[^\n]{0,300}?\s(?:-u|--user)[\s=]+\\?["']?[^\s:"'`$\\]{1,64}:([^\s"'`$\\]{4,})/g,
     group: 1,
+    accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value),
   },
   {
     // An HTTP header as a command, a log or a JSON string writes it; the
@@ -428,10 +434,11 @@ export const SECRET_RULES: readonly SecretRule[] = [
         COMMAND_START + "(?:(?:mysql|mysqldump|mariadb)" + FLAG_GAP + "-p(?!assword\\b)|redis-cli" + FLAG_GAP + "-a[\\s=]+)" +
         "|\\b(?:sshpass\\s+-p|docker\\s+login" + FLAG_GAP + "(?:-p|--password)|(?:mysql|mysqldump|mariadb|wget)" + FLAG_GAP + "--password|aws\\s+configure\\s+set\\s+aws_(?:secret_access_key|session_token))[\\s=]+" +
         "|\\bkubectl" + FLAG_GAP + "--from-literal[\\s=]+[\\w.-]{0,40}(?:[Pp]assword|PASSWORD|[Pp]asswd|[Ss]ecret|SECRET|[Tt]oken|TOKEN|api[_-]?key|API[_-]?KEY)[\\w.-]{0,40}=" +
-        ")\\\\?[\"']?([^\\s\"'$\\\\<]{6,})",
+        ")\\\\?[\"']?([^\\s\"'`$\\\\<]{6,})",
       "gm",
     ),
     group: 1,
+    accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value),
   },
   {
     // A key in the query string of a URL ends up in logs, histories and
@@ -452,7 +459,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
       /\b[a-z][a-z0-9+.-]{0,31}:\/\/(?!([^\s:/@'"]+):\1@(?:localhost|127\.0\.0\.1|\[::1\])(?![\w.-]))[^\s:/@'"]+:([^\s:/@'"]{6,})@[^\s/'"]+/gi,
     group: 2,
     // the word itself, as documentation writes it: scheme://user:password@host
-    accept: (value) => !/^(?:password|passwd|passphrase)$/i.test(value),
+    accept: (value) => !BARE_WORD.test(value),
   },
   {
     // Backticks quote a template string in code but also any word in Markdown
@@ -641,7 +648,8 @@ const wordsOf = (text: string): string[] =>
     .replace(/([a-z\d])([A-Z])/g, "$1 $2")
     .toLowerCase()
     .split(/[^a-z\d]+/)
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((word) => (word.length > 3 ? word.replace(/s$/, "") : word));
 
 /**
  * True when the value only repeats its own name, as constants and message ids
@@ -665,6 +673,8 @@ function repeatsName(name: string, value: string): boolean {
  */
 function looksLikeText(match: string, value: string): boolean {
   if (/[^\0-\u024f]{3}/.test(value) && !/[!-~]{12}/.test(value)) return true;
+  // a pattern for a token and not one: `gh[a-z]_[A-Za-z0-9]{36}`
+  if (/\[[^\]\s]*[a-z\d]-[a-z\d][^\]\s]*\][{+*]/i.test(value)) return true;
   const name = /^[A-Za-z0-9_.-]*/.exec(match)?.[0] ?? "";
   if (repeatsName(name, value)) return true;
   return LETTERS_VALUE.test(value) && /tokeni[sz]/i.test(name) && !/api[_-]?key|secret|token(?!i[sz])|passw(?:or)?d|private[_-]?key/i.test(name);
