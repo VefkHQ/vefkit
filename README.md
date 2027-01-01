@@ -1024,7 +1024,8 @@ vefkit lint --format json   # one JSON document for scripts and CI
 It reads `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `GEMINI.md` at any
 depth, GitHub Copilot's `.github/copilot-instructions.md` and
 `.github/instructions/**/*.instructions.md`, every `SKILL.md`, every `.mcp.json`, and below a `.claude` folder `settings.json`,
-`settings.local.json` and Markdown files. Folders are walked with the noise
+`settings.local.json` and Markdown files. In a Claude Code plugin (a folder with
+`.claude-plugin/plugin.json`) it also reads `hooks/hooks.json`. Folders are walked with the noise
 excludes (`.git`, `node_modules`, build output). Symlinks are never followed.
 A file over 1 MB is skipped and listed. A folder with none of these files
 prints `Nothing to lint` and exits `0`.
@@ -1176,8 +1177,11 @@ Notes on the hook rules:
   `settings.local.json` and the settings in your home folder alone.
 - Both name an entry by its place (`permissions.allow[2]`), because its text can
   hold a credential.
-- The rest of the settings file, hooks in skill or agent frontmatter and plugin
-  hooks are not checked.
+- The hook rules also run on `hooks/hooks.json` of a plugin. There
+  `settings/hook-command-not-found` looks for the file after
+  `${CLAUDE_PLUGIN_ROOT}/`, also behind an interpreter (`node`, `bash`,
+  `python3`). Hooks written in `plugin.json`, and hooks in skill or agent
+  frontmatter, are not checked.
 
 Notes on the security rules:
 

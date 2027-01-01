@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [
+        { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/gone.sh" },
+        { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/gone.sh --fast" },
+        { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/gone.js\" && true" },
+        { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/gone.js"] }
+      ] }
+    ]
+  }
+}

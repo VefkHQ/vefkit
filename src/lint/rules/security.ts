@@ -10,7 +10,7 @@ import { positionAt, type FileKind, type LintFile, type LintRule, type RuleFindi
  */
 
 const MARKDOWN: readonly FileKind[] = ["memory", "gemini", "copilot", "skill", "agent", "doc"];
-const CONFIG: readonly FileKind[] = ["mcp", "settings"];
+const CONFIG: readonly FileKind[] = ["mcp", "settings", "plugin-hooks"];
 const ALL: readonly FileKind[] = [...MARKDOWN, ...CONFIG];
 
 function at(file: LintFile, offset: number, message: string): RuleFinding {
@@ -98,7 +98,7 @@ export const invisibleUnicode: LintRule = {
       offset += chars[i]!.length;
     }
     flush();
-    if (file.kind === "mcp" || file.kind === "settings") {
+    if (CONFIG.includes(file.kind)) {
       // JSON can spell the same characters as escapes, which no editor shows either
       for (const match of file.text.matchAll(ESCAPED)) {
         findings.push(at(file, match.index, `escaped invisible character ${match[0].slice(0, 6)} in a JSON string; delete it`));
@@ -146,10 +146,10 @@ export const pipeToShell: LintRule = {
   check(file) {
     const findings: RuleFinding[] = [];
     const message = "downloads and runs a script in one step; pin a version, download it, review it, then run it";
-    if (file.kind === "mcp" || file.kind === "settings") {
+    if (CONFIG.includes(file.kind)) {
       const root = tree(file);
       if (!root) return [];
-      if (file.kind === "settings") {
+      if (file.kind !== "mcp") {
         const commands: (JsonNode & { type: "string" })[] = [];
         commandStrings(root, commands);
         for (const command of commands) if (pipesToShell(command.value)) findings.push(at(file, command.start, `command ${message}`));

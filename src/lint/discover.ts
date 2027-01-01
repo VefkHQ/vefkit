@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createExcludeMatcher, NOISE_EXCLUDES } from "../archive/exclude.js";
 import { decodeText } from "../archive/secrets.js";
@@ -33,6 +33,19 @@ export function classify(rel: string): FileKind | null {
   if (claude === segments.length - 2 && SETTINGS_NAMES.has(name)) return "settings";
   if (!name.toLowerCase().endsWith(".md")) return null;
   return segments[claude + 1] === "agents" && claude + 1 < segments.length - 1 ? "agent" : "doc";
+}
+
+/**
+ * `hooks/hooks.json` of a Claude Code plugin. Cursor and Gemini extensions use
+ * the same file name for another format, so the plugin manifest must be there.
+ */
+function isPluginHooks(abs: string): boolean {
+  const folder = path.dirname(abs);
+  return (
+    path.basename(abs) === "hooks.json" &&
+    path.basename(folder) === "hooks" &&
+    existsSync(path.join(path.dirname(folder), ".claude-plugin", "plugin.json"))
+  );
 }
 
 export interface Discovery {
@@ -92,7 +105,7 @@ export function discover(paths: readonly string[], cwd: string): Discovery {
     }
     if (stat.isFile()) {
       // Classify with the parent folders too, so `.claude/settings.json` given by name is recognised.
-      const kind = classify(posix(abs));
+      const kind = classify(posix(abs)) ?? (isPluginHooks(abs) ? "plugin-hooks" : null);
       if (!kind) throw new Error(`not an agent file vefkit lint knows: ${given}`);
       add(abs, kind);
       continue;
@@ -103,7 +116,7 @@ export function discover(paths: readonly string[], cwd: string): Discovery {
       matcher,
       Infinity,
       (rel, file) => {
-        const kind = classify(rel) ?? classify(posix(path.join(abs, rel)));
+        const kind = classify(rel) ?? classify(posix(path.join(abs, rel))) ?? (isPluginHooks(file) ? "plugin-hooks" : null);
         if (kind) add(file, kind);
       },
       walked,

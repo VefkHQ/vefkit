@@ -1,0 +1,4 @@
+{
+  "description": "Checks before a push",
+  "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "true" }] }] }
+}

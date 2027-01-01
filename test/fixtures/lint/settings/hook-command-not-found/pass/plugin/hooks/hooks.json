@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [
+        { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/there.sh" },
+        { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/there.sh" },
+        { "type": "command", "command": "bash", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/there.sh"] },
+        { "type": "command", "command": "./scripts/of-the-project.sh" },
+        { "type": "command", "command": "echo ok > ${CLAUDE_PLUGIN_ROOT}/log.txt" },
+        { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/$NAME.sh" },
+        { "type": "command", "command": "jq ." }
+      ] }
+    ]
+  }
+}

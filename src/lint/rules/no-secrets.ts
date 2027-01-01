@@ -15,7 +15,7 @@ export const noSecrets: LintRule = {
     "A credential in a skill, a settings file or a .claude document is read by every agent session and travels with the repository.",
   source: "https://cwe.mitre.org/data/definitions/798.html",
   checkedAt: "2026-12-22",
-  kinds: ["skill", "settings", "agent", "doc"],
+  kinds: ["skill", "settings", "plugin-hooks", "agent", "doc"],
   check(file) {
     return scanText(file.text).map((finding) => ({
       line: finding.line,

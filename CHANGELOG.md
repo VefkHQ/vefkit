@@ -17,6 +17,9 @@ release notes can credit its author.
 - New lint rule `settings/invalid-json`: a `.claude/settings.json` with a comment
   or a trailing comma is skipped by Claude Code, with its `deny` rules and hooks.
   `vefkit lint` reported such a file as clean.
+- `vefkit lint` reads `hooks/hooks.json` of a Claude Code plugin: unknown events
+  and hook types, a missing `"hooks"` wrapper, a matcher that is ignored, and a
+  script below `${CLAUDE_PLUGIN_ROOT}` that does not exist.
 - New lint rule `settings/schema`: a field of the wrong type, such as
   `"deny": "Read(.env)"` instead of a list, after which Claude Code may not load
   the file.

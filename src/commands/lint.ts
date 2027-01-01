@@ -69,8 +69,8 @@ message. Nothing is written unless --fix is given. Without a path the current fo
 Files: CLAUDE.md, CLAUDE.local.md, AGENTS.md and GEMINI.md at any depth,
 .github/copilot-instructions.md, .github/instructions/**/*.instructions.md,
 every SKILL.md, every .mcp.json, and below a .claude folder settings.json, settings.local.json
-and Markdown files. Folders are walked with the noise excludes (.git,
-node_modules, build output); symlinks are never followed; files over 1 MB are
+and Markdown files; hooks/hooks.json of a Claude Code plugin. Folders are walked with the
+noise excludes (.git, node_modules, build output); symlinks are never followed; files over 1 MB are
 skipped and listed. A file named directly must be one of these.
 
 Rules are switched off or changed under "lint.rules" in vefkit.config.json:

@@ -28,6 +28,8 @@ function isHome(folder: string, ctx: RuleContext): boolean {
 }
 
 const SETTINGS = ["settings"] as const;
+/** Files with a `hooks` object: the settings, and the hooks file of a plugin. */
+const HOOKS = ["settings", "plugin-hooks"] as const;
 const SOURCE = "https://code.claude.com/docs/en/hooks";
 const CHECKED_AT = "2026-12-26";
 
@@ -111,10 +113,14 @@ export const hookSchema: LintRule = {
     "Claude Code skips an unknown event name, and can skip the whole settings file for a value of the wrong type, while the session goes on; a hook that should block something is then off.",
   source: SOURCE,
   checkedAt: CHECKED_AT,
-  kinds: SETTINGS,
+  kinds: HOOKS,
   check(file) {
-    const hooks = member(tree(file) ?? undefined, "hooks")?.value;
-    if (!hooks) return [];
+    const root = tree(file);
+    const hooks = member(root ?? undefined, "hooks")?.value;
+    if (!hooks) {
+      // the settings need no hooks; a hooks file without the wrapper is one that fails to load
+      return root && file.kind === "plugin-hooks" ? [at(file, root.start, 'a plugin\'s hooks file needs a top-level "hooks" object around the events; without it the file fails to load')] : [];
+    }
     if (hooks.type !== "object") return [at(file, hooks.start, `"hooks" must be an object of event name to matcher groups, not ${describe(hooks)}`)];
     const findings: RuleFinding[] = [];
     for (const { key, start, value: groups } of hooks.members) {
@@ -162,7 +168,7 @@ export const hookMatcherIgnored: LintRule = {
     "A matcher on an event without matcher support is silently ignored: a hook written to run for one case runs for all of them.",
   source: SOURCE,
   checkedAt: "2026-12-26",
-  kinds: SETTINGS,
+  kinds: HOOKS,
   check(file) {
     const hooks = member(tree(file) ?? undefined, "hooks")?.value;
     if (hooks?.type !== "object") return [];
@@ -209,6 +215,20 @@ function projectPath(command: string, exec: boolean): string | null {
   return rel;
 }
 
+const PLUGIN_DIR = String.raw`["']?\$(?:\{CLAUDE_PLUGIN_ROOT\}|CLAUDE_PLUGIN_ROOT)["']?/([A-Za-z0-9_./@+-]+)`;
+const INTERPRETER = "(?:node|bun|deno|bash|sh|zsh|python3?|ruby|perl|php)";
+/** A shell line that starts a file of the plugin, by itself or through an interpreter. */
+const PLUGIN_LINE = new RegExp(String.raw`^\s*(?:${INTERPRETER}(?:\s+(?:run|-[A-Za-z-]+))*\s+)?${PLUGIN_DIR}(?=$|[\s"';|&<>])`);
+const PLUGIN_WORD = new RegExp(`^${PLUGIN_DIR}$`);
+
+/** The file of the plugin that a hook starts, relative to the plugin, or null when it can not be read with certainty. */
+function pluginPath(command: string, args: readonly JsonNode[] | undefined): string | null {
+  if (!args) return PLUGIN_LINE.exec(command)?.[1] ?? null;
+  const first = args[0];
+  const program = new RegExp(`^${INTERPRETER}$`).test(command) && first?.type === "string" ? first.value : command;
+  return PLUGIN_WORD.exec(program)?.[1] ?? null;
+}
+
 export const hookCommandNotFound: LintRule = {
   id: "settings/hook-command-not-found",
   severity: "warning",
@@ -217,7 +237,7 @@ export const hookCommandNotFound: LintRule = {
     "A command hook that cannot start does not block the action by default, so a check that was moved or renamed is off without anyone noticing.",
   source: SOURCE,
   checkedAt: CHECKED_AT,
-  kinds: SETTINGS,
+  kinds: HOOKS,
   check(file, ctx: RuleContext) {
     const project = path.dirname(path.dirname(file.abs));
     // ~/.claude/settings.json applies to every project, so its paths belong to none in particular
@@ -231,6 +251,15 @@ export const hookCommandNotFound: LintRule = {
       if (type?.type !== "string" || type.value !== "command" || command?.type !== "string") continue;
       const exec = field("args") !== undefined;
       if (!exec && shell?.type === "string" && shell.value !== "bash") continue;
+      if (file.kind === "plugin-hooks") {
+        const args = field("args");
+        const own = pluginPath(command.value, args?.type === "array" ? args.items : undefined);
+        // `project` is the plugin here: both files are one folder below their root
+        if (own && !ctx.exists(path.join(project, own))) {
+          findings.push(at(file, command.start, `hook file "${redactText(own)}" was not found in the plugin folder`));
+        }
+        continue;
+      }
       const rel = projectPath(command.value, exec);
       if (rel === null) continue;
       const abs = path.resolve(project, rel);
@@ -403,7 +432,7 @@ export const settingsInvalidJson: LintRule = {
     "Settings files are strict JSON: after a comment or a trailing comma Claude Code skips the file, and its deny rules and hooks are not in effect.",
   source: "https://code.claude.com/docs/en/settings",
   checkedAt: "2027-01-01",
-  kinds: SETTINGS,
+  kinds: HOOKS,
   check(file) {
     if (file.text.trim() === "") return [];
     try {
@@ -411,7 +440,7 @@ export const settingsInvalidJson: LintRule = {
       return [];
     } catch (err) {
       if (!(err instanceof JsonSyntaxError)) throw err;
-      return [{ ...at(file, err.offset, `invalid JSON: ${err.message}; Claude Code skips the whole file`), unparseable: true }];
+      return [{ ...at(file, err.offset, `invalid JSON: ${err.message}; Claude Code does not load the file`), unparseable: true }];
     }
   },
 };

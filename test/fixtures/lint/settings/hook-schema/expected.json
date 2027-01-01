@@ -95,6 +95,11 @@
     "column": 38
   },
   {
+    "file": "plugin/hooks/hooks.json",
+    "line": 1,
+    "column": 1
+  },
+  {
     "file": "sub/.claude/settings.local.json",
     "line": 1,
     "column": 12
