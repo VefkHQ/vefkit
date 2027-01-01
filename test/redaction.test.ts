@@ -59,6 +59,7 @@ function buildSamples(): Record<string, RuleSample> {
     "stripe-key": whole("sk_" + "live_" + rep(MIXED, 24)),
     "cloudflare-token": whole("cfut_" + rep(MIXED, 40)),
     "npm-token": whole("npm" + "_" + rep(MIXED, 36)),
+    "vault-token": whole("hv" + "s." + rep(MIXED, 24)),
     "tailscale-key": whole("tskey-" + "auth-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20)),
     "supabase-secret-key": whole("sb_" + "secret_" + rep(MIXED + "_-", 24)),
     "shopify-token": whole("shp" + "at_" + rep(MIXED, 24)),
@@ -95,6 +96,7 @@ function buildSamples(): Record<string, RuleSample> {
       secret: urlPassword,
     },
     "generic-secret": { line: `const apiKey = "${genericValue}";`, secret: genericValue },
+    "env-secret": { line: `APP_TOKEN=${genericValue}`, secret: genericValue },
   };
 }
 
@@ -128,6 +130,7 @@ test("every built-in rule has a redaction sample", () => {
   }
   for (const id of [
     "generic-secret",
+    "env-secret",
     "url-credentials",
     "private-key",
     "discord-webhook",

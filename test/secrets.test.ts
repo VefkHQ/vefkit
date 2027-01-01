@@ -584,3 +584,24 @@ test("basic-auth-header and the approved-command check report one credential onc
   // the decoded pair is in no finding
   assert.ok(!JSON.stringify([...byLine, ...alone]).includes("deploy:"));
 });
+
+test("env-secret: long values of words, references and names are read in linear time", () => {
+  const start = process.hrtime.bigint();
+  for (const line of [
+    "X_KEY=" + "a-".repeat(200_000) + "1!",
+    "X_KEY=" + "${a1}".repeat(100_000),
+    "X_KEY=" + MIXED.repeat(20_000) + "(",
+    "A_KEY=".repeat(100_000),
+    "_KEY_".repeat(100_000) + "=",
+  ]) {
+    scanText(line);
+  }
+  const ms = Number(process.hrtime.bigint() - start) / 1e6;
+  assert.ok(ms < 5_000, `took ${ms.toFixed(0)} ms`);
+});
+
+test("an unquoted environment variable is reported once, by the most specific rule", () => {
+  assert.deepEqual(scanText(`export GITHUB_TOKEN=${samples["github-token"]!}`).map((f) => f.rule), ["github-token"]);
+  assert.deepEqual(scanText(`DB_PASSWORD="${rep(MIXED, 24)}"`).map((f) => f.rule), ["generic-secret"]);
+  assert.deepEqual(scanText(`A_TOKEN=${rep(MIXED, 16)} B_TOKEN=${"0a1b2c3d4e5f6789"}`).map((f) => f.rule), ["env-secret", "env-secret"]);
+});
