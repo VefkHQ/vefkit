@@ -156,6 +156,26 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       UUID,
     ],
   },
+  "tailscale-key": {
+    match: [
+      "tskey-" + "api-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20),
+      "tskey-" + "auth-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20),
+      "tskey-" + "client-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20),
+      "tskey-" + "scim-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20),
+      "tskey-" + "webhook-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20),
+      '{"key":"' + "tskey-" + "auth-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20) + '"}',
+      "TS_AUTHKEY=" + "tskey-" + "auth-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20),
+      "Key is " + "tskey-" + "auth-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20) + ".",
+    ],
+    noMatch: [
+      "tskey-" + "auth",
+      "tskey-" + "auth-xxxx",
+      "tskey-" + "auth-" + "kubernetes-" + "operator-secret-name",
+      "tskey-" + "other-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20),
+      "x" + "tskey-" + "auth-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20),
+      UUID,
+    ],
+  },
   "supabase-secret-key": {
     match: [
       "sb_" + "secret_" + rep(MIXED + "_-", 24),

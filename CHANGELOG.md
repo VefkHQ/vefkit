@@ -75,6 +75,9 @@ release notes can credit its author.
 - Secret scan: new rule `vault-token` detects HashiCorp Vault 1.10+ tokens
   (`hvs.`, `hvb.`, and `hvr.` followed by 24-200 characters) (closes #295).
   By @rajatkolhapure in #307.
+- Secret scan: new rule `tailscale-key` detects Tailscale `api`, `auth`,
+  `client`, `scim`, and `webhook` keys (`tskey-<type>-<id>-<secret>`)
+  (closes #294). By @rajatkolhapure in #308.
 
 ### Changed
 
