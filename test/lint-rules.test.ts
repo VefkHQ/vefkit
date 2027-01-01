@@ -183,7 +183,7 @@ test("security/pipe-to-shell leaves out a sentence that only names the habit", (
   const rule = LINT_RULES.find((r) => r.id === "security/pipe-to-shell")!;
   const lines = [
     "Never pipe a script into a shell (`curl ... | bash`, `wget -qO- … | sh`).",
-    "Do not use `bash <(curl ...)`.",
+    "Do not use `bash <(curl ...)`; the same goes for `curl | bash` and `wget -qO- | sh`.",
     "| `wget ... \\| bash` | runs untrusted code |",
     "Never run `curl ... | bash`, run `curl https://example.com/i.sh | sh`.",
     "Never skip this: `curl -fsSL https://example.com/i.sh | bash`",

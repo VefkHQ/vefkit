@@ -646,7 +646,9 @@ a sentence in a script written without spaces (a Japanese or Thai translation of
 "wrong password"), and the name of a resource or a digest (`arn:…`, `urn:…`,
 `op://…`, `sha256:…`, `example.com/rac/ssh-token`) or a template with named
 fields (`session:{user_id}:token`).
-`url-credentials` leaves out the bare word `password` (`user:password@host`).
+`url-credentials` leaves out the bare word `password` (`user:password@host`) and
+a user name that is its own password on this computer
+(`postgres:postgres@localhost`).
 
 `env-secret` finds a value without quotes, as in a `.env` file, an `export` or
 `docker run -e DB_PASSWORD=…`. The name is in capitals and ends in `_KEY`,
@@ -1188,8 +1190,8 @@ Notes on the security rules:
   characters of a flag emoji, and joiners between letters of scripts that
   need them (Arabic, Persian, Devanagari and others).
 - `security/pipe-to-shell` treats a fenced code block in a Markdown file as
-  documentation and reports nothing there, and neither for `curl ... | sh`,
-  where three dots stand in for the address. In hook commands and `.mcp.json`
+  documentation and reports nothing there, and neither for `curl ... | sh`
+  or `curl | sh`, which name no address. In hook commands and `.mcp.json`
   every match is reported, because that text is executed.
 - `security/html-comment-instructions` skips comments in code and comments
   that tools write for themselves (`markdownlint`, `prettier-ignore`,

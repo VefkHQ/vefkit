@@ -446,8 +446,11 @@ export const SECRET_RULES: readonly SecretRule[] = [
   {
     id: "url-credentials",
     description: "Password inside a URL",
-    regex: /\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s:/@'"]+:([^\s:/@'"]{6,})@[^\s/'"]+/gi,
-    group: 1,
+    // a user name as its own password on this computer (postgres:postgres@localhost) is the default
+    // of a development database and opens nothing elsewhere
+    regex:
+      /\b[a-z][a-z0-9+.-]{0,31}:\/\/(?!([^\s:/@'"]+):\1@(?:localhost|127\.0\.0\.1|\[::1\])(?![\w.-]))[^\s:/@'"]+:([^\s:/@'"]{6,})@[^\s/'"]+/gi,
+    group: 2,
     // the word itself, as documentation writes it: scheme://user:password@host
     accept: (value) => !/^(?:password|passwd|passphrase)$/i.test(value),
   },

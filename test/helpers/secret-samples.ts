@@ -486,9 +486,16 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       // only the bare word is documentation; anything added to it is a password
       "postgres://" + "app:" + "password123" + "@" + "db.internal/shop",
       "redis://" + "default:" + "passwordpassword" + "@" + "cache:6379",
+      // the user name as password is only a harmless default on this computer
+      "postgres://" + "postgres:" + "postgres" + "@" + "db.internal/shop",
+      "postgres://" + "postgres:" + "postgres" + "@" + "localhost.db.internal/shop",
+      "postgres://" + "postgres:" + "postgres1" + "@" + "localhost/shop",
+      "postgres://" + "app:" + rep(MIXED, 12) + "@" + "localhost/shop",
     ],
     noMatch: [
       "postgres://" + "user:" + "password" + "@" + "localhost:5432/app",
+      "postgresql://" + "postgres:" + "postgres" + "@" + "localhost:5432/app",
+      "postgres://" + "invalid:" + "invalid" + "@" + "127.0.0.1:5432/app",
       "mysql://" + "root:" + "PASSWORD" + "@" + "db.internal/shop",
       "amqp://" + "guest:" + "passwd" + "@" + "rabbit:5672",
       "https://" + "admin@" + "example.com/path",

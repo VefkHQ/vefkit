@@ -106,6 +106,8 @@ release notes can credit its author.
 
 ### Fixed
 
+- Secret scan: `url-credentials` no longer reports `postgres:postgres@localhost`,
+  a user name that is its own password on this computer.
 - `vefkit lint`: `skill/broken-link` reads `${CLAUDE_SKILL_DIR}/references/x.md` as
   a file of the skill. It reported every such link as broken, and did not check
   the same path in inline code.
@@ -118,7 +120,7 @@ release notes can credit its author.
   that a skill names and the project has (`scripts/release.mjs` at the root),
   `memory/dead-command` stops at a `cd` on an earlier line of the same code
   block, and `security/pipe-to-shell` no longer reports a sentence that only
-  names the habit (``never run `curl ... | bash` ``).
+  names the habit (``never run `curl ... | bash` ``, ``no `curl | bash` ``).
 - Secret scan: `generic-secret` no longer reports constants and message ids that
   repeat their name (`changePassword: "label.change-password"`), translations in
   Japanese, Chinese, Thai or Khmer, `arn:…` and `urn:…` names, `sha256:…`
