@@ -34,6 +34,9 @@ release notes can credit its author.
   names the file inside (`word/document.xml line 2`; `member` in JSON). A
   container that is encrypted, corrupt or over the size limit is listed as not
   fully checked (closes #217).
+- `vefkit lint` checks Cursor's `.cursor/mcp.json` with the `mcp/` rules that hold
+  there: broken JSON, wrong fields, hard-coded credentials, packages without a
+  version, plain `http://` servers, a home folder given to a filesystem server.
 - Secret scan: `command-password` also finds a password that is piped into a
   command: `echo '…' | sudo -S`, `echo … | docker login --password-stdin` and
   `echo … | gh auth login --with-token`.

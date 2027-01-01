@@ -24,6 +24,7 @@ skills/x/SKILL.md
 | `SKILL.md` | missing or unreadable frontmatter, a name that differs from its folder, broken links, a description that never says when to use the skill |
 | `.claude/agents/*.md` | a missing name or description, a misspelled field, a wrong `tools` or `permissionMode` value |
 | `.mcp.json` | invalid JSON, wrong server fields, hard-coded keys, plain `http://` servers |
+| `.cursor/mcp.json` | the same, as far as Cursor documents it |
 | `.claude/settings.json` | invalid JSON, a field of the wrong type, permission rules without effect, hooks with a misspelled event, a wrong or missing field, or a script that does not exist |
 | `hooks/hooks.json` of a plugin | the same checks of hooks |
 | all of them | invisible Unicode characters, `curl … \| sh`, instructions hidden in HTML comments |

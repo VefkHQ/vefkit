@@ -151,3 +151,13 @@ export function member(node: JsonNode | undefined, key: string): JsonMember | un
 export function describe(node: JsonNode): string {
   return node.type === "object" || node.type === "array" ? `an ${node.type}` : node.type === "null" ? "null" : `a ${node.type}`;
 }
+
+/**
+ * The text with its comments and trailing commas turned into spaces, so every
+ * offset stays what it was. For files whose own documentation writes them that way.
+ */
+export function withoutComments(source: string): string {
+  const blank = (text: string) => text.replace(/[^\r\n]/g, " ");
+  const noComments = source.replace(/"(?:[^"\\\r\n]|\\.)*"?|\/\/[^\r\n]*|\/\*[^]*?(?:\*\/|$)/g, (m) => (m.startsWith("/") ? blank(m) : m));
+  return noComments.replace(/"(?:[^"\\\r\n]|\\.)*"?|,(?=\s{0,2000}[}\]])/g, (m) => (m === "," ? " " : m));
+}

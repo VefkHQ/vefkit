@@ -13,14 +13,15 @@ export type Severity = "error" | "warning";
  * - `copilot`: .github/copilot-instructions.md and NAME.instructions.md within or below .github/instructions
  * - `skill`: SKILL.md
  * - `mcp`: .mcp.json
+ * - `cursor-mcp`: .cursor/mcp.json
  * - `settings`: .claude/settings.json and .claude/settings.local.json
  * - `plugin-hooks`: hooks/hooks.json of a Claude Code plugin (a folder with .claude-plugin/plugin.json)
  * - `agent`: Markdown files below .claude/agents/ (subagents)
  * - `doc`: any other Markdown file below a .claude folder (commands, rules)
  */
-export type FileKind = "memory" | "gemini" | "copilot" | "skill" | "mcp" | "settings" | "plugin-hooks" | "agent" | "doc";
+export type FileKind = "memory" | "gemini" | "copilot" | "skill" | "mcp" | "cursor-mcp" | "settings" | "plugin-hooks" | "agent" | "doc";
 
-export const FILE_KINDS: readonly FileKind[] = ["memory", "gemini", "copilot", "skill", "mcp", "settings", "plugin-hooks", "agent", "doc"];
+export const FILE_KINDS: readonly FileKind[] = ["memory", "gemini", "copilot", "skill", "mcp", "cursor-mcp", "settings", "plugin-hooks", "agent", "doc"];
 
 /** Replace the characters from `start` up to `end` (offsets into the file text) with `text`. */
 export interface TextEdit {

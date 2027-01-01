@@ -60,7 +60,7 @@ export function explainRule(rule: LintRule): string[] {
 
 export const lintCommand: Command = {
   name: "lint",
-  summary: "Check the files that steer coding agents (CLAUDE.md, AGENTS.md, skills, .mcp.json)",
+  summary: "Check the files that steer coding agents (CLAUDE.md, AGENTS.md, skills, .mcp.json, .cursor/mcp.json)",
   usage: `Usage: vefkit lint [path...] [options]
 
 Checks agent instruction and config files and reports file, line, rule and
@@ -68,8 +68,8 @@ message. Nothing is written unless --fix is given. Without a path the current fo
 
 Files: CLAUDE.md, CLAUDE.local.md, AGENTS.md and GEMINI.md at any depth,
 .github/copilot-instructions.md, .github/instructions/**/*.instructions.md,
-every SKILL.md, every .mcp.json, and below a .claude folder settings.json, settings.local.json
-and Markdown files; hooks/hooks.json of a Claude Code plugin. Folders are walked with the
+every SKILL.md, every .mcp.json and .cursor/mcp.json, and below a .claude folder settings.json,
+settings.local.json and Markdown files; hooks/hooks.json of a Claude Code plugin. Folders are walked with the
 noise excludes (.git, node_modules, build output); symlinks are never followed; files over 1 MB are
 skipped and listed. A file named directly must be one of these.
 
@@ -159,7 +159,7 @@ Exit codes: 0 no errors, 1 an error finding or too many warnings,
     } else if (format === "sarif") {
       log(lintSarif(report, LINT_RULES));
     } else if (report.files.length === 0 && report.skipped.length === 0) {
-      log("Nothing to lint: no CLAUDE.md, AGENTS.md, GEMINI.md, Copilot instructions, SKILL.md, .mcp.json or .claude files here.");
+      log("Nothing to lint: no CLAUDE.md, AGENTS.md, GEMINI.md, Copilot instructions, SKILL.md, .mcp.json, .cursor/mcp.json or .claude files here.");
     } else {
       for (const line of formatText(report)) log(line);
       if (fixed !== undefined) {

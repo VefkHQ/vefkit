@@ -1030,7 +1030,7 @@ vefkit lint --format json   # one JSON document for scripts and CI
 
 It reads `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `GEMINI.md` at any
 depth, GitHub Copilot's `.github/copilot-instructions.md` and
-`.github/instructions/**/*.instructions.md`, every `SKILL.md`, every `.mcp.json`, and below a `.claude` folder `settings.json`,
+`.github/instructions/**/*.instructions.md`, every `SKILL.md`, every `.mcp.json` and `.cursor/mcp.json`, and below a `.claude` folder `settings.json`,
 `settings.local.json` and Markdown files. In a Claude Code plugin (a folder with
 `.claude-plugin/plugin.json`) it also reads `hooks/hooks.json`. Folders are walked with the noise
 excludes (`.git`, `node_modules`, build output). Symlinks are never followed.
@@ -1160,6 +1160,12 @@ Notes on the `.mcp.json` rules:
 - `mcp/command-not-found` describes the machine it runs on. A command that is
   missing in CI can still exist on your laptop, so the rule is a warning;
   switch it off in CI if it only adds noise there.
+- The `mcp/` rules also run on Cursor's `.cursor/mcp.json`, with what the
+  [Cursor MCP page](https://cursor.com/docs/mcp) says, checked on 2027-01-01: a
+  `url` needs no `type`, the variable to write is `${env:NAME}`, `auth` is read
+  for hard-coded credentials, and comments are accepted. Server types, `timeout`,
+  a relative `command` and `mcp/deprecated-transport` are not checked there,
+  because that page does not say what is right.
 
 Notes on the hook rules:
 

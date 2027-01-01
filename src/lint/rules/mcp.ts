@@ -1,6 +1,6 @@
 import path from "node:path";
 import { scanText } from "../../archive/secrets.js";
-import { describe, JsonSyntaxError, member, parseJsonTree, type JsonMember, type JsonNode } from "../json.js";
+import { describe, JsonSyntaxError, member, parseJsonTree, withoutComments, type JsonMember, type JsonNode } from "../json.js";
 import { positionAt, type LintFile, type LintRule, type RuleContext, type RuleFinding } from "../types.js";
 
 /**
@@ -8,16 +8,24 @@ import { positionAt, type LintFile, type LintRule, type RuleContext, type RuleFi
  *
  * The file shape, the server types and the `${VAR}` expansion follow the
  * Claude Code MCP docs: https://code.claude.com/docs/en/mcp (checked 2026-12-22).
+ *
+ * `.cursor/mcp.json` has the same `mcpServers` key and other details
+ * (https://cursor.com/docs/mcp, checked 2027-01-01): a remote server is a `url`
+ * without a `type`, variables are `${env:NAME}`, `auth` holds OAuth credentials,
+ * and the page's own examples carry comments. Only what holds there is checked.
  */
 
-const MCP = ["mcp"] as const;
+export const MCP = ["mcp", "cursor-mcp"] as const;
+const isCursor = (file: LintFile) => file.kind === "cursor-mcp";
 /** `sdk` entries are skipped by Claude Code; they are valid, just not for this file. */
 export const MCP_TYPES = ["stdio", "http", "sse", "ws", "streamable-http", "sdk"] as const;
 const REMOTE_TYPES = new Set(["http", "sse", "ws", "streamable-http"]);
 
+const parse = (file: LintFile) => parseJsonTree(isCursor(file) ? withoutComments(file.text) : file.text);
+
 export function tree(file: LintFile): JsonNode | null {
   try {
-    return parseJsonTree(file.text);
+    return parse(file);
   } catch {
     return null;
   }
@@ -44,7 +52,7 @@ export const invalidJson: LintRule = {
   kinds: MCP,
   check(file) {
     try {
-      parseJsonTree(file.text);
+      parse(file);
       return [];
     } catch (err) {
       if (!(err instanceof JsonSyntaxError)) throw err;
@@ -101,7 +109,7 @@ export const mcpSchema: LintRule = {
         }
       }
       const typeName = type?.value.type === "string" ? type.value.value : undefined;
-      if (typeName !== undefined && !(MCP_TYPES as readonly string[]).includes(typeName)) {
+      if (!isCursor(file) && typeName !== undefined && !(MCP_TYPES as readonly string[]).includes(typeName)) {
         findings.push(at(file, type!.value.start, `type "${typeName}" is not one of ${MCP_TYPES.slice(0, 4).join(", ")}`));
       }
       if (typeName !== "sdk") {
@@ -109,7 +117,7 @@ export const mcpSchema: LintRule = {
           findings.push(at(file, type!.value.start, `server "${server.key}" has type "${typeName}" but no "url"`));
         } else if (!command && !url) {
           findings.push(at(file, server.start, `server "${server.key}" has neither "command" nor "url"`));
-        } else if (url && !command && typeName === undefined) {
+        } else if (!isCursor(file) && url && !command && typeName === undefined) {
           findings.push(at(file, url.start, `server "${server.key}" has a "url" but no "type"; add "type": "http"`));
         } else if (typeName === "stdio" && !command) {
           findings.push(at(file, type!.value.start, `server "${server.key}" has type "stdio" but no "command"`));
@@ -127,7 +135,7 @@ export const mcpSchema: LintRule = {
       }
       stringMap(file, get("env"), "env", findings);
       stringMap(file, get("headers"), "headers", findings);
-      const timeout = get("timeout");
+      const timeout = isCursor(file) ? undefined : get("timeout");
       if (timeout) {
         if (timeout.value.type !== "number") {
           findings.push(at(file, timeout.value.start, `"timeout" must be a number in milliseconds (at least 1000), not ${describe(timeout.value)}`));
@@ -155,7 +163,7 @@ function strings(
   } else if (node.type === "array") {
     for (const item of node.items) strings(item, undefined, field ?? key, out);
   } else if (node.type === "object") {
-    for (const item of node.members) strings(item.value, item.key, key === "env" || key === "headers" ? key : field, out);
+    for (const item of node.members) strings(item.value, item.key, key === "env" || key === "headers" || key === "auth" ? key : field, out);
   }
 }
 
@@ -179,13 +187,13 @@ export const hardCodedSecret: LintRule = {
     const findings: RuleFinding[] = [];
     for (const { node, key, field } of found) {
       // the key gives the generic rule its context: "API_KEY=<value>"
-      const named = (field === "env" || field === "headers") && key ? scanText(`${key}=${node.value}`, undefined, false) : [];
+      const named = (field === "env" || field === "headers" || (field === "auth" && isCursor(file))) && key ? scanText(`${key}=${node.value}`, undefined, false) : [];
       const hit = scanText(node.value, undefined, false)[0] ?? named[0];
       if (!hit) continue;
-      const where = field === "env" && key ? `env.${key}` : field === "headers" && key ? `headers.${key}` : (field ?? key ?? "value");
+      const where = field === "env" && key ? `env.${key}` : (field === "headers" || field === "auth") && key ? `${field}.${key}` : (field ?? key ?? "value");
       const name = (field === "env" && key ? key : "").replace(/[^A-Za-z0-9_]/g, "_").toUpperCase() || "SERVICE_TOKEN";
       findings.push(
-        at(file, node.start, `${hit.description} [${hit.rule}] ${hit.preview} in ${where}; write "\${${name}}" and set it in your environment, then rotate the key`),
+        at(file, node.start, `${hit.description} [${hit.rule}] ${hit.preview} in ${where}; write "\${${isCursor(file) ? "env:" : ""}${name}}" and set it in your environment, then rotate the key`),
       );
     }
     return findings;
@@ -223,6 +231,8 @@ export const commandNotFound: LintRule = {
       let found: boolean;
       if (name.startsWith("~")) continue;
       else if (path.isAbsolute(name)) found = ctx.exists(name);
+      // Cursor does not document the folder a relative command starts from
+      else if (/[\\/]/.test(name) && isCursor(file)) continue;
       else if (/[\\/]/.test(name)) found = ctx.exists(path.resolve(path.dirname(file.abs), name));
       else found = onPath(name, ctx);
       if (!found) {
@@ -266,7 +276,7 @@ export const deprecatedTransport: LintRule = {
     'Claude Code documents the SSE transport as deprecated and says to use HTTP servers where available; the MCP specification replaced HTTP+SSE with Streamable HTTP.',
   source: "https://code.claude.com/docs/en/mcp",
   checkedAt: "2026-12-26",
-  kinds: MCP,
+  kinds: ["mcp"],
   check(file) {
     const findings: RuleFinding[] = [];
     for (const server of servers(tree(file))) {

@@ -24,6 +24,7 @@ export function classify(rel: string): FileKind | null {
   const segments = rel.split("/");
   const name = segments[segments.length - 1]!;
   if (name === ".mcp.json") return "mcp";
+  if (name === "mcp.json" && segments[segments.length - 2] === ".cursor") return "cursor-mcp";
   if (name === "SKILL.md") return "skill";
   if (MEMORY_NAMES.has(name)) return "memory";
   if (name === "GEMINI.md") return "gemini";

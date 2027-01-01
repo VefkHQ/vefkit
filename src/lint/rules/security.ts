@@ -1,5 +1,5 @@
 import { markdownLines, withoutCodeSpans } from "../markdown.js";
-import { member, parseJsonTree, type JsonNode } from "../json.js";
+import { member, parseJsonTree, withoutComments, type JsonNode } from "../json.js";
 import { positionAt, type FileKind, type LintFile, type LintRule, type RuleFinding } from "../types.js";
 
 /**
@@ -10,7 +10,7 @@ import { positionAt, type FileKind, type LintFile, type LintRule, type RuleFindi
  */
 
 const MARKDOWN: readonly FileKind[] = ["memory", "gemini", "copilot", "skill", "agent", "doc"];
-const CONFIG: readonly FileKind[] = ["mcp", "settings", "plugin-hooks"];
+const CONFIG: readonly FileKind[] = ["mcp", "cursor-mcp", "settings", "plugin-hooks"];
 const ALL: readonly FileKind[] = [...MARKDOWN, ...CONFIG];
 
 function at(file: LintFile, offset: number, message: string): RuleFinding {
@@ -19,7 +19,7 @@ function at(file: LintFile, offset: number, message: string): RuleFinding {
 
 function tree(file: LintFile): JsonNode | null {
   try {
-    return parseJsonTree(file.text);
+    return parseJsonTree(file.kind === "cursor-mcp" ? withoutComments(file.text) : file.text);
   } catch {
     return null;
   }
@@ -149,7 +149,7 @@ export const pipeToShell: LintRule = {
     if (CONFIG.includes(file.kind)) {
       const root = tree(file);
       if (!root) return [];
-      if (file.kind !== "mcp") {
+      if (file.kind !== "mcp" && file.kind !== "cursor-mcp") {
         const commands: (JsonNode & { type: "string" })[] = [];
         commandStrings(root, commands);
         for (const command of commands) if (pipesToShell(command.value)) findings.push(at(file, command.start, `command ${message}`));

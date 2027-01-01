@@ -1,6 +1,6 @@
 import { member, type JsonNode } from "../json.js";
 import type { LintRule, RuleFinding } from "../types.js";
-import { at, servers, tree } from "./mcp.js";
+import { at, MCP, servers, tree } from "./mcp.js";
 
 interface LauncherFlags {
   valueFlags: readonly string[];
@@ -149,7 +149,7 @@ export const unpinnedPackage: LintRule = {
     'The MCP guide on local server security says to install a specific version rather than "latest": a launcher given a bare package name downloads and runs whatever was published last.',
   source: "https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/local-server-security",
   checkedAt: "2026-12-26",
-  kinds: ["mcp"],
+  kinds: MCP,
   check(file) {
     const findings: RuleFinding[] = [];
     for (const server of servers(tree(file))) {

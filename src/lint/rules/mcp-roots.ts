@@ -1,6 +1,6 @@
 import { member, type JsonNode } from "../json.js";
 import type { LintRule, RuleFinding } from "../types.js";
-import { at, servers, tree } from "./mcp.js";
+import { at, MCP, servers, tree } from "./mcp.js";
 import { launchedPackages, splitLauncher } from "./mcp-packages.js";
 
 const FILESYSTEM_SERVER = /filesystem/i;
@@ -24,6 +24,9 @@ const BROAD_ROOT_PATTERNS: readonly RegExp[] = [
   /^\/(?:Users|home)\/[^/\\]+\/?$/,
   /^[A-Za-z]:[\\/]Users[\\/][^/\\]+[\\/]?$/i,
 ];
+
+/** The home folder in the variables of `.cursor/mcp.json`. */
+const CURSOR_HOME = /^\$\{(?:userHome|env:HOME|env:USERPROFILE)\}[\\/]?$/;
 
 /** True when `value` names a disk root or a user's home directory rather than a narrower project folder. */
 export function isBroadRoot(value: string): boolean {
@@ -151,7 +154,7 @@ export const broadRoot: LintRule = {
     "The MCP guide on local server security says to grant the narrowest root that works and never pass your home directory or disk root to a filesystem server.",
   source: "https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/local-server-security",
   checkedAt: "2026-12-26",
-  kinds: ["mcp"],
+  kinds: MCP,
   check(file) {
     const findings: RuleFinding[] = [];
     for (const server of servers(tree(file))) {
@@ -165,7 +168,7 @@ export const broadRoot: LintRule = {
       const { filesystem, packages } = isFilesystemServer(command.value, stringValues);
       if (!filesystem) continue;
       for (const { value, node } of candidateRoots(command.value, argsNode.items, packages)) {
-        if (!isBroadRoot(value)) continue;
+        if (!isBroadRoot(value) && !(file.kind === "cursor-mcp" && CURSOR_HOME.test(value.trim()))) continue;
         findings.push(
           at(
             file,
