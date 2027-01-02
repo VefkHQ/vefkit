@@ -17,6 +17,8 @@ test("zstd: whole files are read in full, and bytes after the last frame are not
         assert.deepEqual([Buffer.from(whole.data).equals(Buffer.from(text)), whole.problem], [true, undefined], `${text.length} ${checksum} ${size}`);
         const two = read(Buffer.concat([frame, skippable, frame]));
         assert.deepEqual([Buffer.from(two.data).equals(Buffer.from(text + text)), two.problem], [true, undefined], `two of ${text.length}`);
+        const first = read(Buffer.concat([skippable, skippable, frame, skippable]));
+        assert.deepEqual([Buffer.from(first.data).equals(Buffer.from(text)), first.problem], [true, undefined], `after one, ${text.length}`);
         for (const tail of ["\n", "\nkey", "\nkey and more text"]) {
           assert.equal(read(Buffer.concat([frame, Buffer.from(tail)])).problem, "corrupt", `${text.length} ${JSON.stringify(tail)}`);
         }

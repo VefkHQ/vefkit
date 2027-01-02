@@ -17,25 +17,33 @@ const FORMATS = {
   zstd: zstdDecompressSync as unknown as typeof gunzipSync,
 };
 /**
- * Where the last whole zstd frame ends (RFC 8878, section 3.1). Node 22 takes
- * bytes after it for read, Node 24 does not, so neither is asked.
+ * The zstd frames of a file without its skippable ones, and where the last whole
+ * frame ends (RFC 8878, section 3.1). Node 22 stops at a skippable frame, and
+ * says nothing about the bytes after it or after the last frame.
  */
-function zstdEnd(packed: Uint8Array): number {
+function zstdFrames(packed: Uint8Array): { frames: Uint8Array; end: number } {
   const view = new DataView(packed.buffer, packed.byteOffset, packed.byteLength);
+  const parts: Uint8Array[] = [];
+  /** where the frames start that are not in `parts` yet */
+  let from = 0;
   let end = 0;
+  const done = () => ({ frames: from ? Buffer.concat([...parts, packed.subarray(from)]) : packed, end });
   for (;;) {
     let at = end;
-    if (at + 8 > packed.length) return end;
+    if (at + 8 > packed.length) return done();
     const magic = view.getUint32(at, true);
     if (magic >>> 4 === 0x184d2a5) {
       at += 8 + view.getUint32(at + 4, true);
+      if (at > packed.length) return done();
+      if (end > from) parts.push(packed.subarray(from, end));
+      from = at;
     } else if (magic === 0xfd2fb528) {
       const flags = packed[at + 4]!;
       const single = (flags >> 5) & 1;
       const sizeBytes = flags >> 6 ? 1 << (flags >> 6) : single;
       at += 5 + (1 - single) + [0, 1, 2, 4][flags & 3]! + sizeBytes;
       for (let last = false; !last; ) {
-        if (at + 3 > packed.length) return end;
+        if (at + 3 > packed.length) return done();
         const block = packed[at]! | (packed[at + 1]! << 8) | (packed[at + 2]! << 16);
         last = (block & 1) === 1;
         // a run-length block holds one byte, whatever its size says
@@ -43,9 +51,9 @@ function zstdEnd(packed: Uint8Array): number {
       }
       if (flags & 4) at += 4; // checksum
     } else {
-      return end;
+      return done();
     }
-    if (at > packed.length) return end;
+    if (at > packed.length) return done();
     end = at;
   }
 }
@@ -71,6 +79,12 @@ function wholeWords(data: Uint8Array): Uint8Array {
  */
 export function unpack(format: keyof typeof FORMATS, packed: Uint8Array, limit: number): Unpacked {
   const maxOutputLength = Math.max(1, limit);
+  let whole = true;
+  if (format === "zstd") {
+    const { frames, end } = zstdFrames(packed);
+    whole = end === packed.length;
+    packed = frames;
+  }
   let problem: Unpacked["problem"];
   try {
     const { buffer, engine } = FORMATS[format](packed, { maxOutputLength, info: true }) as unknown as {
@@ -79,7 +93,7 @@ export function unpack(format: keyof typeof FORMATS, packed: Uint8Array, limit: 
     };
     if (buffer.length > limit) problem = "too large";
     // bytes after the end of the compressed stream would go unseen
-    else if (format === "gzip" || (format === "zstd" ? zstdEnd(packed) : engine.bytesWritten) === packed.length) return { data: buffer };
+    else if (format === "gzip" || (format === "zstd" ? whole : engine.bytesWritten === packed.length)) return { data: buffer };
     else return { data: buffer, problem: "corrupt" };
   } catch (err) {
     problem = (err as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE" ? "too large" : "corrupt";
