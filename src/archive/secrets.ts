@@ -789,9 +789,14 @@ export function isBinary(buf: Uint8Array): boolean {
 const INVISIBLE = /[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
 const ESCAPE = /\\u([0-9a-f]{4})|\\x([0-9a-f]{2})|%([0-9a-f]{2})|&#x([0-9a-f]{1,6});|&#(\d{1,7});/gi;
 
+// A terminal color or style, as the byte ESC or as JSON and source code write it (`\u001b[1m`, `\033[0m`).
+// Its last letter would stand right before a key and hide it from every rule that starts at a word.
+const TERMINAL_STYLE = /(?:\x1b|(?<!\\)\\+(?:u001b|x1b|033|e))\[[\d;:?]{0,40}[A-Za-z]/gi;
+
 /**
- * The line as a reader or a program would see it: invisible characters removed,
- * and JSON, shell, URL and HTML escapes of printable ASCII decoded once.
+ * The line as a reader or a program would see it: invisible characters and
+ * terminal colors removed, and JSON, shell, URL and HTML escapes of printable
+ * ASCII decoded once.
  */
 function plainForm(line: string): string {
   return line
@@ -800,7 +805,8 @@ function plainForm(line: string): string {
       if (code >= 0x20 && code <= 0x7e) return String.fromCharCode(code);
       return code <= 0xffff && String.fromCharCode(code).replace(INVISIBLE, "") === "" ? "" : whole;
     })
-    .replace(INVISIBLE, "");
+    .replace(INVISIBLE, "")
+    .replace(TERMINAL_STYLE, "");
 }
 
 /**

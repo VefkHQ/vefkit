@@ -706,3 +706,22 @@ test("a place for the value is not a finding, a value in brackets is", () => {
     ["Authorization: Bearer abcdefghij.KLMNOPQRSTUV.wxyzabcdef", "bearer-token"],
   ] as const) assert.deepEqual(rules(line), [rule], line);
 });
+
+test("a value in colored terminal output is found, as bytes and as JSON or shell text", () => {
+  const key = "ghp" + "_" + "aB3dE6gH9kQ7wR2tY5uI8oP1sD4fG7hJ0lZx";
+  const value = "kQ7wR2tY9u" + "I4oP6sZx";
+  const cases: [string, string][] = [
+    [`\x1b[1m${key}\x1b[0m`, "github-token"],
+    [`\x1b[31m${key.slice(0, 3)}\x1b[0m${key.slice(3)}`, "github-token"],
+    [`{"text":"\\u001b[38;5;12m${key}\\u001b[0m"}`, "github-token"],
+    [`\\"x\\":\\"\\\\u001b[1m${key}\\\\u001b[0m`, "github-token"],
+    [`echo -e "\\033[1;32m${key}\\033[0m"`, "github-token"],
+    [`\x1b[32mDB_PASSWORD\x1b[0m=\x1b[1m${value}\x1b[0m`, "env-secret"],
+    [`\x1b[36mpassword\x1b[39m: \x1b[32m"${value}"\x1b[39m`, "generic-secret"],
+  ];
+  for (const [text, rule] of cases) assert.deepEqual(scanText(text).map((f) => f.rule), [rule], JSON.stringify(text.replace(key, "…")));
+  assert.deepEqual(scanText("\x1b[1mhello\x1b[0m world, \\e[a-z] and [1m"), []);
+  const start = performance.now();
+  for (const text of ["\\".repeat(1e6), "\x1b[".repeat(5e5), "\x1b[" + "1;".repeat(5e5)]) scanText(text);
+  assert.ok(performance.now() - start < 3000, "linear on a hostile line");
+});

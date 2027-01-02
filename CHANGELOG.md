@@ -147,6 +147,8 @@ release notes can credit its author.
 
 ### Fixed
 
+- The secret scan finds a value in colored terminal output. The code for a color ends
+  with a letter, which stood right before the value and hid it from most rules.
 - A section of the config with a typo (`"secret"` for `"secrets"`) or an option outside
   its section (`"mirror": false` next to `"archive"`) is an error that names the right
   place. Both did nothing before, without a message.
