@@ -24,8 +24,11 @@ const INFORMATION_URI = "https://github.com/VefkHQ/vefkit";
 interface SarifRule {
   id: string;
   shortDescription: { text: string };
+  fullDescription: { text: string };
+  help: { text: string; markdown: string };
   helpUri?: string;
   defaultConfiguration?: { level: "error" | "warning" };
+  properties: Record<string, unknown>;
 }
 
 interface SarifResult {
@@ -59,16 +62,32 @@ export function fingerprint(rule: string, file: string, line: number, entry?: st
   return createHash("sha256").update(key).digest("hex").slice(0, 32);
 }
 
-function log(rules: SarifRule[], results: SarifResult[]): string {
+interface Unchecked {
+  file: string;
+  reason: string;
+}
+
+/**
+ * Files nobody looked inside, as notifications of the run: without them a
+ * document with no result would read as clean.
+ */
+function invocation(unchecked: readonly Unchecked[]) {
+  return {
+    executionSuccessful: true,
+    toolExecutionNotifications: unchecked.map(({ file, reason }) => ({
+      level: "warning",
+      message: { text: `Not checked for secrets: ${redactText(reason)}` },
+      locations: [{ physicalLocation: { artifactLocation: artifactUri(redactText(file)) } }],
+    })),
+  };
+}
+
+function log(rules: SarifRule[], results: SarifResult[], unchecked: readonly Unchecked[] = []): string {
   const all = [...rules];
   const index = new Map(all.map((rule, i) => [rule.id, i]));
   if (results.some((r) => r.ruleId === CLAUDE_PERMISSION_RULE_ID) && !index.has(CLAUDE_PERMISSION_RULE_ID)) {
     index.set(CLAUDE_PERMISSION_RULE_ID, all.length);
-    all.push({
-      id: CLAUDE_PERMISSION_RULE_ID,
-      shortDescription: { text: CLAUDE_PERMISSION_DESCRIPTION },
-      defaultConfiguration: { level: "error" },
-    });
+    all.push(secretRule({ id: CLAUDE_PERMISSION_RULE_ID, description: CLAUDE_PERMISSION_DESCRIPTION }));
   }
   for (const result of results) {
     const at = index.get(result.ruleId);
@@ -81,6 +100,7 @@ function log(rules: SarifRule[], results: SarifResult[]): string {
       runs: [
         {
           tool: { driver: { name: "vefkit", informationUri: INFORMATION_URI, version: version(), rules: all } },
+          ...(unchecked.length ? { invocations: [invocation(unchecked)] } : {}),
           results,
         },
       ],
@@ -90,14 +110,32 @@ function log(rules: SarifRule[], results: SarifResult[]): string {
   );
 }
 
-function secretRules(rules: readonly SecretRule[]): SarifRule[] {
-  return rules.map((rule) => ({
+/** Rules that go by the name of a value, not by a format of its own: more of their findings are false alarms. */
+const BY_NAME = new Set(["generic-secret", "env-secret", CLAUDE_PERMISSION_RULE_ID]);
+
+function secretRule(rule: Pick<SecretRule, "id" | "description" | "rotate">): SarifRule {
+  const steps = (link: (url: string) => string, code: (text: string) => string) => [
+    `1. Revoke or rotate the credential at its provider first${rule.rotate ? `: ${link(rule.rotate)}` : "."}`,
+    "2. Remove it from the file. It stays in the git history, which is why step 1 comes first.",
+    `3. For a false positive, add ${code("vefkit-allow")} in a comment on the line.`,
+  ].join("\n");
+  return {
     id: rule.id,
     shortDescription: { text: rule.description },
+    fullDescription: { text: `${rule.description} found in a file. Anyone who can read the file can use it.` },
+    help: { text: steps((url) => url, (text) => text), markdown: steps((url) => `<${url}>`, (text) => `\`${text}\``) },
     ...(rule.rotate ? { helpUri: rule.rotate } : {}),
-    defaultConfiguration: { level: "error" as const },
-  }));
+    defaultConfiguration: { level: "error" },
+    // GitHub sorts and filters alerts by these; 7.0 to 8.9 is shown as "high"
+    properties: {
+      tags: ["security", "external/cwe/cwe-798"],
+      precision: BY_NAME.has(rule.id) ? "medium" : "high",
+      "security-severity": "8.0",
+    },
+  };
 }
+
+const secretRules = (rules: readonly SecretRule[]): SarifRule[] => rules.map(secretRule);
 
 function secretResult(file: string, finding: SecretFinding, rules: readonly SecretRule[]): SarifResult {
   const inEntry = Boolean(finding.entry);
@@ -136,6 +174,7 @@ export function scanSarif(result: ScanResult, rules: readonly SecretRule[]): str
   return log(
     secretRules(rules),
     result.secrets.flatMap((file) => file.findings.map((finding) => secretResult(file.file, finding, rules))),
+    result.unscanned,
   );
 }
 
@@ -144,6 +183,7 @@ export function archiveSarif(result: ArchiveResult, rules: readonly SecretRule[]
   return log(
     secretRules(rules),
     result.secrets.flatMap((file) => file.findings.map((finding) => secretResult(file.rel, finding, rules))),
+    result.unscanned.map(({ rel, reason }) => ({ file: rel, reason })),
   );
 }
 
@@ -153,9 +193,15 @@ export function lintSarif(report: LintReport, rules: readonly LintRule[]): strin
     rules.map((rule) => ({
       id: rule.id,
       shortDescription: { text: rule.description },
+      fullDescription: { text: rule.description },
+      help: {
+        text: rule.source ? `${rule.description}\n\nSource: ${rule.source}` : rule.description,
+        markdown: rule.source ? `${rule.description}\n\nSource: <${rule.source}>` : rule.description,
+      },
       // the document the rule enforces; an advisory rule has none
       ...(rule.source ? { helpUri: rule.source } : {}),
       defaultConfiguration: { level: rule.severity },
+      properties: { "problem.severity": rule.severity },
     })),
     report.findings.map((finding) => ({
       ruleId: finding.rule,

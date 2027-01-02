@@ -126,6 +126,12 @@ vefkit scan . --format sarif > vefkit.sarif
   your custom ones) for `scan` and `archive`, the lint rules for `lint`.
 - Each finding is one `result` with `ruleId`, a `level` (`error`, or `warning`
   for lint warnings), a message, the file as a relative URI and the line.
+- Each rule has a help text with what to do, and secret rules the tags, precision
+  and `security-severity` by which GitHub sorts alerts.
+- Files that could not be checked are listed as warnings in
+  `invocations[0].toolExecutionNotifications`, which is left out when there are none.
+- Paths are relative to the folder the command runs in. For GitHub, run it at the
+  top of the repository: `vefkit scan packages/app --format sarif`.
 - The secret value never appears: the message holds the redacted preview only.
 - `partialFingerprints` is derived from the rule, the path and the line, so a
   second upload of the same finding does not open a second alert.

@@ -36,7 +36,8 @@ interface Sarif {
   $schema: string;
   version: string;
   runs: {
-    tool: { driver: { name: string; version: string; rules: { id: string; helpUri?: string }[] } };
+    invocations?: { executionSuccessful: boolean; toolExecutionNotifications: unknown[] }[];
+    tool: { driver: { name: string; version: string; rules: { id: string; helpUri?: string; fullDescription: { text: string }; help: { text: string; markdown: string }; properties: Record<string, unknown> }[] } };
     results: {
       ruleId: string;
       ruleIndex: number;
@@ -55,6 +56,10 @@ async function sarif(command: Command, cwd: string, argv: string[]): Promise<{ c
   assert.equal(lines.length, 1, "exactly one document and nothing else");
   const doc = JSON.parse(lines[0]!) as Sarif;
   assert.deepEqual(validateSchema(doc, schema), []);
+  // GitHub code scanning requires these texts, each of at most 1024 characters
+  for (const rule of doc.runs[0]!.tool.driver.rules) {
+    for (const text of [rule.fullDescription.text, rule.help.text, rule.help.markdown]) assert.ok(text && text.length <= 1024, rule.id);
+  }
   assert.ok(!lines[0]!.includes(FAKE_TOKEN), "the secret value is in the SARIF output");
   return { code, doc, raw: lines[0]! };
 }
@@ -209,4 +214,26 @@ test("docs/output-formats.md shows a workflow that uploads the SARIF file", () =
   assert.match(readme, /--format sarif > vefkit\.sarif/);
   assert.match(readme, /github\/codeql-action\/upload-sarif@[0-9a-f]{40}/);
   assert.match(readme, /security-events: write/);
+});
+
+test("scan --format sarif: secret rules carry what code scanning sorts by, and the help says what to do", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-sarif-"));
+  write(path.join(dir, "a.md"), "nothing\n");
+  const { doc } = await sarif(scanCommand, dir, []);
+  const rule = (id: string) => doc.runs[0]!.tool.driver.rules.find((r) => r.id === id)!;
+  assert.deepEqual(rule("github-token").properties, { tags: ["security", "external/cwe/cwe-798"], precision: "high", "security-severity": "8.0" });
+  assert.equal(rule("generic-secret").properties.precision, "medium");
+  assert.match(rule("github-token").help.markdown, /^1\. Revoke or rotate .*<https:\/\/github\.com\/settings\/tokens>\n2\. /);
+  assert.equal(doc.runs[0]!.invocations, undefined);
+});
+
+test("scan --format sarif: a file that could not be checked is a warning of the run", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-sarif-"));
+  write(path.join(dir, "my log.md"), "x\n".repeat(600));
+  const { code, doc } = await sarif(scanCommand, dir, ["--max-size", "1KB"]);
+  assert.equal(code, 0);
+  assert.deepEqual(doc.runs[0]!.results, []);
+  const [run] = doc.runs[0]!.invocations!;
+  assert.equal(run!.executionSuccessful, true);
+  assert.match(JSON.stringify(run!.toolExecutionNotifications), /^\[\{"level":"warning","message":\{"text":"Not checked for secrets: larger than [^"]+"\},"locations":\[\{"physicalLocation":\{"artifactLocation":\{"uri":"my%20log\.md","uriBaseId":"%SRCROOT%"\}\}\}\]\}\]$/);
 });

@@ -175,6 +175,10 @@ release notes can credit its author.
   secrets, instead of one list of all possible reasons.
 - The README is shorter. The full reference is in pages under `docs/`, beginning with
   [how the secret scan works](docs/secret-scan.md).
+- SARIF output: every rule has the help text GitHub code scanning asks for, with the page
+  where you rotate the key, and secret rules are shown there with a severity and a
+  precision. Files that could not be checked are listed as warnings of the run. Before,
+  such a document looked the same as a clean one.
 - `vefkit lint`: `skill/name-mismatch` reports a name such as `team:review` in
   the folder `review` once, with the name to write, instead of as two errors.
 - A mistyped option prints the message, the usage line and a pointer to `--help`.
