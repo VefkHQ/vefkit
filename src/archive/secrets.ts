@@ -787,7 +787,7 @@ export function isBinary(buf: Uint8Array): boolean {
 
 // Characters that print nothing: soft hyphen, zero-width characters, bidi controls, BOM.
 const INVISIBLE = /[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
-const ESCAPE = /\\u([0-9a-f]{4})|\\x([0-9a-f]{2})|%([0-9a-f]{2})|&#x([0-9a-f]{1,6});|&#(\d{1,7});/gi;
+const ESCAPE = /\\u([0-9a-f]{4})|\\x([0-9a-f]{2})|%([0-9a-f]{2})|&#x([0-9a-f]{1,6});|&#(\d{1,7});|=(3D)/gi;
 
 // A terminal color or style, as the byte ESC or as JSON and source code write it (`\u001b[1m`, `\033[0m`).
 // Its last letter would stand right before a key and hide it from every rule that starts at a word.
@@ -800,9 +800,11 @@ const TERMINAL_STYLE = /(?:\x1b|(?<!\\)\\+(?:u001b|x1b|033|e))\[[\d;:?]{0,40}[A-
  */
 function plainForm(line: string): string {
   return line
-    .replace(ESCAPE, (whole, u?: string, x?: string, pct?: string, hex?: string, dec?: string) => {
-      const code = dec === undefined ? parseInt((u ?? x ?? pct ?? hex)!, 16) : Number(dec);
+    .replace(ESCAPE, (whole, u?: string, x?: string, pct?: string, hex?: string, dec?: string, mail?: string) => {
+      const code = dec === undefined ? parseInt((u ?? x ?? pct ?? hex ?? mail)!, 16) : Number(dec);
       if (code >= 0x20 && code <= 0x7e) return String.fromCharCode(code);
+      // `%0A` or `\u000a` ends in a letter or digit that would hide a value right after it
+      if (code === 0x09 || code === 0x0a || code === 0x0d) return code === 0x09 ? " " : "\n";
       return code <= 0xffff && String.fromCharCode(code).replace(INVISIBLE, "") === "" ? "" : whole;
     })
     .replace(INVISIBLE, "")
@@ -812,19 +814,20 @@ function plainForm(line: string): string {
 /**
  * Text inside a JSON string, as a session transcript keeps tool calls and
  * results, without its escapes: `\"password\": \"…\"` reads as written, and `\n`
- * starts a line. One pass over the line, for any depth of nesting, and no JSON
- * is parsed: a transcript line can be megabytes long or cut short. A line
- * without an escaped quote is returned as it is. The lookbehind starts each
- * run of backslashes once, which keeps the search linear.
+ * starts a line: as written, its `n` would stand right before a key at the start
+ * of that line and hide it. One pass over the line, for any depth of nesting, and
+ * no JSON is parsed: a transcript line can be megabytes long or cut short. The
+ * lookbehind starts each run of backslashes once, which keeps the search linear.
  */
 function unescapeJson(line: string): string {
-  if (!line.includes('\\"')) return line;
+  if (!line.includes("\\")) return line;
   return line.replace(/(?<!\\)\\+(["nrt])/g, (_, c: string) => (c === '"' ? c : c === "t" ? " " : "\n"));
 }
 
 /** Lines that one wrapped token may span. */
 const MAX_WRAP = 4;
-const WRAP_TAIL = /[\w.:/-]{8,}(?=\\?$)/;
+// a shell ends such a line with `\`, an e-mail with `=`
+const WRAP_TAIL = /[\w.:/-]{8,}(?=[\\=]?$)/;
 const WRAP_HEAD = /^[ \t]*([\w.:/-]{8,})/;
 
 /**

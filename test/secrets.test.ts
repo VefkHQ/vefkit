@@ -725,3 +725,28 @@ test("a value in colored terminal output is found, as bytes and as JSON or shell
   for (const text of ["\\".repeat(1e6), "\x1b[".repeat(5e5), "\x1b[" + "1;".repeat(5e5)]) scanText(text);
   assert.ok(performance.now() - start < 3000, "linear on a hostile line");
 });
+
+test("every rule finds its value right after an escape", () => {
+  const places: Record<string, string> = {
+    "JSON line break": '{"text":"out\\n@"}',
+    "JSON tab": '{"text":"out\\t@"}',
+    "JSON in JSON": '{"text":"out\\\\n@"}',
+    "code point": '{"text":"out\\u000a@"}',
+    "source code": "'out\\x0a@'",
+    "URL line break": "text=out%0A@",
+    "e-mail": "text=3D@",
+    "HTML line break": "out&#10;@",
+  };
+  for (const [id, sample] of Object.entries(samples)) {
+    if (!SECRET_RULES.some((rule) => rule.id === id) || scanText(sample).length === 0) continue;
+    for (const [name, place] of Object.entries(places)) {
+      const text = place.replace("@", () => sample.replaceAll('"', '\\"'));
+      assert.ok(scanText(text).length > 0, `${id} after: ${name}`);
+    }
+  }
+  // e-mail breaks a long line with "="
+  const key = samples["github-token"]!;
+  assert.deepEqual(scanText(`token ${key.slice(0, 20)}=\n${key.slice(20)}`).map((f) => [f.rule, f.line]), [["github-token", 1]]);
+  // what follows an ordinary escape is no secret by itself
+  assert.deepEqual(scanText('"C:\\new\\table\\readme.md", "a\\nb", mode=3D, 100%0A'), []);
+});
