@@ -236,6 +236,17 @@ test("a baseline further up is read and written with the paths of its own folder
   assert.equal(readFileSync(file(dir), "utf8"), before);
 });
 
+test("a baseline in an unrelated folder keeps the paths of the scanned one, and its fixed findings are resolved", async () => {
+  const dir = repo();
+  const elsewhere = ["--baseline", path.join(mkdtempSync(path.join(tmpdir(), "vefkit-baseline-")), "b.json")];
+  await run(dir, ["--write-baseline", ...elsewhere]);
+  writeFileSync(path.join(dir, "notes", "b.md"), "clean now\n");
+  assert.match((await run(dir, elsewhere)).out, /1 finding suppressed[^]*Resolved, no longer found \(1\):\n\s+notes\/b\.md/);
+  await run(dir, ["--write-baseline", ...elsewhere]);
+  const { findings } = JSON.parse(readFileSync(elsewhere[1]!, "utf8")) as { findings: { path: string }[] };
+  assert.deepEqual(findings.map((f) => f.path), ["notes/a.md"]);
+});
+
 test("rewriting a baseline names what it accepts for the first time, and the hint names the baseline in use", async () => {
   const dir = repo();
   const named = ["--baseline", "ci.json"];

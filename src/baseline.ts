@@ -35,13 +35,13 @@ function below(dir: string, file: string): string | null {
 
 /**
  * The folder the paths in a baseline are relative to: the one the command runs
- * in, or the folder of the baseline when that lies outside it. So a run in a
+ * in, or the folder of the baseline when that is further up. So a run in a
  * subfolder with `--baseline ../.vefkit-baseline.json` reads the same paths as
  * a run from the top.
  */
 export function baselineBase(baseline: string, cwd: string): string {
   const dir = path.dirname(baseline);
-  return below(cwd, dir) === null ? dir : cwd;
+  return below(dir, cwd) ? dir : cwd;
 }
 
 /** The name of a scanned file in a baseline with this base; a file outside the base keeps the printed one. */

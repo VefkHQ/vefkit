@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { commands } from "../src/commands/index.js";
 
 const DIR = ".github/workflows";
 const workflows = readdirSync(DIR)
@@ -129,4 +130,20 @@ test("CI runs the test suite in the image the dev container uses", () => {
   const { image } = JSON.parse(readFileSync(".devcontainer/devcontainer.json", "utf8")) as { image: string };
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
   assert.ok(ci.includes(`    container: ${image}\n`), `ci.yml has no job in ${image}`);
+});
+
+test("the Claude Code plugin has the version of the package, and its skill names only commands and options that exist", () => {
+  const json = (file: string) => JSON.parse(readFileSync(file, "utf8")) as { version: string };
+  assert.equal(json(".claude-plugin/plugin.json").version, json("package.json").version, "raise the version in .claude-plugin/plugin.json too");
+  const known: Record<string, readonly string[]> = Object.fromEntries(
+    commands.map((command) => [command.name, Object.keys(command.options)]),
+  );
+  const skill = readFileSync("skills/vefkit-archive/SKILL.md", "utf8");
+  const used = [...skill.matchAll(/`vefkit ([a-z]+)([^`]*)`/g)];
+  assert.ok(used.length >= 4);
+  for (const [text, name, rest] of used) {
+    assert.ok(known[name!], text);
+    for (const [, option] of rest!.matchAll(/--([a-z-]+)/g)) assert.ok(known[name!]!.includes(option!), text);
+  }
+  for (const [text, option] of skill.matchAll(/`--([a-z-]+)`/g)) assert.ok(known.archive!.includes(option!), text);
 });

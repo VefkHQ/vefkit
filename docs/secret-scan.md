@@ -384,7 +384,9 @@ not check (outside the paths given, excluded, skipped) are kept, so a partial
 run never drops them. Rewriting a baseline lists every finding it did not have
 before, so nothing new is accepted unseen. A finding stays suppressed when its
 file is renamed, or when an update of vefkit gives it a more exact rule; a second
-copy of the secret in another file is new. The same secret repeated in one file is one entry. Entries
+copy of the secret in another file is new. After an update a
+few old findings can still come back, when a rule now reads more of the value:
+look at them, then rewrite the baseline. The same secret repeated in one file is one entry. Entries
 for files that were not checked are never listed as resolved. With `--format json` the document
 gains `"baseline": { "file", "suppressed", "resolved", "moved" }`: `resolved` is a
 list of `{ "rule", "file" }`, `moved` of `{ "rule", "file", "from" }`.
