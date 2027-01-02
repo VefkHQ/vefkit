@@ -124,7 +124,7 @@ function printCoverage(log: Logger, report: Logger, plan: SourcePlan, verbose: b
 function printPlans(log: Logger, report: Logger, plans: readonly SourcePlan[], verbose: boolean): void {
   for (const plan of plans) {
     if (plan.missing) {
-      log(`- ${printablePath(redactText(plan.source.from))}${redactText(via(plan))} → ${printablePath(redactText(plan.source.to))}/  skipped (${linkNote(plan.source) ? "source" + linkNote(plan.source) : "source folder missing"})`);
+      log(`- ${printablePath(redactText(plan.source.from))}${redactText(via(plan))} → ${printablePath(redactText(plan.source.to))}/  skipped (${sourceNote(plan.source) ? "source" + sourceNote(plan.source) : "source folder missing"})`);
       continue;
     }
     // Source-side symlinks are counted next to the ordinary excludes so a
@@ -253,9 +253,12 @@ function missingSource(source: ArchiveSource): boolean {
   return !existsSync(source.from) || !lstatSync(source.from).isDirectory();
 }
 
-/** A source that is a symlink exists for everybody but vefkit, so say why it is left out. */
-function linkNote({ from }: ArchiveSource): string {
-  if (!lstatSync(from, { throwIfNoEntry: false })?.isSymbolicLink()) return "";
+/** Why a source is left out, when "does not exist" is not the reason or not all of it. */
+function sourceNote({ from }: ArchiveSource): string {
+  const entry = lstatSync(from, { throwIfNoEntry: false });
+  if (!entry) return /\$\{?\w+|%\w+%/.test(from) ? " (a variable is not filled in here: write ~ for your home folder, or the whole path)" : "";
+  if (entry.isFile()) return " is a file: name the folder it is in";
+  if (!entry.isSymbolicLink()) return "";
   return existsSync(from) ? " is a symlink, which is never followed: name the folder it points to" : " is a symlink to a folder that does not exist";
 }
 
@@ -263,7 +266,7 @@ function noSourcesMessage(config: ArchiveConfig, options: ArchiveOptions): strin
   const where = options.configFile ?? "your config";
   const lines = [
     `none of the source folders in ${where} exist:`,
-    ...config.sources.map((source) => `    ${source.from}${linkNote(source)}`),
+    ...config.sources.map((source) => `    ${source.from}${sourceNote(source)}`),
   ];
   if (options.starterConfig) lines.push("  this looks like the unedited starter config from \"vefkit init\"");
   lines.push(

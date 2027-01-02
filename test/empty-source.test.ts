@@ -62,6 +62,18 @@ test("session pages stay when the session folder is empty", (t) => {
   assert.deepEqual(readdirSync(path.join(repo, "notes", "sub")).sort(), ["INDEX.md", "s.session.md"]);
 });
 
+test("a source that is a file or holds a variable is explained", (t) => {
+  const { src, archive } = setup(t);
+  const file = path.join(src, "a.md");
+  writeFileSync(file, "x");
+  assert.throws(() => archive([{ from: file, to: "a" }, { from: "$HOME/notes", to: "b" }]), /a\.md is a file: name the folder it is in\n.*notes \(a variable is not filled in here: write ~/);
+  // the same words on the plan line when another source is fine
+  const lines: string[] = [];
+  const config = parseArchiveConfig({ sources: [{ from: src, to: "a" }, { from: file, to: "b" }] }, path.join(src, "..", "repo"), src, {});
+  runArchive(config, { dryRun: true }, (line) => lines.push(line));
+  assert.match(lines.join("\n"), /skipped \(source is a file: name the folder it is in\)/);
+});
+
 test("a source that is a symlink is not called missing", { skip: process.platform === "win32" }, (t) => {
   const { root, src, archive } = setup(t);
   writeFileSync(path.join(src, "a.md"), "x");
