@@ -256,7 +256,8 @@ release notes can credit its author.
 - Fewer false alarms of `generic-secret` on values that say they are made up
   (`SECRET_KEY="login-session-test-key-32-bytes"`, `"fake-access-token-001"`), on
   `env(OPENAI_API_KEY)` in a Supabase config, and on names of a kind, a source or a prefix
-  (`"secretType": "azure_qna_maker_v2_key"`). A passphrase made of words is still found, and
+  (`"secretType": "azure_qna_maker_v2_key"`). Made-up values are no finding of `bearer-token`,
+  `url-credentials` and `url-query-secret` either. A passphrase made of words is still found, and
   so is a password with the word "test" in it.
 - The key of the Cosmos DB emulator, which Microsoft publishes and which is the same on
   every computer, is no finding, like the key of the storage emulator.

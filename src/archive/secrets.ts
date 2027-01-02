@@ -521,7 +521,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     regex: new RegExp(String.raw`\bAuthorization${HEADER_GAP}(?:Bearer|Token)\s+([A-Za-z0-9._~+/=-]{20,})`, "gi"),
     pair: VALUE_LINE,
     group: 1,
-    accept: (value) => !SETTING_NAME.test(value),
+    accept: (value) => !SETTING_NAME.test(value) && !isMadeUp("token", value),
   },
   {
     // RFC 7617: the value is base64 of "user:password", which anyone can
@@ -585,6 +585,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     regex:
       /\b(?:(?:https?|jdbc:[a-z\d:]{2,30}):\/\/(?!firebasestorage\.googleapis\.com\/v0\/b\/[^\s"'<>`\\?]{1,300}\?alt=media&token=)[^\s"'<>`\\]{1,300}?[?&]|(?:grant_type|client_id)=[^\s"'<>`\\]{1,300}?&)(?:api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|token|secret|password|passwd)=([A-Za-z0-9._~+%-]{16,})/gi,
     group: 1,
+    accept: (value) => !isMadeUp("token", value),
   },
   {
     id: "url-credentials",
@@ -596,7 +597,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     gate: /:\/\/[^\s:/@'"]+:[^\s:/@'"]{6,}@/,
     group: 2,
     // the word itself, as documentation writes it: scheme://user:password@host
-    accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value) && !SHELL_VARIABLE.test(value) && !FILL_IN.test(value),
+    accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value) && !SHELL_VARIABLE.test(value) && !FILL_IN.test(value) && !isMadeUp("password", value),
   },
   {
     // ADO.NET, ODBC and Azure: `Server=…;User Id=sa;Password=…;`. The word alone is not enough,

@@ -635,6 +635,8 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       `"text": "client_id=web&client_secret=${rep(MIXED, 24)}&grant_type=refresh_token"`,
     ],
     noMatch: [
+      "https://collector.internal/v1?token=synthetic-secret-1",
+      "https://collector.internal/v1?token=query-test-token-2",
       "grant_type=authorization_code&code_challenge=" + rep(MIXED, 43),
       "grant_type=client_credentials&client_secret=$CLIENT_SECRET_2026",
       "grant_type=client_credentials client_secret: none",
@@ -655,8 +657,12 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
   },
   "bearer-token": {
     match: ["Authorization: " + "Bearer " + rep(MIXED + "._~", 40), "http GET api.internal 'Authorization:" + "Token " + rep(MIXED, 40) + "'",
-      `{"name": "Authorization", "value": "${"Bearer " + rep(MIXED, 40)}"}`, `request.setHeader("Authorization", "${"Bearer " + rep(MIXED, 40)}");`],
+      `{"name": "Authorization", "value": "${"Bearer " + rep(MIXED, 40)}"}`, `request.setHeader("Authorization", "${"Bearer " + rep(MIXED, 40)}");`,
+      "Authorization: Bearer test-token-" + rep(MIXED, 24), "Authorization: Bearer our-words-only-gateway-token"],
     noMatch: [
+      "Authorization: Bearer synthetic-test-token",
+      "Authorization: Bearer cached-http-test-token",
+      "Authorization: Bearer must-not-persist-this-token",
       "Authorization: Bearer $TOKEN",
       "Authorization: Bearer <token>",
       `request.setHeader("Authorization", "Bearer " + config.sessionAccessTokenValue);`,
@@ -667,6 +673,7 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
   },
   "url-credentials": {
     match: [
+      "https://" + "alice:" + "my-test-password-1" + "@" + "git.internal/org/repo.git",
       "postgres://app:$" + rep("aB3xY7", 12) + "@db.internal/app",
       "DATABASE_URL=" + "postgres://" + "admin:" + rep(MIXED, 12) + "@" + "db.internal:5432/app",
       // only the bare word is documentation; anything added to it is a password
@@ -679,6 +686,8 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       "postgres://" + "app:" + rep(MIXED, 12) + "@" + "localhost/shop",
     ],
     noMatch: [
+      "https://" + "alice:" + "synthetic-git-secret" + "@" + "git.internal/org/repo.git",
+      "https://" + "alice:" + "fake-git-token-1" + "@" + "git.internal/org/repo.git",
       "psql postgresql://$DB_USER:$DB_PASSWORD@localhost:$DB_PORT/$DB_NAME",
       '{"args": ["-c", "npx pkg --dsn \\"postgresql://$POSTGRES_USER:$POSTGRES_PASSWORD@db.internal:5432/app\\""]}',
       "mysql://root:$$MYSQL_ROOT_PASSWORD@db:3306/app",
