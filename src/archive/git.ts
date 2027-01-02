@@ -117,6 +117,14 @@ export function isRebasing(repo: string): boolean {
   return existsSync(path.join(dir, "rebase-merge")) || existsSync(path.join(dir, "rebase-apply"));
 }
 
+/** What git is in the middle of. A commit would fail (merge, cherry-pick) or end up inside it (rebase). */
+export function operationInProgress(repo: string): "merge" | "cherry-pick" | "rebase" | null {
+  if (isRebasing(repo)) return "rebase";
+  const dir = gitDir(repo);
+  if (existsSync(path.join(dir, "MERGE_HEAD"))) return "merge";
+  return existsSync(path.join(dir, "CHERRY_PICK_HEAD")) ? "cherry-pick" : null;
+}
+
 /** Best-effort `git rebase --abort`, used to restore the repo after a failed pull. */
 export function abortRebase(repo: string): void {
   try {
@@ -359,7 +367,7 @@ function explainPushFailure(repo: string): string {
   } catch {
     const branch = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
     if (branch === "HEAD") {
-      return `HEAD is detached, so there is no branch to push. Check out a branch first (git switch <name>), then run: git push -u ${remoteForHint(repo)} <name>. ${SAVED}`;
+      return `HEAD is detached, so there is no branch to push. Make one from here (git switch -c <name>), then run: git push -u ${remoteForHint(repo)} <name>. ${SAVED}`;
     }
     return `the current branch has no upstream. Run once: git push -u ${remoteForHint(repo)} ${branch}. ${SAVED}`;
   }

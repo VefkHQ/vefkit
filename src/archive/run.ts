@@ -341,6 +341,15 @@ function* archiveSteps(
     );
   }
 
+  // Before anything is pulled or copied. A failed pull also aborts the rebase it finds, which must be its own.
+  const busy = options.dryRun ? null : git.operationInProgress(config.repo);
+  if (busy) {
+    throw new git.GitError(
+      `a git ${busy} is in progress in ${config.repo}; nothing was copied.\n` +
+        `  finish it (git ${busy} --continue) or drop it (git ${busy} --abort), then run vefkit archive again`,
+    );
+  }
+
   // Two runs must not pull, copy, stage or commit in the same repo at once. Dry runs only read.
   const lock = options.dryRun ? null : acquireLock(config.repo, log);
   try {
@@ -577,6 +586,10 @@ function* archiveRepo(
     result.commit = { hash, message };
     result.status = "committed";
     report(`✓ commit ${hash}  ${message}`);
+    // a push says so itself
+    if (!options.push && !git.currentBranch(config.repo)) {
+      report(`! HEAD is detached, so this commit is on no branch and is lost from view once you switch. Keep it with: git switch -c <name>`);
+    }
   }
 
   if (options.push) {

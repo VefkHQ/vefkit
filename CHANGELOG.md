@@ -142,6 +142,11 @@ release notes can credit its author.
 
 ### Fixed
 
+- `vefkit archive` stops before it copies anything when a merge, a cherry-pick or a
+  rebase is in progress in the archive repo. Until now the commit failed after the
+  copy, or landed in the middle of the rebase, and `archive --pull` aborted a rebase
+  you had started yourself.
+- A commit made on a detached HEAD is called out, with the command that keeps it.
 - `vefkit lint` no longer takes minutes on a crafted line: a very long run of spaces
   in a frontmatter, a heading or a package name, or thousands of `[` or code spans
   in Markdown. The same for a heading in `INDEX.md` titles.
