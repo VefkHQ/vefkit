@@ -243,6 +243,9 @@ release notes can credit its author.
   Gradle. Also found now: a key in a property list of an Apple app (`<key>ApiKey</key>` with its
   `<string>`), a token in a Postman collection, `%env API_TOKEN …` in a notebook, and the
   `client_secret` in the form of an OAuth request.
+- The secret scan finds a key that any tool takes as a flag (`deploy --token …`,
+  `--api-key …`, `--client-secret …`), and one that a call sets (`client.setApiKey("…")`,
+  `request.addHeader("X-Api-Key", "…")`, `localStorage.setItem("token", "…")`).
 - `env-secret` finds a value in a line that a diff removes (`-DB_PASSWORD=…`).
 - Fewer false alarms of the secret scan in Helm charts (`existingSecret: "db-root-password"`),
   Terraform (`password_policy = "mysql-update-policy"`), Android (the test tags and actions

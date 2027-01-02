@@ -168,8 +168,15 @@ const SETTING_NAME = /^[a-z_]+(?:\.[a-z_]+)*\.(?=[a-z_]*(?:key|token|secret))[a-
 const PLIST_PAIR = String.raw`<key>${NAMED_SECRET}</key>\s{0,200}<string>(?=[^<>]{12,600}</)`;
 /** What Gradle writes into an Android app, and how it signs one: `buildConfigField "String", "API_KEY", "\"…\""`, `storePassword "…"`. */
 const GRADLE_CALL = String.raw`(?:store|key)Password[ \t]{1,8}["']|(?:buildConfigField|resValue)[\s(]{1,8}["']\w{1,16}["'],\s{0,8}["']${NAMED_SECRET}["'],\s{0,8}["']\\{0,3}["']?`;
+/** A call that sets one: `client.setApiKey("…")`, `request.addHeader("X-Api-Key", "…")`, `localStorage.setItem("token", "…")`. */
+const SETTER_CALL =
+  String.raw`(?:set\w{0,40}(?:password|secret|token|api_?key)\(\s{0,8}["']` +
+  String.raw`|(?:setItem|setRequestHeader|addHeader|header|append|set)\(\s{0,8}["'](?![\w.-]{0,64}(?:csrf|xsrf|public|publishable))${NAMED_SECRET}["'],\s{0,8}["'])(?=[^\s"']{16})`;
 /** One argument of a call in PHP: a text or a variable. */
 const PHP_ARGUMENT = String.raw`(?:"[^"\n]{0,200}"|'[^'\n]{0,200}'|\$\w{1,40})\s{0,8},\s{0,8}`;
+
+/** The flag of any tool, where the value has to look like a key: `--token my-branch-token` is no secret. */
+const KEY_FLAG = /^--(?:[a-z\d]+-)*(?:token|api-?key|secret|(?:secret|access)-key)[ \t]/;
 
 /** The line with the value of a pair, where the line above has the name. */
 const VALUE_LINE = /^[\s+-]{0,200}(?:\d{1,6}\u2192[\s+]{0,200})?["']?value["']?\s{0,8}[:=]/i;
@@ -550,6 +557,8 @@ export const SECRET_RULES: readonly SecretRule[] = [
         // "-password" is a long option written with one dash, not a password
         COMMAND_START + "(?:(?:mysql|mysqldump|mariadb)" + FLAG_GAP + "-p(?!assword\\b)|redis-cli" + FLAG_GAP + "-a[\\s=]+)" +
         "|\\b(?:sshpass\\s+-p|docker\\s+login" + FLAG_GAP + "(?:-p|--password)|(?:mysql|mysqldump|mariadb|wget)" + FLAG_GAP + "--password|aws\\s+configure\\s+set\\s+aws_(?:secret_access_key|session_token))[\\s=]+" +
+        // a tool that takes a key as a flag: `deploy --token …`, `tool --api-key …`; with "=" it is a config line
+        "|(?<=\\s)--(?:[a-z\\d]{1,20}-){0,3}(?:token|api-?key|secret|(?:secret|access)-key)[ \\t]{1,8}(?=\\\\?[\"']?[^\\s\"'`$\\\\<]{16})" +
         "|\\bkubectl" + FLAG_GAP + "--from-literal[\\s=]+[\\w.-]{0,40}(?:[Pp]assword|PASSWORD|[Pp]asswd|[Ss]ecret|SECRET|[Tt]oken|TOKEN|api[_-]?key|API[_-]?KEY)[\\w.-]{0,40}=" +
         // a secret of a repository, and a line of a .netrc as scripts write it
         "|\\bgh\\s+secret\\s+set" + FLAG_GAP + "(?:-b|--body)[\\s=]+" +
@@ -562,9 +571,9 @@ export const SECRET_RULES: readonly SecretRule[] = [
       "gm",
     ),
     // a password flag, or what echo is piped into
-    gate: /\b(?:mysql|mariadb|redis-cli|sshpass|docker\s+login|aws\s+configure\s+set|(?<=--)(?:password|from-literal|with-token)|sudo\s+-|gh\s+secret\s+set|machine\s+\S{1,200}\s+login|(?:PASSWORD|password)\s+\\?["']|(?:IDENTIFIED|identified)\s(?:\S{1,60}\s{1,20}){0,3}(?:BY|by)\s+\\?["'])/,
+    gate: /\b(?:mysql|mariadb|redis-cli|sshpass|docker\s+login|aws\s+configure\s+set|(?<=--)(?:password|from-literal|with-token|(?:[a-z\d]{1,20}-){0,3}(?:token|api-?key|secret|(?:secret|access)-key)[ \t])|sudo\s+-|gh\s+secret\s+set|machine\s+\S{1,200}\s+login|(?:PASSWORD|password)\s+\\?["']|(?:IDENTIFIED|identified)\s(?:\S{1,60}\s{1,20}){0,3}(?:BY|by)\s+\\?["'])/,
     group: 1,
-    accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value) && !FILL_IN.test(value),
+    accept: (value, match) => !CAPITALS.test(value) && !BARE_WORD.test(value) && !FILL_IN.test(value) && (!KEY_FLAG.test(match) || isEnvSecret(value)),
   },
   {
     // A key in the query string of a URL ends up in logs, histories and
@@ -625,14 +634,14 @@ export const SECRET_RULES: readonly SecretRule[] = [
   {
     // A constant of WordPress (the password of its database, and the eight keys that sign the cookies), the
     // password in a call that opens a database, and the key of a Laravel app in its config; and a key
-    // that the build of an Android app puts into it. After `generic-secret`, which has always found a part of these.
+    // that the build of an Android app puts into it; in any language a call that sets a key. After `generic-secret`, which has always found a part of these.
     id: "code-secret",
-    description: "Password or key in PHP or Gradle code",
+    description: "Password or key in a call or a constant",
     regex: new RegExp(
       String.raw`\b(?:define\(\s{0,4}["'](?:\w{0,40}PASS(?:WORD|WD)?|(?:AUTH|SECURE_AUTH|LOGGED_IN|NONCE)_(?:KEY|SALT))["']\s{0,4},\s{0,16}["']` +
         String.raw`|(?:new\s{1,4}(?:PDO|mysqli)|mysqli?_connect)\(\s{0,8}${PHP_ARGUMENT}${PHP_ARGUMENT}["']` +
         String.raw`|key["']\s{0,8}=>\s{0,8}["'](?=base64:[A-Za-z0-9+/]{43}=["'])` +
-        String.raw`|${GRADLE_CALL})([^"'\n\\]{8,128})\\{0,3}["']`,
+        String.raw`|${GRADLE_CALL}|${SETTER_CALL})([^"'\n\\]{8,128})\\{0,3}["']`,
       "gi",
     ),
     group: 1,
@@ -838,6 +847,8 @@ function looksLikeReference(value: string): boolean {
   if (/^(?:(?:env|file|op|vault):\/\/|PrivateSettingsRef:)/i.test(value)) return true;
   // the name of a resource, a digest of something, or a string that code puts together (`#{user.token}` in Ruby)
   if (/^(?:urn|arn):|^sha(?:256|384|512):[0-9a-f]{64,128}$|#\{[a-z_][\w.:]{3,}/i.test(value)) return true;
+  // a secret in Google Cloud by its name: `projects/12345/secrets/app/versions/7`
+  if (/^projects\/[\w-]+\/secrets\/[\w-]+(?:\/versions\/\w+)?$/.test(value)) return true;
   // what Grafana reads at the start, `$__file{/run/secrets/db}`, and what a script fills in later: `#jwtsecret#`
   if (/^\$__(?:env|file|vault)\{|^#(?=.*(?:pass|secret|token|key))[a-z_]+(?:\d[a-z_]+)?#$/i.test(value)) return true;
   // the rules for a field of a form in Laravel: `required|string|max:255`
