@@ -182,6 +182,11 @@ release notes can credit its author.
   `memory/dead-command` stops at a `cd` on an earlier line of the same code
   block, and `security/pipe-to-shell` no longer reports a sentence that only
   names the habit (``never run `curl ... | bash` ``, ``no `curl | bash` ``).
+- Secret scan: a place for the value is no longer taken for one. `url-credentials`
+  leaves out variables (`{config.password}`, `$${DATABASE_PASSWORD}`),
+  `curl-user-password` leaves out `[PASSWORD]` and `<user:password>`, and
+  `api-key-header` and `bearer-token` leave out a setting read by its name
+  (`config.EXECUTION_API_KEY`).
 - `vefkit lint`: two false alarms found in public repositories are gone.
   `skill/broken-link` leaves out the placeholder of a link in an answer
   template (`[Title](URL)`) and a file named after `Example:`, `Examples:` or

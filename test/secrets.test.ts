@@ -677,3 +677,32 @@ test("a long line of escaped quotes and backslashes is read in linear time", () 
   const ms = Number(process.hrtime.bigint() - start) / 1e6;
   assert.ok(ms < 5_000, `took ${ms.toFixed(0)} ms`);
 });
+
+test("a place for the value is not a finding, a value in brackets is", () => {
+  const rules = (line: string) => scanText(line).map((f) => f.rule);
+  for (const line of [
+    'f"postgresql://{config.user}:{config.password}@{config.host}:5432/db"',
+    "https://{cl_account}:{cl_pw}@{cl_account}.example.net",
+    "https://{cl_account}:{cl_api_key}@api.example.net",
+    "postgresql://$${DATABASE_USER}:$${DATABASE_PASSWORD}@$${DATABASE_HOST}:5432",
+    "mysql://root:#{db_password}@db:3306",
+    "amqp://{{user}}:{{rabbit_password}}@mq:5672",
+    "https://deploy:<password>@registry.internal",
+    "curl -u <user:password> https://api.internal/v1",
+    "curl --user neo4j:[PASSWORD] http://db.internal:7474/",
+    "curl -u deploy:{api_token} https://api.internal/v1",
+    'headers = {"X-Api-Key": dify_config.CODE_EXECUTION_API_KEY}',
+    "'X-API-Key': process.env.SERVICE_API_KEY,",
+    "Authorization: Bearer settings.SERVICE_ACCESS_TOKEN",
+  ]) assert.deepEqual(rules(line), [], line);
+  for (const [line, rule] of [
+    ["postgresql://app:{k7Vq}password2@db.internal:5432", "url-credentials"],
+    ["postgresql://app:{mvTrqWzx}@db.internal:5432", "url-credentials"],
+    ["postgresql://app:pass{word}Kq@db.internal:5432", "url-credentials"],
+    ["postgresql://app:mysecretpassword@db.internal:5432", "url-credentials"],
+    ["curl -u deploy:[k7Vq9z] https://api.internal", "curl-user-password"],
+    ["curl -u deploy:hunter>two https://api.internal", "curl-user-password"],
+    ["X-API-Key: kTqWzRvB.mNpLsDfGhJxCvBn", "api-key-header"],
+    ["Authorization: Bearer abcdefghij.KLMNOPQRSTUV.wxyzabcdef", "bearer-token"],
+  ] as const) assert.deepEqual(rules(line), [rule], line);
+});

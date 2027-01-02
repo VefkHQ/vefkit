@@ -678,9 +678,9 @@ fields (`session:{user_id}:token`).
 `aws-access-key` leaves out the key ID in a presigned S3 link
 (`X-Amz-Credential=…`): every such link carries it, and the ID alone gives no
 access. The link itself works until it expires.
-`url-credentials` leaves out the bare word `password` (`user:password@host`) and
-a user name that is its own password on this computer
-(`postgres:postgres@localhost`).
+`url-credentials` leaves out the bare word `password` (`user:password@host`), a
+variable of the code around it (`{user}:{config.password}@`) and a user name that
+is its own password on this computer (`postgres:postgres@localhost`).
 
 `env-secret` finds a value without quotes, as in a `.env` file, an `export` or
 `docker run -e DB_PASSWORD=…`. The name is in capitals and ends in `_KEY`,

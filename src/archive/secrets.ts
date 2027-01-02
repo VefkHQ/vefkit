@@ -96,6 +96,14 @@ const SHELL_VARIABLE = /^\\*\$\$?(?:[A-Z_][A-Z0-9_]*|(?=\w*(?:pass|pwd|secret|to
 const CAPITALS = /^[\p{Lu}_-]+$/u;
 /** The word itself, as in `user:password@host`. */
 const BARE_WORD = /^(?:password|passwd|passphrase)$/i;
+/**
+ * The place where code or a reader puts the value: `{config.password}`, `$${DB_PASSWORD}`,
+ * `[PASSWORD]`, `<password>` or the end of `<user:password>`. Without a digit, and only with
+ * a word for what goes there, because a password can have brackets too.
+ */
+const FILL_IN = /^(?=[^\d]*(?:pass|pwd?|secret|token|key))(?:[$#%]{0,2}(?:\{{1,2}[a-z_.]+\}{1,2}|\[[a-z_.-]+\])|<?[a-z_.-]+>)$/i;
+/** A setting read by name: `config.EXECUTION_API_KEY`. */
+const SETTING_NAME = /^[a-z_]+(?:\.[a-z_]+)*\.(?=[a-z_]*(?:key|token|secret))[a-z_]+$/i;
 
 export const SECRET_RULES: readonly SecretRule[] = [
   {
@@ -414,7 +422,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     description: "Password in a curl command",
     regex: /\bcurl\b[^\n]{0,300}?\s(?:-u|--user)[\s=]+\\?["']?[^\s:"'`$\\]{1,64}:([^\s"'`$\\]{4,})/g,
     group: 1,
-    accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value),
+    accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value) && !FILL_IN.test(value),
   },
   {
     // An HTTP header as a command, a log or a JSON string writes it; the
@@ -424,6 +432,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     description: "Bearer token in an Authorization header",
     regex: /\bAuthorization\\?["']?\s*[:=]\s*\\?["']?(?:Bearer|Token)\s+([A-Za-z0-9._~+/=-]{20,})/gi,
     group: 1,
+    accept: (value) => !SETTING_NAME.test(value),
   },
   {
     // RFC 7617: the value is base64 of "user:password", which anyone can
@@ -441,6 +450,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     description: "Key in an X-API-Key header",
     regex: /\bX-API-Key\\?["']?\s*[:=]\s*\\?["']?([A-Za-z0-9._~+/=-]{20,})/gi,
     group: 1,
+    accept: (value) => !SETTING_NAME.test(value),
   },
   {
     // A password typed as an argument of a command that takes one: it stays
@@ -485,7 +495,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
       /\b[a-z][a-z0-9+.-]{0,31}:\/\/(?!([^\s:/@'"]+):\1@(?:localhost|127\.0\.0\.1|\[::1\])(?![\w.-]))[^\s:/@'"]+:([^\s:/@'"]{6,})@[^\s/'"]+/gi,
     group: 2,
     // the word itself, as documentation writes it: scheme://user:password@host
-    accept: (value) => !BARE_WORD.test(value) && !SHELL_VARIABLE.test(value),
+    accept: (value) => !BARE_WORD.test(value) && !SHELL_VARIABLE.test(value) && !FILL_IN.test(value),
   },
   {
     // Backticks quote a template string in code but also any word in Markdown
