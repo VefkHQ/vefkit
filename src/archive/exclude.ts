@@ -186,10 +186,56 @@ interface CompiledPattern {
   seesRoot: boolean;
   /** how the paths matched by this pattern are normalised */
   normalize: NormalizeMode;
-  regex: RegExp;
+  regex: Pick<RegExp, "test">;
 }
 
-function globToRegex(glob: string): RegExp {
+// One character of a name, or a wildcard.
+type GlobPart = { char: string } | "?" | "*" | "**" | "**/";
+
+/** Letter case as a regular expression with the `i` flag sees it. */
+function fold(char: string): string {
+  const upper = char.toUpperCase();
+  return upper.length !== 1 || (char.charCodeAt(0) >= 128 && upper.charCodeAt(0) < 128) ? char : upper;
+}
+
+/**
+ * Matches a pattern with several wildcards. A regular expression tries every
+ * way to divide a name among them, which for `*a*a*a*a*b` in a .gitignore takes
+ * hours. Here a place in the name that failed for a wildcard is not tried again.
+ */
+function globMatcher(glob: string): Pick<RegExp, "test"> {
+  const parts = (glob.match(/\*\*\/|\*\*|[^]/g) ?? []).map((p): GlobPart => (/^[*?]/.test(p) ? (p as GlobPart) : { char: fold(p) }));
+  return {
+    test(text) {
+      const failed = new Set<number>();
+      const from = (part: number, at: number): boolean => {
+        for (; part < parts.length; part++, at++) {
+          const p = parts[part]!;
+          if (p === "*" || p === "**" || p === "**/") {
+            const place = part * (text.length + 1) + at;
+            if (failed.has(place)) return false;
+            for (let end = at; ; end++) {
+              // the last kind takes nothing or whole folders
+              if ((p !== "**/" || end === at || text[end - 1] === "/") && from(part + 1, end)) return true;
+              if (end >= text.length || (p === "*" && text[end] === "/")) break;
+            }
+            failed.add(place);
+            return false;
+          }
+          if (at >= text.length || (p === "?" ? text[at] === "/" : fold(text[at]!) !== p.char)) return false;
+        }
+        return at === text.length;
+      };
+      return from(0, 0);
+    },
+  };
+}
+
+/** More wildcards than this in one pattern go to `globMatcher`. */
+const MAX_REGEX_WILDCARDS = 2;
+
+function globToRegex(glob: string): Pick<RegExp, "test"> {
+  if ((glob.match(/\*+/g) ?? []).length > MAX_REGEX_WILDCARDS) return globMatcher(glob);
   let re = "";
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i]!;
@@ -199,9 +245,9 @@ function globToRegex(glob: string): RegExp {
         // `**/` also matches zero directories
         if (glob[i + 1] === "/") {
           i++;
-          re += "(?:.*/)?";
+          re += "(?:[^]*/)?"; // not ".": a name can hold a line break
         } else {
-          re += ".*";
+          re += "[^]*";
         }
       } else {
         re += "[^/]*";

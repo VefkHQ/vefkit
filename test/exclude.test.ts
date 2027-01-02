@@ -256,3 +256,17 @@ test("formatSize", () => {
   assert.equal(formatSize(512), "512 B");
   assert.equal(formatSize(10 * 1024 * 1024), "10.0 MB");
 });
+
+test("a pattern with many wildcards matches as before and never hangs", () => {
+  const hit = (pattern: string, rel: string) => createExcludeMatcher([pattern]).match(rel, false) !== null;
+  for (const [pattern, rel, expected] of [
+    ["*a*b*c*", "xAxbxCx", true], ["*a*b*c*", "acb", false], ["/*/*/*.md", "a/b/c.md", true], ["/*/*/*.md", "a/b/c/d.md", false],
+    ["**/a/**/b/**/c", "a/b/c", true], ["**/a/**/b/**/c", "x/a/y/z/b/c", true], ["**/a/**/b/**/c", "xa/b/c", false],
+    ["/a**b**c**", "a/x/b/c/d", true], ["/?*/*?/**/x", "ab/c/x", true], ["/?*/*?/**/x", "/c/x", false], ["/*É*é*s*", "xéyÉsz", true],
+  ] as const) assert.equal(hit(pattern, rel), expected, `${pattern} ${rel}`);
+  // a name may hold a line break
+  assert.ok(hit("drafts/**", "drafts/a\nb.md") && hit("**/drafts/**/old/**", "x\ny/drafts/old/a\nb"));
+  const started = performance.now();
+  for (const pattern of ["*a*a*a*a*a*a*a*a*b", "?*?*?*?*?*?*b", "**/a/**/a/**/a/**/a/**/b"]) assert.equal(hit(pattern, pattern.includes("/") ? "a/".repeat(120) + "c" : "a".repeat(250)), false);
+  assert.ok(performance.now() - started < 5_000);
+});

@@ -134,7 +134,11 @@ release notes can credit its author.
 ### Fixed
 
 - `vefkit lint` no longer takes minutes on a crafted line: a very long run of spaces
-  in a frontmatter or a package name, or thousands of `[` or code spans in Markdown.
+  in a frontmatter, a heading or a package name, or thousands of `[` or code spans
+  in Markdown. The same for a heading in `INDEX.md` titles.
+- A pattern with several wildcards, such as `*a*a*a*a*a*b` in a `.gitignore` read by
+  `scan --gitignore`, no longer hangs on a long file name.
+- `**` in an exclude pattern also matches a file or folder name with a line break in it.
 - `vefkit lint`: the column of a broken link whose text is the same as its target,
   such as `[a.md](a.md)`, points at the target.
 - Config schema: `toolResultLines` next to `preset` is no longer marked as an error

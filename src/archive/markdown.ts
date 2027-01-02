@@ -18,3 +18,10 @@ export function generatedMarkdown(bytes: Buffer, header: string): Buffer | undef
   // Latin-1 maps each byte one to one, so only CRLF pairs change.
   return Buffer.from(bytes.toString("latin1").replaceAll("\r\n", "\n"), "latin1");
 }
+
+/** `Title ##` is `Title`. Read from the end: a pattern for this takes quadratic time on a long run of spaces. */
+export function withoutClosingHashes(title: string): string {
+  let end = title.length;
+  while (title[end - 1] === "#") end--;
+  return end < title.length && /[ \t]/.test(title[end - 1] ?? "") ? title.slice(0, end).trimEnd() : title;
+}

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { discover, MAX_LINT_FILE_BYTES } from "../src/lint/discover.js";
-import { relativeLinks } from "../src/lint/markdown.js";
+import { headings, relativeLinks } from "../src/lint/markdown.js";
 import { parseFrontmatter } from "../src/lint/frontmatter.js";
 
 test("quoted descriptions decode escapes without changing the key line", () => {
@@ -116,4 +116,12 @@ test("links are found in linear time, and the column is the one of the target", 
   for (const unit of ["[", "[a](", "[a](<", "`a` ", "[a](b.md \""]) links(unit.repeat(Math.floor(400_000 / unit.length)) + " x)");
   // quadratic work takes minutes here
   assert.ok(performance.now() - started < 10_000);
+});
+
+test("headings lose their closing hashes, in linear time", () => {
+  const read = (text: string) => headings([{ line: 1, text, fenced: false, language: "" }])[0]?.text;
+  for (const [text, title] of [["# A b ##", "A b"], ["## A#", "A#"], ["# A # b", "A # b"], ["# A \t#\t", "A"], ["## ##", "##"], ["#  ", undefined], ["#A", undefined]]) assert.equal(read(text!), title, text);
+  const started = performance.now();
+  assert.equal(read(`# a${" ".repeat(400_000)}b`), `a${" ".repeat(400_000)}b`);
+  assert.ok(performance.now() - started < 5_000);
 });

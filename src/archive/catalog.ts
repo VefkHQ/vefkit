@@ -3,7 +3,7 @@ import path from "node:path";
 import { ConfigError, type ArchiveConfig } from "../config.js";
 import { createExcludeMatcher, isProtectedPath } from "./exclude.js";
 import * as git from "./git.js";
-import { generatedMarkdown, markdownLabel, relativeLink } from "./markdown.js";
+import { generatedMarkdown, markdownLabel, relativeLink, withoutClosingHashes } from "./markdown.js";
 import { decodeText, scanFile, type SecretFinding, type SecretRule } from "./secrets.js";
 import { walkSource, type SourcePlan } from "./sync.js";
 
@@ -87,7 +87,7 @@ function heading(text: string): string | undefined {
     }
     const atx = /^ {0,3}#{1,6}[ \t]+(.+)$/.exec(line);
     if (atx) {
-      const title = atx[1]!.trim().replace(/[ \t]+#+$/, "");
+      const title = withoutClosingHashes(atx[1]!.trim());
       if (title) return title;
     }
     if (previous && /^ {0,3}(?:=+|-+)[ \t]*$/.test(line)) return previous;

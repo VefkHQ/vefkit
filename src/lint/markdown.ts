@@ -1,4 +1,5 @@
 import path from "node:path";
+import { withoutClosingHashes } from "../archive/markdown.js";
 import type { LintFile } from "./types.js";
 
 /** Markdown helpers shared by the rules. They cover what agent files use, not all of CommonMark. */
@@ -101,8 +102,9 @@ export function headings(lines: readonly MarkdownLine[]): Heading[] {
   const out: Heading[] = [];
   for (const entry of lines) {
     if (entry.fenced) continue;
-    const match = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(entry.text);
-    if (match && match[2]!.trim()) out.push({ line: entry.line, level: match[1]!.length, text: match[2]!.trim() });
+    const match = /^ {0,3}(#{1,6})[ \t]+(.*)$/.exec(entry.text);
+    const text = match && withoutClosingHashes(match[2]!.trim());
+    if (text) out.push({ line: entry.line, level: match[1]!.length, text });
   }
   return out;
 }
