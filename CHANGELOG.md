@@ -182,6 +182,11 @@ release notes can credit its author.
   `memory/dead-command` stops at a `cd` on an earlier line of the same code
   block, and `security/pipe-to-shell` no longer reports a sentence that only
   names the habit (``never run `curl ... | bash` ``, ``no `curl | bash` ``).
+- `vefkit lint`: two false alarms found in public repositories are gone.
+  `skill/broken-link` leaves out the placeholder of a link in an answer
+  template (`[Title](URL)`) and a file named after `Example:`, `Examples:` or
+  `e.g.`. `settings/hook-schema` asks for the `hooks` wrapper in a plugin's
+  `hooks/hooks.json` only when the file has an event at its top level.
 - Secret scan: `generic-secret` no longer reports constants and message ids that
   repeat their name (`changePassword: "label.change-password"`), translations in
   Japanese, Chinese, Thai or Khmer, `arn:…` and `urn:…` names, `sha256:…`

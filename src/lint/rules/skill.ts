@@ -244,6 +244,12 @@ export const vagueDescription: LintRule = {
 
 const BUNDLED = /^(?:\.\/)?(?:scripts|references|reference|assets|templates|examples)\/[^\s*?<>|"'`$]+\.[A-Za-z0-9]+$/;
 
+/** `[Title](URL)`: the word that stands for a link in a template of an answer, not a file of the skill. */
+const PLACEHOLDER_TARGET = /^(?:url|uri|link|href)$/i;
+
+/** "Example: `scripts/rotate_pdf.py`" names a file to show the idea, as a skill about writing skills does. */
+const EXAMPLE_LABEL = /\bexamples?:|\be\.g\./i;
+
 /** One path with an extension and nothing else, as opposed to a command line or a pattern. */
 const NAMED_FILE = /^[^\s*?<>|"'`$]+\.[A-Za-z0-9]+$/;
 const inSkill = (target: string) => (target.startsWith(SKILL_DIR) ? target.slice(SKILL_DIR.length) : target);
@@ -276,6 +282,7 @@ export const brokenLink: LintRule = {
     const lines = markdownLines(file.lines);
     const findings: RuleFinding[] = [];
     for (const link of relativeLinks(lines)) {
+      if (PLACEHOLDER_TARGET.test(link.target)) continue;
       if (!ctx.exists(resolveFrom(file, inSkill(link.path)))) {
         findings.push({ line: link.line, column: link.column, message: `link target ${link.target} does not exist` });
       }
@@ -290,6 +297,7 @@ export const brokenLink: LintRule = {
           }
           continue;
         }
+        if (EXAMPLE_LABEL.test(entry.text.slice(0, span.column - 1))) continue;
         if (BUNDLED.test(span.text) && !existsAtOrAbove(file, span.text, (abs) => ctx.exists(abs))) {
           findings.push({ line: entry.line, column: span.column, message: `bundled file ${span.text} does not exist in the skill folder or the project` });
         }

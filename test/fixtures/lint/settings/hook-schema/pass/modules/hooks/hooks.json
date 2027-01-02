@@ -1,0 +1,1 @@
+{ "description": "Draws a pane", "modules": ["./register.ts"] }

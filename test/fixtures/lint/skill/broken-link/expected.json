@@ -1,5 +1,25 @@
 [
   {
+    "file": "skills/example-label/SKILL.md",
+    "line": 8,
+    "column": 19
+  },
+  {
+    "file": "skills/example-label/SKILL.md",
+    "line": 9,
+    "column": 22
+  },
+  {
+    "file": "skills/example-label/SKILL.md",
+    "line": 9,
+    "column": 46
+  },
+  {
+    "file": "skills/example-label/SKILL.md",
+    "line": 10,
+    "column": 6
+  },
+  {
     "file": "skills/forms/SKILL.md",
     "line": 8,
     "column": 24

@@ -118,8 +118,10 @@ export const hookSchema: LintRule = {
     const root = tree(file);
     const hooks = member(root ?? undefined, "hooks")?.value;
     if (!hooks) {
-      // the settings need no hooks; a hooks file without the wrapper is one that fails to load
-      return root && file.kind === "plugin-hooks" ? [at(file, root.start, 'a plugin\'s hooks file needs a top-level "hooks" object around the events; without it the file fails to load')] : [];
+      // the settings need no hooks; a hooks file with its events at the top is one that fails to load.
+      // One with no event at all ({"description": …, "modules": […]}) is another kind of file.
+      const events = root?.type === "object" && root.members.some(({ key }) => (HOOK_EVENTS as readonly string[]).includes(key) || misspelled(key, HOOK_EVENTS));
+      return root && events && file.kind === "plugin-hooks" ? [at(file, root.start, 'a plugin\'s hooks file needs a top-level "hooks" object around the events; without it the file fails to load')] : [];
     }
     if (hooks.type !== "object") return [at(file, hooks.start, `"hooks" must be an object of event name to matcher groups, not ${describe(hooks)}`)];
     const findings: RuleFinding[] = [];
