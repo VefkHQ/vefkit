@@ -255,13 +255,18 @@ export interface SessionEntry {
   size: number;
 }
 
+/** The title of the session on a page, or else its first prompt; the whole line. */
+export function sessionTitle(text: string): string {
+  const first = (heading: string) => new RegExp(`^## ${heading}\\n\\n(?:    [ \\t]*\\n)*    (.+)$`, "m").exec(text)?.[1]?.trim();
+  return first("Title") || first("User") || first("Scheduled task") || "Untitled session";
+}
+
 /** The same metadata comes from a new page or a retained copy after source cleanup. */
 export function sessionEntry(name: string, content: Buffer, header = sessionHeaders().page): SessionEntry {
   const text = content.toString("utf8");
   const start = text.slice(header.length, header.length + 24);
   const date = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(start) ? start : "Undated";
-  const first = (heading: string) => new RegExp(`^## ${heading}\\n\\n(?:    [ \\t]*\\n)*    (.+)$`, "m").exec(text)?.[1]?.trim();
-  const title = first("Title") || first("User") || first("Scheduled task") || "Untitled session";
+  const title = sessionTitle(text);
   return { name, date, title: [...title.slice(0, 240)].slice(0, 120).join(""), size: content.length };
 }
 

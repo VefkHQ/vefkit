@@ -173,6 +173,8 @@ test("a page and its index entry carry the title of the session", () => {
   const page = renderSession([user("Hello"), custom("Green fence")], 4096).toString();
   assert.match(page, /\n\nUndated\n\n## Title\n\n    Green fence\n\n## User\n\n    Hello\n$/);
   assert.match(renderIndex([sessionEntry("a.md", Buffer.from(page))]).toString(), /\[Green fence\]/);
+  // a cut does not split a character
+  assert.doesNotMatch(renderSession([user("x"), custom("a" + "👩🏽‍💻".repeat(500))], 9000).toString(), /\ufffd/);
   // a title alone is no conversation
   assert.throws(() => renderSession([custom("Empty")], 4096), SessionSkip);
 });

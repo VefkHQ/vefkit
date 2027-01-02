@@ -155,7 +155,7 @@ unchanged on the next run.
   without history use their modification time. New files in `archive --index`
   use the upcoming commit date. Ties are sorted by path.
 - Link text comes from the first Markdown heading or the file name without
-  its extension. A long heading is shortened. Binary files, raw JSONL and files above `maxFileSize` are
+  its extension. A session page is listed by its title or first prompt. A long heading is shortened. Binary files, raw JSONL and files above `maxFileSize` are
   listed by name. Symlinks and protected files are skipped.
 - Both commands scan the generated page for secrets, including titles from
   files in `allowSecrets`. The page must fit within `maxFileSize`. A repeat

@@ -65,7 +65,7 @@ export class SessionPage {
 
   /** The name the agent gives the session in its own list; the last one counts. */
   title(text: string): void {
-    this.titleText = text.replace(/\s+/g, " ").trim().slice(0, 500);
+    this.titleText = [...text.slice(0, 2000).replace(/\s+/g, " ").trim()].slice(0, 300).join("");
   }
 
   append(heading: PageHeading, text: string, note = ""): void {
