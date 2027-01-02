@@ -787,6 +787,12 @@ test("named-secret: a value on the line after its name is found on its own line"
   assert.deepEqual(masked.masked, { "named-secret": 1 });
 });
 
+test("many long lines without a break are read in linear time", () => {
+  const start = performance.now();
+  assert.deepEqual(scanText(`{"data":"${"9f8e7d6c5b4a".repeat(75)}"}\n`.repeat(20_000)), []);
+  assert.ok(performance.now() - start < 3000);
+});
+
 test("generic-secret reads the ways that program code gives a name its value", () => {
   const value = "kQ7wR2tY9u" + "I4oP6sZx";
   const lines = [

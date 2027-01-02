@@ -509,7 +509,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
       "gm",
     ),
     // a password flag, or what echo is piped into
-    gate: /mysql|mariadb|redis-cli|sshpass|docker\s+login|--password|aws\s+configure\s+set|--from-literal|--with-token|sudo\s+-|gh\s+secret\s+set|machine\s/,
+    gate: /mysql|mariadb|redis-cli|sshpass|docker\s+login|--password|aws\s+configure\s+set|--from-literal|--with-token|sudo\s+-|gh\s+secret\s+set|machine\s+\S{1,200}\s+login/,
     group: 1,
     accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value) && !FILL_IN.test(value),
   },
@@ -586,7 +586,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
         "[A-Z][A-Z0-9_]{0,96}(?:=(?!=)|(?<=\\b(?:setenv|set -[A-Za-z]{1,4}|ENV) [A-Z0-9_]{1,97}) {1,4}[\"']?)(?=([^\\s\"'`\\\\<>;|()]{12,}))\\1(?!\\()",
       "gm",
     ),
-    gate: new RegExp(`(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=|\\b(?:setenv|set -[A-Za-z]{1,4}|ENV) [A-Z]`),
+    gate: new RegExp(`(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=|set(?:env| -[A-Za-z]{1,4}) [A-Z]|ENV [A-Z]`),
     group: 1,
     accept: isEnvSecret,
   },
@@ -936,7 +936,8 @@ function unescapeJson(line: string): string {
 /** Lines that one wrapped token may span. */
 const MAX_WRAP = 4;
 // a shell ends such a line with `\`, an e-mail with `=`
-const WRAP_TAIL = /[\w.:/-]{8,}(?=[\\=]?$)/;
+// the lookbehind tries each run once: from every one of its characters it took a third of a millisecond a line
+const WRAP_TAIL = /(?<![\w.:/-])[\w.:/-]{8,}(?=[\\=]?$)/;
 const WRAP_HEAD = /^[ \t]*([\w.:/-]{8,})/;
 
 /**

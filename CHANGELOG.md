@@ -199,6 +199,8 @@ release notes can credit its author.
   the alphabet. A key under such a name is still found.
 - The key of the Cosmos DB emulator, which Microsoft publishes and which is the same on
   every computer, is no finding, like the key of the storage emulator.
+- `vefkit scan` and `vefkit archive` no longer slow down on files with many long lines
+  of base64 or hex: 12 MB of them took almost 4 seconds, now a fifth of one.
 - A file with more than about 5 MB of zeros in a row, such as a disk image, or a tar
   archive with such a gap, no longer ends `vefkit scan` and `vefkit archive` with
   "Maximum call stack size exceeded". One such file stopped the check of all others.
