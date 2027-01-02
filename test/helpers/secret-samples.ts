@@ -294,11 +294,20 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
       `<property name="db.password" value="${rep(MIXED, 12)}"/>`,
       `<password>${rep(MIXED, 12)}</password>`,
       `<string name="maps_api_key">${rep(MIXED, 20)}</string>`,
+      `<string name="maps_api_key" translatable="false">${rep(MIXED, 20)}</string>`,
+      "secret: ${JWT_SECRET:" + rep(MIXED, 20) + "}",
+      'DB_PASSWORD: "${DB_PASSWORD:-' + rep(MIXED, 14) + '}"',
       `<entry key="smtp" name="access_token">${rep(MIXED, 20)}</entry>`,
     ],
     noMatch: [
       "- name: DB_PASSWORD\n  valueFrom: db2-credentials-k8s",
       "- name: DB_PASSWORD\n  value: $(DB_PASSWORD_2_FROM_VAULT)",
+      "secret: ${JWT_SECRET:}",
+      "secret: ${JWT_SECRET:-${OLD_JWT_SECRET_2}}",
+      "password: ${DB_PASSWORD:?set DB_PASSWORD in .env2}",
+      "password: ${DB_PASSWORD:-changeme12345}",
+      "image: ${IMAGE_TAG:-" + rep(MIXED, 20) + "}",
+      "file: ${DB_PASSWORD_FILE:-" + rep(MIXED, 20) + "}",
       "- name: DB_PASSWORD\n  value: ${DB_PASSWORD_2_FROM_VAULT}",
       "- name: DB_PASSWORD\n  value: prod-db-credentials-v2",
       "- name: DB_PASSWORD_FILE\n  value: " + rep(MIXED, 20),
@@ -471,6 +480,7 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
   "basic-auth-header": {
     match: [
       "Authorization: " + "Basic " + Buffer.from("admin:" + rep(MIXED, 18)).toString("base64"),
+      `{"name": "Authorization", "value": "${"Basic " + Buffer.from("admin:" + rep(MIXED, 18)).toString("base64")}"}`,
       "curl -H 'authorization: basic " + Buffer.from("deploy:" + rep(MIXED, 17)).toString("base64") + "' https://api.internal",
     ],
     noMatch: [
@@ -603,10 +613,13 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     ],
   },
   "bearer-token": {
-    match: ["Authorization: " + "Bearer " + rep(MIXED + "._~", 40), "http GET api.internal 'Authorization:" + "Token " + rep(MIXED, 40) + "'"],
+    match: ["Authorization: " + "Bearer " + rep(MIXED + "._~", 40), "http GET api.internal 'Authorization:" + "Token " + rep(MIXED, 40) + "'",
+      `{"name": "Authorization", "value": "${"Bearer " + rep(MIXED, 40)}"}`, `request.setHeader("Authorization", "${"Bearer " + rep(MIXED, 40)}");`],
     noMatch: [
       "Authorization: Bearer $TOKEN",
       "Authorization: Bearer <token>",
+      `request.setHeader("Authorization", "Bearer " + config.sessionAccessTokenValue);`,
+      `{"name": "Authorization", "value": "Bearer {{accessTokenOfTheUser}}"}`,
       "Authorization: Basic " + rep(MIXED, 30),
       UUID,
     ],

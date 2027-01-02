@@ -12,7 +12,7 @@ const PIECES: Record<string, string[]> = {
   "command-password": ["mysql -u root", "mysqldump", "mariadb", " -p", " -a ", "redis-cli", "sshpass", "docker login", "aws configure set aws_secret_access_key ",
     "kubectl create secret generic x", " --from-literal=token=", " --password=", "gh secret set X", " --body ", " -b ", "machine h login u password ", "echo ", " | sudo -S ls", " | gh auth login --with-token", " | docker login --password-stdin", "wget"],
   "config-secret": ["password", "secret", "token", "api_key", "access-key", "db_", "- ", ": ", ": ", " = ", "\n", "\n", "12→", "+", " # note"],
-  "named-secret": ["- name: DB_PASSWORD", "<password>a1B2c3D4e5F6g7H8</x>", "<string name=\"api_key\">a1B2c3D4e5F6g7H8</x>", "name: ", "key=\"", "name=\"", "<", ">", "</", "DB_", "password", "TOKEN", "api_key", "_PROD", "\n  ", "value: ", "value=\"", "\"value\":", "13\u2192"],
+  "named-secret": ["- name: DB_PASSWORD", "<password>a1B2c3D4e5F6g7H8</x>", "<string name=\"api_key\">a1B2c3D4e5F6g7H8</x>", "name: ", "key=\"", "name=\"", "<", ">", "</", "DB_", "password", "TOKEN", "api_key", "_PROD", "\n  ", "value: ", "value=\"", "${DB_PASSWORD:", "${api_key:-", "}", " translatable=\"false\">", "\"value\":", "13\u2192"],
   "connection-password": ["Server=db;", "; ", "Password=", "Pwd = ", "password=", "SharedAccessKey=", ";User Id=sa", ";Encrypt=True", "{x}"],
   "env-secret": ["setenv ", "set -gx ", "ENV ", "export ", "API", "DB_", "KEY", "SECRET", "TOKEN", "PASSWORD", "PASSPHRASE", "_PWD", "_PROD", "_BASE64", "_2", "=", "="],
 };

@@ -90,8 +90,13 @@ const COMMAND_START = String.raw`(?:^\s*|[;|&(\x60"']\s*|:\s+|\bRUN\s+)(?:[$#>-]
 /** From the command name to one of its flags, without leaving the command (`;`, `|`, `&`); bounded so a long line stays linear. */
 const FLAG_GAP = String.raw`(?=\s)[^\n;|&]{0,200}?\s`;
 
-/** `:=`, `=>`, a declared type (`token: String = …`) or the comma of `define('X', …)` in PHP and `SetEnvironmentVariable("X", …)` in .NET between a name and its value. */
-const CODE_ASSIGN = String.raw`(?::=|=>|:\s*&?[A-Za-z][\w.]{0,30}\??\s*=|(?<=\b(?:define|SetEnvironmentVariable)\(\s?["']\w{1,64}["']\s?),)`;
+/**
+ * What stands between a name and its value in code: `:=`, `=>`, a declared type
+ * (`token: String = …`), the end of an index (`config['password'] = …`), the value to use when a
+ * variable is not set (`process.env.TOKEN || …`, `getenv("TOKEN") or …`), or the comma after the
+ * name in a call that reads or sets one (`define('X', …)`, `os.getenv("X", …)`).
+ */
+const CODE_ASSIGN = String.raw`(?::=|=>|:\s*&?[A-Za-z][\w.]{0,30}\??\s*=|\]\s*=(?!=)|(?:[\])]\s{0,8})?(?:\|\||\?\?|\bor\b)|(?<=\b(?:define|SetEnvironmentVariable|getenv|putenv|env|environ\.(?:get|setdefault)|ENV\.fetch|getEnvironmentVariable)\(\s?["']\w{1,64}["']\s?),)`;
 /**
  * A name with one of the words in it, and the quoted value it gets; `generic-secret`
  * puts the start of the name before it. Program code names many constants that way
@@ -125,8 +130,10 @@ const NAMED_SECRET = String.raw`[\w.:-]{0,64}(?:passwords?|passwd|passphrase|_pw
 const NAME_AND_VALUE =
   String.raw`(?<![\w.-])(?:name|key)["']?\s{0,8}[:=]\s{0,8}["']?${NAMED_SECRET}["']?(?:,|[\s+])[\s+]{0,200}(?:\d{1,6}\u2192[\s+]{0,200})?` +
   String.raw`["']?value["']?\s{0,8}[:=]\s{0,8}["']?`;
+/** The value that Spring or a shell uses when the variable is not set: `${DB_PASSWORD:…}`, `${DB_PASSWORD:-…}`. */
+const DEFAULT_VALUE = String.raw`\$\{${NAMED_SECRET}:-?(?=[^\s{}]{12,600}\})`;
 /** `<password>` or `<string name="api_key">`, with an end tag after the value: `Map<Token>` in code has none. */
-const XML_ELEMENT = String.raw`<(?:[\w.:-]{1,40}\s[^<>\n]{0,80}?\bname=["'])?${NAMED_SECRET}["']?>(?=[^<>]{12,600}</)`;
+const XML_ELEMENT = String.raw`<(?:[\w.:-]{1,40}\s[^<>\n]{0,80}?\bname=["'])?${NAMED_SECRET}["']?(?:\s[^<>\n]{0,80})?>(?=[^<>]{12,600}</)`;
 
 /**
  * `$DB_PASSWORD`, and `\$…` or `$$…` where the line is escaped. In small letters only with
@@ -146,6 +153,11 @@ const BARE_WORD = /^(?:password|passwd|passphrase|x-oauth-basic)$/i;
 const FILL_IN = /^(?=[^\d]*(?:pass|pwd?|secret|token|key))(?:\\*[$#%]{0,2}(?:\{{1,2}[a-z_.]+\}{1,2}|\[[a-z_.-]+\])|<?[a-z_.-]+>)$/i;
 /** A setting read by name: `config.EXECUTION_API_KEY`. */
 const SETTING_NAME = /^[a-z_]+(?:\.[a-z_]+)*\.(?=[a-z_]*(?:key|token|secret))[a-z_]+$/i;
+
+/** The line with the value of a pair, where the line above has the name. */
+const VALUE_LINE = /^[\s+-]{0,200}(?:\d{1,6}\u2192[\s+]{0,200})?["']?value["']?\s{0,8}[:=]/i;
+/** From the name of a header to its value: as text, as two arguments of a call, or as the `name` and `value` of a HAR file. */
+const HEADER_GAP = String.raw`\\?["']?\s*(?:[:=]|,(?:\s*\\?["']value\\?["']\s*:)?)\s*\\?["']?`;
 
 export const SECRET_RULES: readonly SecretRule[] = [
   {
@@ -471,7 +483,8 @@ export const SECRET_RULES: readonly SecretRule[] = [
     // scheme some APIs use for the same thing (Authorization: Token <key>).
     id: "bearer-token",
     description: "Bearer token in an Authorization header",
-    regex: /\bAuthorization\\?["']?\s*[:=]\s*\\?["']?(?:Bearer|Token)\s+([A-Za-z0-9._~+/=-]{20,})/gi,
+    regex: new RegExp(String.raw`\bAuthorization${HEADER_GAP}(?:Bearer|Token)\s+([A-Za-z0-9._~+/=-]{20,})`, "gi"),
+    pair: VALUE_LINE,
     group: 1,
     accept: (value) => !SETTING_NAME.test(value),
   },
@@ -481,7 +494,8 @@ export const SECRET_RULES: readonly SecretRule[] = [
     // does not decode is left to the check of approved commands.
     id: "basic-auth-header",
     description: "Password in an Authorization: Basic header",
-    regex: /\bAuthorization\\?["']?\s*[:=]\s*\\?["']?Basic\s+([A-Za-z0-9+/]{8,}={0,2})/gi,
+    regex: new RegExp(String.raw`\bAuthorization${HEADER_GAP}Basic\s+([A-Za-z0-9+/]{8,}={0,2})`, "gi"),
+    pair: VALUE_LINE,
     group: 1,
     accept: isBasicCredential,
   },
@@ -562,9 +576,9 @@ export const SECRET_RULES: readonly SecretRule[] = [
     // definition, a setting in a web.config or a settings.xml.
     id: "named-secret",
     description: "Hard-coded secret in a name and value pair",
-    regex: new RegExp(`(?:${NAME_AND_VALUE}|${XML_ELEMENT})([^\\s"'\x60<>{}\\\\]{12,512})(?=[\\s"'\x60<}\\\\]|$)`, "gi"),
-    gate: /\bvalue["']?\s{0,8}[:=]|>[^\s"'\x60<>{}\\]{12}/i,
-    pair: /^[\s+-]{0,200}(?:\d{1,6}\u2192[\s+]{0,200})?["']?value["']?\s{0,8}[:=]/i,
+    regex: new RegExp(`(?:${NAME_AND_VALUE}|${DEFAULT_VALUE}|${XML_ELEMENT})([^\\s"'\x60<>{}\\\\]{12,512})(?=[\\s"'\x60<}\\\\]|$)`, "gi"),
+    gate: /\bvalue["']?\s{0,8}[:=]|>[^\s"'\x60<>{}\\]{12}|\$\{[\w.:-]{3,80}:/i,
+    pair: VALUE_LINE,
     group: 1,
     accept: (value, match) => isEnvSecret(value) && !isPageToken(match),
   },
@@ -621,7 +635,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
 ];
 
 const PLACEHOLDER =
-  /^(?:x+|\*+|\.+|<.*>|\$\$?\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|replace[_-]?(?:me|with)|change[_-]this|deadbeef|a{8}-b{4}|0123456789abcdef|redacted|dummy|sample|abcdefghijklm|process\.env|os\.environ|xxxx/i;
+  /^(?:x+|\*+|\.+|<.*>|\$\$?\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|replace[_-]?(?:me|with)|change[_-]this|deadbeef|a{8}-b{4}|0123456789abcdef|\*{4}|redacted|dummy|sample|abcdefghijklm|process\.env|os\.environ|xxxx/i;
 
 /**
  * Built-in filter for rules that match a token format on its own (no capture

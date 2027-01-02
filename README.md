@@ -705,9 +705,9 @@ digit, and words with a number are not one. Under a name that ends in `password`
 
 `named-secret` finds a value that stands apart from its name: `name: DB_PASSWORD`
 with `value: …` next to it or on the line below (a Kubernetes manifest, the
-environment of a container), `<add key="ApiKey" value="…"/>`, `<password>…</password>`
-and `<string name="api_key">…</string>`. The value needs 12 characters, with a letter
-and a digit. The hidden fields of a web form (`authenticity_token`) are not findings.
+environment of a container), `<add key="ApiKey" value="…"/>`, `<password>…</password>`,
+`<string name="api_key">…</string>` and the default in `${DB_PASSWORD:-…}`. The value
+needs 12 characters, with a letter and a digit. The hidden fields of a web form (`authenticity_token`) are not findings.
 
 `connection-password` finds `Password=…`, `Pwd=…` and `SharedAccessKey=…` in a
 connection string (`Server=…;User Id=sa;Password=…;`), 8 characters or more, with a

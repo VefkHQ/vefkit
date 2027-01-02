@@ -829,6 +829,7 @@ test("a setting that names a secret, its store or its place is not a finding", (
     `usernamePassword(credentialsId: 'hub', passwordVariable: 'dockerHubPassword')`,
     `smtpPasswordHashed = "replace-with-a-real-password"`,
     `access_token: "github_pat_deadbeef"`,
+    `'secret_id' => 'AKID${"*".repeat(30)}xx42',`,
     `SECRET_KEY="change_this_to_a_secure_random_string"`,
     `SERVER_TOKEN="aaaaaaaa-bbbb-cccc-dddd-eeeeeeffffff"`,
     `ecs_secrets_sidecar_image = "amazon/aws-cli:latest"`,
@@ -885,6 +886,46 @@ test("a closed key block without a key in it is a sample, every other key block 
   scanText(begin.repeat(20_000));
   scanText(`${begin}\n${"...\n".repeat(50)}`.repeat(2_000));
   scanText(begin + ("\n" + ".".repeat(50_000)).repeat(20));
+  assert.ok(performance.now() - started < 3_000);
+});
+
+test("a value set through an index, a call or as the default of a variable is found", () => {
+  const value = "kq7Zt2mPw9" + "LrXv4Bn8Yc3";
+  const found = [
+    `const secret = process.env.JWT_SECRET || "${value}";`,
+    `const secret = process.env["JWT_SECRET"] ?? '${value}';`,
+    `SECRET = os.getenv("JWT_SECRET", "${value}")`,
+    `SECRET = os.getenv("JWT_SECRET") or "${value}"`,
+    `key = os.environ.get('API_KEY', '${value}')`,
+    `ENV.fetch("SECRET_KEY_BASE", "${value}")`,
+    `'key' => env('APP_SECRET', '${value}'),`,
+    `os.environ["SOME_API_KEY"] = "${value}"`,
+    `$config['db_password'] = '${value}';`,
+    `defaults[:api_key] = "${value}"`,
+  ];
+  for (const line of found) assert.deepEqual(scanText(line).map((f) => f.rule), ["generic-secret"], line);
+  const pair = `{\n  "name": "Authorization",\n  "value": "${"Bearer " + value}"\n},`;
+  assert.deepEqual(scanText(pair).map((f) => [f.rule, f.line]), [["bearer-token", 3]]);
+
+  const harmless = [
+    `const secret = process.env.JWT_SECRET || "dev-secret-change-in-production";`,
+    `const secret = process.env.JWT_SECRET || process.env.OLD_JWT_SECRET_2_VALUE;`,
+    `const name = tokenName || "x-session-token-header";`,
+    `if (token || "abcdefgh".length === 16) return "session-2026-01-02";`,
+    `if (config["token"] == "${value}") return;`,
+    `key = os.getenv("API_KEY", "")`,
+    `key = os.getenv("API_KEY", "your-api-key-123456")`,
+    `password = input.password or input["password_2_confirmation"]`,
+    `secrets[name] = "projects/12345/secrets/app/versions/7"`,
+    `headers["X-Token-Type"] = "application/vnd.api+json"`,
+    `schema["password"] = "string, 12 characters or 16"`,
+    `translate("password", "Passwort_Eingabe_Feld")`,
+  ];
+  for (const line of harmless) assert.deepEqual(scanText(line), [], line);
+
+  const started = performance.now();
+  for (const start of ["token", "token)", "Authorization,", 'Authorization", "value"', "${A_TOKEN:", "getenv('"]) scanText(start + " ".repeat(300_000));
+  for (const unit of ["token || ", "${A_SECRET:", "env('TOKEN',", 'Authorization", ']) scanText(unit.repeat(30_000));
   assert.ok(performance.now() - started < 3_000);
 });
 

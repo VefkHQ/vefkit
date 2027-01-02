@@ -81,6 +81,10 @@ release notes can credit its author.
   `<string name="api_key">…</string>`.
 - Secret scan: new rule `connection-password` finds the password in a connection string
   (`Server=…;User Id=sa;Password=…;`), also `Pwd=…` and the `SharedAccessKey=…` of Azure.
+- Secret scan: finds the value that code uses when a variable is not set
+  (`process.env.JWT_SECRET || "…"`, `os.getenv("JWT_SECRET", "…")`, `${JWT_SECRET:-…}`), a
+  value set by index (`config['db_password'] = '…'`) and the `Authorization` header in a
+  HAR file or a call (`setHeader("Authorization", "Bearer …")`).
 - Secret scan: a password of 12 to 15 characters is found in a config line or in quotes
   (`password: …`, `DB_PASSWORD="…"`), no longer only in `DB_PASSWORD=…`.
 - Secret scan: a value that SOPS, hiera-eyaml, Jasypt, Spring Cloud Config, dotenvx or
