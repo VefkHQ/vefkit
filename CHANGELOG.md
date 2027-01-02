@@ -125,6 +125,8 @@ release notes can credit its author.
 
 ### Changed
 
+- A run that the secret scan blocks prints the files the way `archive.exclude` and
+  `archive.allowSecrets` want them, ready to copy.
 - The secret scan is about a quarter faster on session transcripts: four rules now
   look for a cheap part of what they match before the whole pattern runs. The
   findings are the same.

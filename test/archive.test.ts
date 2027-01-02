@@ -328,6 +328,22 @@ test("a secret blocks the run before anything is copied, and says where it is", 
   assert.ok(!output.includes(FAKE_TOKEN), "the secret is never printed");
 });
 
+test("the lines a blocked run prints work in allowSecrets and in exclude", () => {
+  for (const name of ["key.md", "sub dir/[a] key.md"]) write(path.join(notes, name), `token ${FAKE_TOKEN}\n`);
+  write(path.join(notes, "other", "key.md"), "no secret\n");
+  lines = [];
+  assert.equal(runArchive(config, {}, log).status, "blocked");
+  const at = lines.indexOf("  In either list, write the files like this:");
+  assert.ok(at > 0, lines.join("\n"));
+  const patterns = JSON.parse(`[${lines.slice(at + 1, at + 3).join("")}]`) as string[];
+  assert.deepEqual(patterns, ["/key.md", "/sub dir/[a] key.md"]);
+  assert.deepEqual(runArchive({ ...config, allowSecrets: patterns }, { dryRun: true }, log).allowed, ["notes/key.md", "notes/sub dir/[a] key.md"]);
+  const { status, plans } = runArchive({ ...config, exclude: patterns }, { dryRun: true }, log);
+  assert.equal(status, "dry-run");
+  // only that file, not every file of that name
+  assert.ok(plans.some((plan) => plan.add.some((file) => file.rel === "notes/other/key.md")));
+});
+
 test("allowSecrets archives a matching file without scanning it, and says so", () => {
   write(path.join(notes, "vendor-docs/api.md"), `example: ${FAKE_TOKEN}\n`);
   write(path.join(notes, "deploy.md"), `token: ${FAKE_TOKEN}\n`);

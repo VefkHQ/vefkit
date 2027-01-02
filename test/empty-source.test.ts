@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { runArchive } from "../src/archive/run.js";
+import { archiveReport } from "../src/output.js";
 import { parseArchiveConfig } from "../src/config.js";
 
 Object.assign(process.env, {
@@ -34,6 +35,8 @@ test("a source without any file deletes nothing, one with a file left does", (t)
   assert.equal(archive().status, "committed");
   for (const name of ["a.md", "b.md", "sub/c.md"]) rmSync(path.join(src, name));
   writeFileSync(path.join(src, ".DS_Store"), "x");
+  const report = archiveReport(runArchive(parseArchiveConfig({ sources: [{ from: src, to: "notes" }] }, repo, src, {}), {}, () => {}));
+  assert.equal(report.sources[0]!.keptForEmptySource, 3);
   const empty = archive(); // with an empty folder and a system file left
   assert.equal(empty.status, "no-changes");
   assert.match(empty.out, /^! .*src is empty, so nothing was deleted from notes\/ \(3 files\)\. Is a disk not connected/m);

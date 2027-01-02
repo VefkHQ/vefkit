@@ -613,7 +613,10 @@ holds a secret blocks the run and is shown masked:
   Nothing was copied or committed. To fix it:
     - remove or rotate the secret in the source file, or
     - add the file to "archive.exclude" in your config, or
+    - to archive it anyway, add the file to "archive.allowSecrets", or
     - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.
+  In either list, write the file like this:
+    "/deploy.md"
 ```
 
 A finding shows the file and line (or `name:` for a secret in a file or folder
@@ -1374,7 +1377,9 @@ vefkit archive --dry-run --format json | jq '.status'
 
 - `status` is `"committed"`, `"no-changes"`, `"dry-run"` or `"blocked"`.
 - `sources` has one entry per configured source, with file counts. `missing`
-  is `true` when the source folder does not exist. Each visited Markdown
+  is `true` when the source folder does not exist. `keptForEmptySource` is the
+  number of archived files that were not deleted because the source folder is
+  empty. Each visited Markdown
   source also has a [session coverage](#check-session-coverage) object named
   `coverage`. It contains `candidates`, `withReplies`, `promptOnly`,
   `withoutPrompt`, `skipped`, `skipReasons` (counts by reason), `partial`,

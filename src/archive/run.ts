@@ -180,6 +180,20 @@ function sessionExcludes(result: ArchiveResult): string[] {
   return [...lines];
 }
 
+/** The same for files that are copied as they are: a pattern starts at the source folder, not at the archive repo. */
+function fileExcludes(result: ArchiveResult): string[] {
+  return result.secrets.flatMap(({ rel }) => {
+    const source = result.plans.find((p) => rel.startsWith(p.source.to + "/"))?.source;
+    return source && !source.sessions ? [rel.slice(source.to.length)] : [];
+  });
+}
+
+function printExcludes(log: Logger, lines: readonly string[], limit = lines.length): void {
+  const shown = lines.slice(0, limit);
+  shown.forEach((line, i) => log(`    ${printablePath(redactText(JSON.stringify(line)))}${i < shown.length - 1 ? "," : ""}`));
+  if (lines.length > shown.length) log(`    … ${lines.length - shown.length} more`);
+}
+
 function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): void {
   const { secrets } = result;
   const total = secrets.reduce((n, f) => n + f.findings.length, 0);
@@ -217,13 +231,18 @@ function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): v
   if (!result.plans.some((p) => p.source.sessions)) {
     log(`    - to archive it anyway, add the file to "archive.allowSecrets", or`);
     log(`    - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.`);
+    const files = fileExcludes(result);
+    if (files.length) {
+      log(`  In either list, write ${files.length === 1 ? "the file" : "the files"} like this:`);
+      printExcludes(log, files, LIST_LIMIT); // all of them are named above
+    }
   } else {
     log(`    - in an ordinary note, put "vefkit-allow" on a false-positive line; markers inside session transcripts are ignored.`);
     const excludes = sessionExcludes(result);
     if (excludes.length) {
       log(`  To archive these sessions with the values masked, set "onSecret": "redact" on their source.`);
       log(`  To archive the other sessions now, add ${excludes.length === 1 ? "this line" : "these lines"} to "archive.exclude":`);
-      excludes.forEach((line, i) => log(`    ${printablePath(redactText(JSON.stringify(line)))}${i < excludes.length - 1 ? "," : ""}`));
+      printExcludes(log, excludes);
     }
   }
 }

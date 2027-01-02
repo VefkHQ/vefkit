@@ -404,7 +404,8 @@ export function push(repo: string): void {
   const result = spawnSync("git", ["push"], { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const stdout = redactText((result.stdout ?? "").trim());
   const stderr = redactText((result.stderr ?? "").trim());
-  if (stdout) console.log(stdout);
+  // stdout is the report, which may be JSON
+  if (stdout) console.error(stdout);
   if (stderr) console.error(stderr);
   if (result.status !== 0) throw new GitError(explainPushFailure(repo, stderr));
 }
