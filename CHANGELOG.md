@@ -145,6 +145,8 @@ release notes can credit its author.
 
 ### Fixed
 
+- `vefkit index` no longer takes a heading inside an HTML comment as the title of a
+  page, and shortens a title of more than 160 characters.
 - `vefkit archive --pull` works on the second of two machines that cloned the same
   empty repository. It said that there was no upstream, and the push was rejected.
 - When a push is rejected because another machine pushed first, the message says to

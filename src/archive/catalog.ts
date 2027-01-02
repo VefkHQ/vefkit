@@ -68,7 +68,7 @@ export interface IndexPage {
   findings: SecretFinding[];
 }
 
-/** Ignore examples in fenced blocks and YAML front matter. */
+/** Ignore examples in fenced blocks, HTML comments and YAML front matter. */
 function heading(text: string): string | undefined {
   let fence = "";
   let previous = "";
@@ -85,7 +85,18 @@ function heading(text: string): string | undefined {
       previous = "";
       continue;
     }
-    const atx = /^ {0,3}#{1,6}[ \t]+(.+)$/.exec(line);
+    const comment = /^ {0,3}<!--/.exec(line);
+    if (comment) {
+      // the rest of the line with the end of the comment belongs to it
+      if (!line.includes("-->", comment[0].length - 2)) {
+        const end = lines.findIndex((next, k) => k > i && next.includes("-->"));
+        if (end < 0) return undefined;
+        i = end;
+      }
+      previous = "";
+      continue;
+    }
+    const atx = /^ {0,3}#{1,6}[ \t]+([^]+)$/.exec(line);
     if (atx) {
       const title = withoutClosingHashes(atx[1]!.trim());
       if (title) return title;
@@ -101,7 +112,22 @@ function title(rel: string, bytes: Buffer): string {
   if (/\.jsonl(?:\.|$)/i.test(base)) return base;
   const text = decodeText(bytes);
   if (text === null) return base;
-  return heading(text) || name;
+  return shorten(visible(heading(text) ?? "")) || name;
+}
+
+/** Characters one title may have on the page. */
+const MAX_TITLE = 160;
+
+/** Cut between two words: half a key would pass the scan of the page. */
+function shorten(title: string): string {
+  if (title.length <= MAX_TITLE) return title;
+  const end = title.lastIndexOf(" ", MAX_TITLE);
+  return end > 0 ? title.slice(0, end) + "…" : "";
+}
+
+/** Without the characters that break a line or turn the text around them. */
+function visible(text: string): string {
+  return text.replace(/[\u0085\u2028\u2029]/g, " ").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim();
 }
 
 function oneLine(text: string): string {

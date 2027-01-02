@@ -203,6 +203,21 @@ test("archive --index leaves the per-project session index intact", (t) => {
   assert.equal(git("status", "--porcelain"), "");
 });
 
+test("index titles skip HTML comments, stay short and keep no control characters", async (t) => {
+  const { write, page, index } = setup(t);
+  const long = "word ".repeat(100);
+  write("archive/work/design/a.md", "<!--\n# Hidden one\n-->\n# Shown one\n");
+  write("archive/work/design/b.md", "<!-- # Hidden two -->\n<!-->\n# Shown two\n");
+  write("archive/work/design/c.md", "<!-- never closed\n# Hidden three\n");
+  write("archive/work/design/d.md", `# ${long}\n`);
+  write("archive/work/design/e.md", `# ${"x".repeat(300)}\n`);
+  write("archive/work/design/f.md", "# One\u2028two \u202ethree\u2066\n");
+  await index();
+  for (const title of ["Shown one", "Shown two", "c", "e", "One two three"]) assert.ok(page().includes(`[${title}](`), title);
+  assert.doesNotMatch(page(), /Hidden/);
+  assert.match(page(), /\[(?:word ){31}word…\]/);
+});
+
 test("a heading that changes after the preview cannot put a secret in the index", (t) => {
   const { config, write, output, log, lines, git } = setup(t);
   write("source/file.md", "# Original");
