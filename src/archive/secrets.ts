@@ -88,6 +88,20 @@ const COMMAND_START = String.raw`(?:^\s*|[;|&(\x60"']\s*|:\s+|\bRUN\s+)(?:[$#>-]
 /** From the command name to one of its flags, without leaving the command (`;`, `|`, `&`); bounded so a long line stays linear. */
 const FLAG_GAP = String.raw`(?=\s)[^\n;|&]{0,200}?\s`;
 
+/** `:=`, `=>`, a declared type (`token: String = …`) or the comma of PHP's `define('X', …)` between a name and its value. */
+const CODE_ASSIGN = String.raw`(?::=|=>|:\s*&?[A-Za-z][\w.]{0,30}\??\s*=|(?<=\bdefine\(\s?["']\w{1,64}["']\s?),)`;
+/**
+ * A name with one of the words in it, and the quoted value it gets; `generic-secret`
+ * puts the start of the name before it. Program code names many constants that way
+ * (`TOKEN_HEADER: &str = "x-session-token"`), so there the value needs two digits
+ * and must not be a date.
+ */
+const QUOTED_SECRET =
+  String.raw`(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]{0,64}["']?\s*` +
+  String.raw`(?:[:=]\s*(?:["'](?=[^"'\s]{16,}["'])|\x60(?=[^"'\x60\s/]{16,}\x60)(?=[^\x60\d]*\d))` +
+  String.raw`|${CODE_ASSIGN}\s*["'](?=[^"'\s]{16,}["'])(?=[^"'\d]*\d[^"'\d]*\d)(?!\d{4}-\d\d-\d\d))` +
+  String.raw`([^"'\s]{16,})["'\x60]`;
+
 /** What may follow the word in the name of an environment variable: which copy of the secret, or how it is written. */
 const ENV_NAME_ENDINGS = "PROD|PRODUCTION|STAGING|DEV|TEST|LIVE|OLD|NEW|BASE|BASE64|B64|\\d{1,3}";
 
@@ -511,10 +525,8 @@ export const SECRET_RULES: readonly SecretRule[] = [
     // must not be a path.
     id: "generic-secret",
     description: "Hard-coded secret assignment",
-    regex:
-      /\b[A-Za-z0-9_.-]{0,64}(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]{0,64}["']?\s*[:=]\s*(?:["'](?=[^"'\s]{16,}["'])|`(?=[^"'`\s/]{16,}`)(?=[^`\d]*\d))([^"'\s]{16,})["'`]/gi,
-    gate:
-      /(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]{0,64}["']?\s*[:=]\s*(?:["'](?=[^"'\s]{16,}["'])|`(?=[^"'`\s/]{16,}`)(?=[^`\d]*\d))([^"'\s]{16,})["'`]/i,
+    regex: new RegExp("\\b[A-Za-z0-9_.-]{0,64}" + QUOTED_SECRET, "gi"),
+    gate: new RegExp(QUOTED_SECRET, "i"),
     group: 1,
   },
   {

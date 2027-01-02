@@ -758,3 +758,21 @@ test("a password in a line that a diff removes is found, a compiler flag is left
   }
   assert.deepEqual(scanText(`cmake -DCACHE_KEY=${value} --MY_TOKEN=${value}`), []);
 });
+
+test("generic-secret reads the ways that program code gives a name its value", () => {
+  const value = "kQ7wR2tY9u" + "I4oP6sZx";
+  const lines = [
+    `token := "${value}"`, `'password' => '${value}',`, `:api_key => "${value}"`, `let secret: &str = "${value}";`,
+    `let token: String = "${value}"`, `private apiKey: string = '${value}';`, `password: Optional = "${value}"`,
+    `define('DB_PASSWORD', '${value}');`, `define( "AUTH_SECRET" , "${value}" );`,
+  ];
+  for (const line of lines) assert.deepEqual(scanText(line).map((f) => f.rule), ["generic-secret"], line.replace(value, "…"));
+  // names and labels that real projects keep in constants
+  const names = [
+    `TOKEN_HEADER: &str = "x-custom-session-token-header"`, `TOKEN_COST: Final = "gen_ai.usage.total_cost"`,
+    `USER_KEY_TOKEN: Final = "a2a_user_identifier_hash"`, `TOKEN_EXPIRES_AT: &str = "2999-01-01T00:00:00Z"`,
+    `'keystoresecret' => 'key_store_secret_name',`, `GetTokenUsage => "account/usage/read_all"`,
+    `['password', '${value}']`, `label(token, "${value}")`,
+  ];
+  for (const line of names) assert.deepEqual(scanText(line), [], line.replace(value, "…"));
+});
