@@ -258,7 +258,9 @@ test("doctor: notes a session folder others can read, says how to close it, and 
   assert.equal(code, 0);
   assert.ok(lines.includes(`! Claude Code sessions in ${projects} can be read by group and others on this machine`), lines.join("\n"));
   assert.ok(lines.some((l) => l.endsWith(`chmod 700 '${projects}'`)));
-  assert.equal(lines.at(-1), "No errors, 1 note to look at.");
+  // the count is every line marked "!": the open folder and the repo without a remote
+  assert.equal(lines.filter((l) => l.startsWith("! ")).length, 2);
+  assert.equal(lines.at(-1), "No errors, 2 notes to look at.");
   assert.equal(lstatSync(projects).mode & 0o777, 0o755);
   assert.equal(lstatSync(path.join(home, ".claude")).mode & 0o777, 0o755);
 

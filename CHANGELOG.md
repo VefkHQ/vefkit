@@ -243,6 +243,9 @@ release notes can credit its author.
   in the editor; vefkit always accepted it.
 - Secret scan: a shell variable in the password of a URL
   (`postgresql://$DB_USER:$DB_PASSWORD@host`) is no longer reported.
+- `vefkit doctor`: the last line counts every note on screen. With a session
+  folder open to others and a repo without a remote it said `1 note to look at`
+  under two lines marked `!`.
 - Claude Code sessions: the prompt of a scheduled task and a message from another
   session are shown under their own headings, `!command` under `## Command`, and
   editor notes, side-session events and "Request interrupted" are left out. They
