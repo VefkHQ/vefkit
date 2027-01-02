@@ -547,7 +547,8 @@ Built in, no configuration needed:
 Patterns in `exclude` use a small gitignore-like syntax: `*` within a path
 segment, `**` across segments, a trailing `/` for folders only, a leading `/`
 to anchor at the source root, and `!pattern` to re-include (the last match wins,
-so `"!*.jsonl"` brings raw transcripts back). Run with `--verbose` to see every
+so `"!*.jsonl"` brings raw transcripts back). Unlike in a `.gitignore`, letter case
+does not matter, and `[ab]` and `\` are ordinary characters. Run with `--verbose` to see every
 skipped file and the pattern that skipped it.
 
 ### Protected files
