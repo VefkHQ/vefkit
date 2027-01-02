@@ -619,7 +619,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
 ];
 
 const PLACEHOLDER =
-  /^(?:x+|\*+|\.+|<.*>|\$\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|redacted|dummy|sample|abcdefghijklm|process\.env|os\.environ|xxxx/i;
+  /^(?:x+|\*+|\.+|<.*>|\$\$?\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|redacted|dummy|sample|abcdefghijklm|process\.env|os\.environ|xxxx/i;
 
 /**
  * Built-in filter for rules that match a token format on its own (no capture
@@ -749,7 +749,8 @@ function looksLikeReference(value: string): boolean {
   if (/^[A-Z]+(?:[-_,][A-Z]+)+$/.test(value) && /KEY|TOKEN|SECRET|PASSWORD|WEBHOOK/.test(value)) return true;
   // what a command prints, as in `$(<"$PASSWORD_FILE")`, or another text of a translation: `[%key:common::password%]`
   if (/^\$\(.*\)$|^\[%.*%\]$/.test(value)) return true;
-  if (/^(?:env|file|op|vault):\/\//i.test(value)) return true;
+  // the last one is a setting of an Azure VM extension
+  if (/^(?:(?:env|file|op|vault):\/\/|PrivateSettingsRef:)/i.test(value)) return true;
   // the name of a resource, a digest of something, or a string that code puts together (`#{user.token}` in Ruby)
   if (/^(?:urn|arn):|^sha(?:256|384|512):[0-9a-f]{64,128}$|#\{[a-z_][\w.:]{3,}/i.test(value)) return true;
   // a name under a domain, as Kubernetes labels and session keys have: `example.com/stages/consent/token`
@@ -815,6 +816,15 @@ const wordsOf = (text: string): string[] =>
     .map((word) => (word.length > 3 ? word.replace(/s$/, "") : word));
 
 /**
+ * Words in one case each, where one with a digit has six characters at most, as in `auth0-client-secret` or
+ * `com.x8bit.app.ACTION_GET_PASSWORD`. Too little for a key, as long as the rest are words of the name.
+ */
+function hasShortDigitWords(value: string): boolean {
+  const words = value.split(/[-_./:]+/).filter(Boolean);
+  return value.replace(/\D/g, "").length < 3 && words.every((word) => (/\d/.test(word) ? /^(?:[a-z\d]{1,6}|[A-Z\d]{1,6})$/ : /^(?:[a-z]+|[A-Z]+)$/).test(word));
+}
+
+/**
  * True when the value only repeats its own name, as constants and message ids
  * do: `changePassword: "label.change-password"`, `CSRF_TOKEN_KEY = "csrf_token"`.
  * The name must have two words, and the value no digits unless it is the very
@@ -825,7 +835,7 @@ function repeatsName(name: string, value: string): boolean {
   const inValue = wordsOf(value);
   if (inName.length < 2 || inValue.length < 2) return false;
   if (inName.join() === inValue.join()) return true;
-  if (!LETTERS_VALUE.test(value)) return false;
+  if (!LETTERS_VALUE.test(value)) return hasShortDigitWords(value) && inName.every((word) => inValue.includes(word));
   return inName.every((word) => inValue.includes(word)) || inValue.every((word) => inName.includes(word));
 }
 

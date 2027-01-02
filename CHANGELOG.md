@@ -197,7 +197,7 @@ release notes can credit its author.
   Terraform (`password_policy = "mysql-update-policy"`), Android (the test tags and actions
   of a password field, Firebase download links), Go and .NET constants
   (`FieldAWSSecretAccessKey = "aws_secret_access_key"`), GitHub workflows that list the
-  names of secrets, translations, `$(<file)`, and tokens of documentation that spell
+  names of secrets, Azure VM extensions, translations, `$(<file)`, and tokens of documentation that spell
   the alphabet. A key under such a name is still found.
 - The key of the Cosmos DB emulator, which Microsoft publishes and which is the same on
   every computer, is no finding, like the key of the storage emulator.
