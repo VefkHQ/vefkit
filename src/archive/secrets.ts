@@ -164,8 +164,17 @@ const FILL_IN = /^(?=[^\d]*(?:pass|pwd?|secret|token|key))(?:\\*[$#%]{0,2}(?:\{{
 /** A setting read by name: `config.EXECUTION_API_KEY`. */
 const SETTING_NAME = /^[a-z_]+(?:\.[a-z_]+)*\.(?=[a-z_]*(?:key|token|secret))[a-z_]+$/i;
 
+/** `<key>ApiKey</key>` and `<string>` in a property list of an Apple app, next to each other or on two lines. */
+const PLIST_PAIR = String.raw`<key>${NAMED_SECRET}</key>\s{0,200}<string>(?=[^<>]{12,600}</)`;
+/** What Gradle writes into an Android app, and how it signs one: `buildConfigField "String", "API_KEY", "\"…\""`, `storePassword "…"`. */
+const GRADLE_CALL = String.raw`(?:store|key)Password[ \t]{1,8}["']|(?:buildConfigField|resValue)[\s(]{1,8}["']\w{1,16}["'],\s{0,8}["']${NAMED_SECRET}["'],\s{0,8}["']\\{0,3}["']?`;
+/** One argument of a call in PHP: a text or a variable. */
+const PHP_ARGUMENT = String.raw`(?:"[^"\n]{0,200}"|'[^'\n]{0,200}'|\$\w{1,40})\s{0,8},\s{0,8}`;
+
 /** The line with the value of a pair, where the line above has the name. */
 const VALUE_LINE = /^[\s+-]{0,200}(?:\d{1,6}\u2192[\s+]{0,200})?["']?value["']?\s{0,8}[:=]/i;
+/** The same, or the value of a property list. */
+const VALUE_OR_STRING_LINE = new RegExp(`${VALUE_LINE.source}|^\\s{0,200}<string>`, "i");
 /** From the name of a header to its value: as text, as two arguments of a call, or as the `name` and `value` of a HAR file. */
 const HEADER_GAP = String.raw`\\?["']?\s*(?:[:=]|,(?:\s*\\?["']value\\?["']\s*:)?)\s*\\?["']?`;
 
@@ -560,12 +569,12 @@ export const SECRET_RULES: readonly SecretRule[] = [
   {
     // A key in the query string of a URL ends up in logs, histories and
     // transcripts. Only parameter names that say "this is a credential", and
-    // only inside an http(s) or JDBC URL; the distance from the scheme is bounded. The link that
+    // only inside an http(s) or JDBC URL, or in the form that asks for an OAuth token; the distance from the scheme is bounded. The link that
     // Firebase makes for a file is how an app shows it, and opens that one file.
     id: "url-query-secret",
     description: "Secret in the query string of a URL",
     regex:
-      /\b(?:https?|jdbc:[a-z\d:]{2,30}):\/\/(?!firebasestorage\.googleapis\.com\/v0\/b\/[^\s"'<>`\\?]{1,300}\?alt=media&token=)[^\s"'<>`\\]{1,300}?[?&](?:api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|token|secret|password|passwd)=([A-Za-z0-9._~+%-]{16,})/gi,
+      /\b(?:(?:https?|jdbc:[a-z\d:]{2,30}):\/\/(?!firebasestorage\.googleapis\.com\/v0\/b\/[^\s"'<>`\\?]{1,300}\?alt=media&token=)[^\s"'<>`\\]{1,300}?[?&]|(?:grant_type|client_id)=[^\s"'<>`\\]{1,300}?&)(?:api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|token|secret|password|passwd)=([A-Za-z0-9._~+%-]{16,})/gi,
     group: 1,
   },
   {
@@ -597,9 +606,9 @@ export const SECRET_RULES: readonly SecretRule[] = [
     // definition, a setting in a web.config or a settings.xml.
     id: "named-secret",
     description: "Hard-coded secret in a name and value pair",
-    regex: new RegExp(`(?:${NAME_AND_VALUE}|${DEFAULT_VALUE}|${XML_ELEMENT})([^\\s"'\x60<>{}\\\\]{12,512})(?=[\\s"'\x60<}\\\\]|$)`, "gi"),
+    regex: new RegExp(`(?:${NAME_AND_VALUE}|${DEFAULT_VALUE}|${XML_ELEMENT}|${PLIST_PAIR})([^\\s"'\x60<>{}\\\\]{12,512})(?=[\\s"'\x60<}\\\\]|$)`, "gi"),
     gate: /\bvalue["']?\s{0,8}[:=]|>[^\s"'\x60<>{}\\]{12}|\$\{[\w.:-]{3,80}:/i,
-    pair: VALUE_LINE,
+    pair: VALUE_OR_STRING_LINE,
     group: 1,
     accept: (value, match) => isEnvSecret(value) && !isPageToken(match),
   },
@@ -614,6 +623,23 @@ export const SECRET_RULES: readonly SecretRule[] = [
     group: 1,
   },
   {
+    // A constant of WordPress (the password of its database, and the eight keys that sign the cookies), the
+    // password in a call that opens a database, and the key of a Laravel app in its config; and a key
+    // that the build of an Android app puts into it. After `generic-secret`, which has always found a part of these.
+    id: "code-secret",
+    description: "Password or key in PHP or Gradle code",
+    regex: new RegExp(
+      String.raw`\b(?:define\(\s{0,4}["'](?:\w{0,40}PASS(?:WORD|WD)?|(?:AUTH|SECURE_AUTH|LOGGED_IN|NONCE)_(?:KEY|SALT))["']\s{0,4},\s{0,16}["']` +
+        String.raw`|(?:new\s{1,4}(?:PDO|mysqli)|mysqli?_connect)\(\s{0,8}${PHP_ARGUMENT}${PHP_ARGUMENT}["']` +
+        String.raw`|key["']\s{0,8}=>\s{0,8}["'](?=base64:[A-Za-z0-9+/]{43}=["'])` +
+        String.raw`|${GRADLE_CALL})([^"'\n\\]{8,128})\\{0,3}["']`,
+      "gi",
+    ),
+    group: 1,
+    // the keys of WordPress have spaces and every kind of character, a password is judged like one in a config
+    accept: (value, match) => (/^define\(\s*["']\w+_(?:KEY|SALT)/i.test(match) ? value.length >= 40 && /\d/.test(value) : !/\s/.test(value) && isEnvSecret(value)),
+  },
+  {
     // A line of a .env file or a shell, without quotes: DB_PASSWORD=…
     // The name is in capitals and ends with the word (TOKEN_LIMIT does not), and
     // does not say that the value is public or only an identifier. The value ends
@@ -626,13 +652,14 @@ export const SECRET_RULES: readonly SecretRule[] = [
       "(?:(?<![\\w$.?&%{-])|(?<=\\\\[nrt]|^-))" +
         `(?=[A-Z0-9_]{0,64}(?:(?:API|_)KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD|_PASS)(?:_(?:${ENV_NAME_ENDINGS}))?[= ])` +
         "(?![A-Z0-9_]{0,64}(?:PUBLIC|PUB|PUBLISHABLE|SITE|CACHE|SORT|PRIMARY|FOREIGN|PARTITION|IDEMPOTENCY)_)" +
-        // csh, fish and a Dockerfile put a space between the two: `setenv X …`, `set -gx X …`, `ENV X …`
-        "[A-Z][A-Z0-9_]{0,96}(?:=(?!=)(?:[\"'](?=[^\\s\"']{12,15}[\"']))?|(?<=\\b(?:setenv|set -[A-Za-z]{1,4}|ENV) [A-Z0-9_]{1,97}) {1,4}[\"']?)(?=([^\\s\"'`\\\\<>;|()]{12,}))\\1(?!\\()",
+        // csh, fish and a Dockerfile put a space between the two: `setenv X …`, `set -gx X …`, `ENV X …`;
+        // so does a notebook: `%env X …`
+        "[A-Z][A-Z0-9_]{0,96}(?:=(?!=)(?:[\"'](?=[^\\s\"']{12,15}[\"']))?|(?<=(?:\\b(?:setenv|set -[A-Za-z]{1,4}|ENV)|%env) [A-Z0-9_]{1,97}) {1,4}[\"']?)(?=([^\\s\"'`\\\\<>;|()]{12,}))\\1(?!\\()",
       "gm",
     ),
     gate: [
       new RegExp(`=(?<=(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD|_PASS)(?:_(?:${ENV_NAME_ENDINGS}))?=)`),
-      / (?<=(?:setenv|set -[A-Za-z]{1,4}|ENV) )[A-Z]/,
+      / (?<=(?:setenv|set -[A-Za-z]{1,4}|ENV|%env) )[A-Z]/,
     ],
     group: 1,
     accept: isEnvSecret,
@@ -780,7 +807,8 @@ function isPageToken(match: string): boolean {
   const pair = /^(?:name|key)["']?\s*[:=]\s*["']?([\w.:-]+)|\bname=["']([\w.:-]+)/i.exec(match);
   const name = pair?.[1] ?? pair?.[2] ?? /^<([\w.:-]+)/.exec(match)?.[1] ?? "";
   if (/public|publishable|csrf|xsrf|authenticity|verification|(?<![a-z])(?:form|next|page|sync|continuation)[_.-]?token/i.test(name)) return true;
-  return pair !== null && /^_?token$/.test(name);
+  // a form field has a `name`; with `key` it is the setting of a request in Postman
+  return pair !== null && /^_?token$/.test(name) && !/^key/i.test(match);
 }
 
 /** A value that code reads from an object: `stripe3DSData.paymentIntent.clientSecret`. */

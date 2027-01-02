@@ -99,6 +99,7 @@ function buildSamples(): Record<string, Sample> {
     },
     "generic-secret": { text: `const apiKey = "${genericValue}";`, secret: genericValue },
     "named-secret": { text: `<add key="DbPassword" value="${genericValue}" />`, secret: genericValue },
+    "code-secret": { text: `$db = new PDO($dsn, $user, '${genericValue}');`, secret: genericValue },
     "connection-password": { text: `Server=db;User Id=sa;Password=${genericValue};`, secret: genericValue },
     "config-secret": { text: `password: ${genericValue}`, secret: genericValue },
     "env-secret": { text: `APP_TOKEN=${genericValue}`, secret: genericValue },

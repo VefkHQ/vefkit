@@ -29,6 +29,23 @@ test("every built-in rule has enforced true-positive and false-positive samples"
   }
 });
 
+test("a value on the line below its name: a property list of an Apple app and a Postman collection", () => {
+  const value = rep(MIXED, 24);
+  const found = [
+    `<dict>\n\t<key>ClientSecret</key>\n\t<string>${value}</string>\n</dict>`,
+    `<dict>\n  <key>ServerAPIKey</key>\n  <string>${value}</string>\n</dict>`,
+    `"bearer": [{\n  "key": "token",\n  "value": "${value}",\n  "type": "string"\n}]`,
+  ];
+  for (const text of found) assert.deepEqual(scanText(text).map((f) => [f.rule, f.line]), [["named-secret", 3]], text);
+  const harmless = [
+    `<dict>\n  <key>CFBundleName</key>\n  <string>${value}</string>\n</dict>`,
+    `<dict>\n  <key>ApiKey</key>\n  <string>$(API_KEY_2026)</string>\n</dict>`,
+    `<dict>\n  <key>ApiKey</key>\n  <true/>\n  <string>${value}</string>\n</dict>`,
+    `<input\n  name="token"\n  value="${value}">`,
+  ];
+  for (const text of harmless) assert.deepEqual(scanText(text), [], text);
+});
+
 test("detects a newer GitLab token, including the part after the dot", () => {
   const secret = "glp" + "at-" + rep(MIXED + "_-", 27) + "." + rep("0a1b2c3d4", 9);
   const findings = scanText(`token is ${secret}.`);

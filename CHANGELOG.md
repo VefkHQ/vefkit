@@ -237,6 +237,12 @@ release notes can credit its author.
   `primary_access_key`, `encryption_key` and `signingKey`. The rules for a form field in Laravel
   (`'token' => 'required|string|max:255'`) and the name under which an app keeps a token
   (`TOKEN_KEY = "pref_access_token_v2"`) are no findings.
+- The secret scan reads more kinds of projects. New rule `code-secret`: the database password
+  and the eight cookie keys of WordPress, the password in `new PDO(…)` and `mysqli_connect(…)`,
+  the app key in a Laravel config, and `buildConfigField`, `resValue` and `storePassword` in
+  Gradle. Also found now: a key in a property list of an Apple app (`<key>ApiKey</key>` with its
+  `<string>`), a token in a Postman collection, `%env API_TOKEN …` in a notebook, and the
+  `client_secret` in the form of an OAuth request.
 - `env-secret` finds a value in a line that a diff removes (`-DB_PASSWORD=…`).
 - Fewer false alarms of the secret scan in Helm charts (`existingSecret: "db-root-password"`),
   Terraform (`password_policy = "mysql-update-policy"`), Android (the test tags and actions
