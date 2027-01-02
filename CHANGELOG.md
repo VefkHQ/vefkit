@@ -229,6 +229,12 @@ release notes can credit its author.
   the conversation. So do messages from other sessions, in the form newer versions
   write, and messages from subagents that run in the background, shortened like a tool
   result. A page that only gains messages is not reported as changed.
+- The secret scan finds a password under a name that ends in `_pass` (`ansible_ssh_pass`,
+  `SMTP_PASS`, `$dbpass`), one that PHP sets (`$password = '…'`, `$config['db_password'] = '…'`),
+  `**Password:** …` and `API key: …` in Markdown, and keys in quotes under names such as
+  `primary_access_key`, `encryption_key` and `signingKey`. The rules for a form field in Laravel
+  (`'token' => 'required|string|max:255'`) and the name under which an app keeps a token
+  (`TOKEN_KEY = "pref_access_token_v2"`) are no findings.
 - `env-secret` finds a value in a line that a diff removes (`-DB_PASSWORD=…`).
 - Fewer false alarms of the secret scan in Helm charts (`existingSecret: "db-root-password"`),
   Terraform (`password_policy = "mysql-update-policy"`), Android (the test tags and actions

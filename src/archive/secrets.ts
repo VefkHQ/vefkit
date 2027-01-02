@@ -112,21 +112,29 @@ const QUOTED_SECRET =
 
 /** What a value without quotes is made of; code goes on with `,`, `;` or `(`, a query string with `&`. */
 const PLAIN = String.raw`[\w+/=.~!@#%^*-]`;
+/** `ansible_ssh_pass`, `db_pass`, `$dbpass`: short for password, but not in `bypass` or `compass`. */
+const SHORT_PASS = "(?:[_-]|db|user|smtp)pass";
+/** Keys that no service gives a prefix. Nearly every name that holds a key ends in one of these, so the value has to be in quotes. */
+const OTHER_KEY = "(?:access|encryption|signing|master|auth|account)[_-]?key";
+/** From a name to its value: also `$config['password'] = …`, and `**Password:** …` in Markdown. */
+const CONFIG_ASSIGN = String.raw`["']?\]?[ \t]*(?::=|=>|[:=])\*{0,2}[ \t]*`;
 /**
  * The end of a name and its value, up to a space, a quote or the end of the line. 16 characters, or 12 under
  * a name that ends with "password": people type those, and there the value may also be in quotes, where
  * `generic-secret` starts at 16.
  */
 const CONFIG_VALUE =
-  String.raw`(?:(?:passwords?|passwd|passphrase)["']?[ \t]*(?::=|=>|[:=])[ \t]*(?:["'](?=${PLAIN}{12,15}["']))?` +
-  String.raw`|(?:secret|token|api[_-]?key|private[_-]?key|secret[_-]?key|access[_-]?key)["']?[ \t]*[:=][ \t]*(?=${PLAIN}{16}))` +
+  String.raw`(?:(?:passwords?|passwd|passphrase)${CONFIG_ASSIGN}(?:["'](?=${PLAIN}{12,15}["']))?` +
+  String.raw`|${SHORT_PASS}${CONFIG_ASSIGN}(?:["'](?=${PLAIN}{12,512}["']))?` +
+  String.raw`|${OTHER_KEY}${CONFIG_ASSIGN}["'](?=${PLAIN}{16,512}["'])` +
+  String.raw`|(?:secret|token|api[ _-]?key|private[ _-]?key|secret[_-]?key|access[ _-]?key)["']?[ \t]*[:=]\*{0,2}[ \t]*(?=${PLAIN}{16}))` +
   String.raw`(${PLAIN}{12,512})(?=[\s"'\x60<]|$)`;
 
 /** What may follow the word in the name of an environment variable: which copy of the secret, or how it is written. */
 const ENV_NAME_ENDINGS = "PROD|PRODUCTION|STAGING|DEV|TEST|LIVE|OLD|NEW|BASE|BASE64|B64|\\d{1,3}";
 
 /** A name that ends with the word for a secret, in a `name` and `value` pair or as an XML element. */
-const NAMED_SECRET = String.raw`[\w.:-]{0,64}(?:passwords?|passwd|passphrase|_pwd|secret|token|api[_-]?key|private[_-]?key|secret[_-]?key|access[_-]?key)(?:_(?:${ENV_NAME_ENDINGS}))?`;
+const NAMED_SECRET = String.raw`[\w.:-]{0,64}(?:passwords?|passwd|passphrase|_pwd|_pass|secret|token|api[_-]?key|private[_-]?key|secret[_-]?key|access[_-]?key)(?:_(?:${ENV_NAME_ENDINGS}))?`;
 /** `name: DB_PASSWORD` and `value:`, next to each other or on two lines (in a transcript with line numbers), as YAML, JSON, HCL or the attributes of an XML element. */
 const NAME_AND_VALUE =
   String.raw`(?<![\w.-])(?:name|key)["']?\s{0,8}[:=]\s{0,8}["']?${NAMED_SECRET}["']?(?:,|[\s+])[\s+]{0,200}(?:\d{1,6}\u2192[\s+]{0,200})?` +
@@ -616,14 +624,14 @@ export const SECRET_RULES: readonly SecretRule[] = [
     regex: new RegExp(
       // "-" before the name is a flag (-DAPI_KEY=…), at the start of a line it is a line that a diff removes
       "(?:(?<![\\w$.?&%{-])|(?<=\\\\[nrt]|^-))" +
-        `(?=[A-Z0-9_]{0,64}(?:(?:API|_)KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?[= ])` +
+        `(?=[A-Z0-9_]{0,64}(?:(?:API|_)KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD|_PASS)(?:_(?:${ENV_NAME_ENDINGS}))?[= ])` +
         "(?![A-Z0-9_]{0,64}(?:PUBLIC|PUB|PUBLISHABLE|SITE|CACHE|SORT|PRIMARY|FOREIGN|PARTITION|IDEMPOTENCY)_)" +
         // csh, fish and a Dockerfile put a space between the two: `setenv X …`, `set -gx X …`, `ENV X …`
         "[A-Z][A-Z0-9_]{0,96}(?:=(?!=)(?:[\"'](?=[^\\s\"']{12,15}[\"']))?|(?<=\\b(?:setenv|set -[A-Za-z]{1,4}|ENV) [A-Z0-9_]{1,97}) {1,4}[\"']?)(?=([^\\s\"'`\\\\<>;|()]{12,}))\\1(?!\\()",
       "gm",
     ),
     gate: [
-      new RegExp(`=(?<=(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=)`),
+      new RegExp(`=(?<=(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD|_PASS)(?:_(?:${ENV_NAME_ENDINGS}))?=)`),
       / (?<=(?:setenv|set -[A-Za-z]{1,4}|ENV) )[A-Z]/,
     ],
     group: 1,
@@ -635,7 +643,8 @@ export const SECRET_RULES: readonly SecretRule[] = [
     id: "config-secret",
     description: "Hard-coded secret in a config line",
     regex: new RegExp(
-      "(?:(?<![\\w$.?&%{-])|(?<=^-))" +
+      // a "$" before the name is a variable that is read, or in PHP one that gets its value
+      "(?:(?<![\\w$.?&%{-])|(?<=^-)|(?<=\\$)(?=\\w{1,64} {0,8}= {0,8}[\"']))" +
         // tokens of a page, a form or a cache, and keys that are not secret
         "(?![\\w.-]{0,64}(?:public|publishable|csrf|xsrf|next|page|sort|cache|continuation|idempotency)[_.-]?)" +
         // the middle of an ARN and not a name: `arn:aws:secretsmanager:…:secret:app/db-AbC1dE`
@@ -644,13 +653,13 @@ export const SECRET_RULES: readonly SecretRule[] = [
       "gim",
     ),
     gate: new RegExp(
-      "[:=>](?<=(?:passwords?|passwd|passphrase|secret|token|api[_-]?key|private[_-]?key|secret[_-]?key|access[_-]?key)" +
-        `["']?[ \\t]*(?::=|=>|[:=]))[ \\t]*["']?${PLAIN}{12}`,
+      `[:=>](?<=(?:passwords?|passwd|passphrase|secret|token|(?:api|private|secret)[ _-]?key|access[ _-]?key|${SHORT_PASS}|${OTHER_KEY})` +
+        `["']?\\]?[ \\t]*(?::=|=>|[:=]))\\*{0,2}[ \\t]*["']?${PLAIN}{12}`,
       "i",
     ),
     group: 1,
     // `config.API_KEY_2`, a name that code reads the value from
-    accept: (value) => isEnvSecret(value) && !/^[a-z_]\w*(?:\.\w+)*\.[A-Z][A-Z0-9_]*$/.test(value),
+    accept: (value) => isEnvSecret(value) && !/^[A-Za-z_]\w*(?:\.\w+)*\.[A-Z][A-Z0-9_]*$/.test(value),
   },
 ];
 
@@ -803,6 +812,8 @@ function looksLikeReference(value: string): boolean {
   if (/^(?:urn|arn):|^sha(?:256|384|512):[0-9a-f]{64,128}$|#\{[a-z_][\w.:]{3,}/i.test(value)) return true;
   // what Grafana reads at the start, `$__file{/run/secrets/db}`, and what a script fills in later: `#jwtsecret#`
   if (/^\$__(?:env|file|vault)\{|^#(?=.*(?:pass|secret|token|key))[a-z_]+(?:\d[a-z_]+)?#$/i.test(value)) return true;
+  // the rules for a field of a form in Laravel: `required|string|max:255`
+  if (/^(?:required|nullable|sometimes|bail|string)(?:\|[a-z_]{2,20}(?::[^|]{1,80})?)+$/.test(value)) return true;
   // the Supabase CLI reads the variable: `env(OPENAI_API_KEY)`; and the number of a type in LDAP or X.509
   if (/^env\([A-Z][A-Z0-9_]*\)$|^[0-2](?:\.\d{1,10}){5,}$/.test(value)) return true;
   // the ways of RFC 7591 and OpenID Connect in which a client proves who it is
@@ -895,6 +906,8 @@ function repeatsName(name: string, value: string): boolean {
   const inValue = wordsOf(value);
   if (inName.length < 2 || inValue.length < 2) return false;
   if (inName.join() === inValue.join()) return true;
+  // the same with a version: `TOKEN_KEY = "pref_access_token_v2"`
+  if (/^token_?key$/i.test(name) && inValue.includes("token") && hasShortDigitWords(value.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase())) return true;
   if (!LETTERS_VALUE.test(value)) return hasShortDigitWords(value) && inName.every((word) => inValue.includes(word));
   // the key under which an app keeps a setting: `KEY_GITHUB_TOKEN = "copilot_github_token"`, `tokenExpiryKey = "AppTokenExpiry"`
   if (/^_?KEY_|(?:token|secret|password|api_?keys?)[a-z_]*key$/i.test(name) && inValue.filter((word) => inName.includes(word)).length > 1) return true;
