@@ -47,7 +47,7 @@ Each item says what to do about it.
 - **A secret with no recognisable format**, such as a password in a sentence.
   The scan matches token formats and `key = "value"` assignments, nothing else
   ([`SECRET_RULES`](../src/archive/secrets.ts)). Keep such text out of the
-  folders you archive, or add a [custom rule](../README.md#custom-rules-and-disabled-rules).
+  folders you archive, or add a [custom rule](secret-scan.md#custom-rules-and-disabled-rules).
   Evasion cases are tracked in [#185](https://github.com/VefkHQ/vefkit/issues/185).
 - **A secret that is already in the archive's history.** vefkit scans what it
   copies now, not old commits. Scan old commits with a history scanner such as

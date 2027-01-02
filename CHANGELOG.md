@@ -173,6 +173,8 @@ release notes can credit its author.
   runs, and a long name is no longer decoded as base64 to the end.
 - `vefkit archive` says next to each file why it could not be fully checked for
   secrets, instead of one list of all possible reasons.
+- The README is shorter. The full reference is in pages under `docs/`, beginning with
+  [how the secret scan works](docs/secret-scan.md).
 - `vefkit lint`: `skill/name-mismatch` reports a name such as `team:review` in
   the folder `review` once, with the name to write, instead of as two errors.
 - A mistyped option prints the message, the usage line and a pointer to `--help`.

@@ -180,13 +180,13 @@ test("an invalid secrets config stops archive and scan with exit code 2", async 
   assert.equal(errors.filter((line) => /secrets\.rules\[0\]\.pattern \(rule "acme-key"\)/.test(line)).length, 2);
 });
 
-test("the schema and the README describe the secrets section", () => {
+test("the schema and docs/secret-scan.md describe the secrets section", () => {
   const schema = JSON.parse(readFileSync("schema/vefkit.config.schema.json", "utf8")) as {
     properties: { secrets: { properties: Record<string, { items?: { properties?: object } }> } };
   };
   assert.deepEqual(Object.keys(schema.properties.secrets.properties), ["disabledRules", "allowPatterns", "rules"]);
   assert.deepEqual(Object.keys(schema.properties.secrets.properties.rules!.items!.properties!), ["id", "description", "pattern", "flags"]);
-  const readme = readFileSync("README.md", "utf8");
+  const readme = readFileSync("docs/secret-scan.md", "utf8");
   const example = /"secrets": \{[\s\S]*?\n  \}/.exec(readme)![0];
   const parsed = parseSecretsConfig((JSON.parse(`{${example}}`) as { secrets: unknown }).secrets);
   assert.deepEqual(parsed.disabledRules, ["jwt"]);
