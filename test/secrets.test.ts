@@ -255,6 +255,13 @@ test("in a binary file, filler between two words keeps them apart, and UTF-16 an
   assert.deepEqual(rulesIn(Buffer.from([...` ${token} `].join("\0\0\0") + "\0\0\0")), ["github-token"]);
 });
 
+test("megabytes of zeros, as in a disk image, do not end the scan, and a token next to them is found", () => {
+  const token = samples["github-token"]!;
+  const image = Buffer.concat([Buffer.from(`${token} `), Buffer.alloc(12_000_000), Buffer.from(` ${token}`)]);
+  const { findings, unscanned } = scanFile(image, image.length);
+  assert.deepEqual([findings.map((f) => f.rule), unscanned], [["github-token"], "binary"]);
+});
+
 test("one unbroken run of ten million characters does not end the scan", () => {
   const github = samples["github-token"]!;
   const run = MIXED.repeat(560_000);

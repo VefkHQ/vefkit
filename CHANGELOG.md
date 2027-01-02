@@ -162,6 +162,9 @@ release notes can credit its author.
   write, and messages from subagents that run in the background, shortened like a tool
   result. A page that only gains messages is not reported as changed.
 - `env-secret` finds a value in a line that a diff removes (`-DB_PASSWORD=…`).
+- A file with more than about 5 MB of zeros in a row, such as a disk image, or a tar
+  archive with such a gap, no longer ends `vefkit scan` and `vefkit archive` with
+  "Maximum call stack size exceeded". One such file stopped the check of all others.
 - The secret scan finds a value right after an escape: at the start of a line inside a
   JSON string (`"…\nghp_…"`), after `%0A`, after `=3D` in an e-mail and in colored
   terminal output. The last letter of the escape stood right before the value and hid

@@ -91,7 +91,7 @@ function paxRecords(data: Buffer): Map<string, string> {
 
 /** NULs as one space each run: they only fill a field or a block, and text next to them is a word of its own. */
 function withoutNuls(part: Buffer): Buffer {
-  return Buffer.from(part.toString("latin1").replace(/\0+/g, " "), "latin1");
+  return Buffer.from(part.toString("latin1").replace(/\0{1,1000}/g, " "), "latin1");
 }
 
 /** The line breaks of a part and nothing else, or a space. */

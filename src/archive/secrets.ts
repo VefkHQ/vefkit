@@ -1287,9 +1287,10 @@ function scanContent(content: Uint8Array, honorMarkers: boolean, rules: readonly
   // read the bytes as Latin-1 and drop the NULs, which also turns UTF-16
   // text without a BOM back into readable lines. Four or more in a row are
   // filler (UTF-32 has three): what stands on either side is not one word. The
-  // file still counts as not fully scanned.
+  // file still counts as not fully scanned. The upper bound keeps megabytes of
+  // zeros, as in a disk image, within the stack of the regex engine.
   if (text === null) {
-    const readable = Buffer.from(content).toString("latin1").replace(/\0{4,}/g, " ").replaceAll("\0", "");
+    const readable = Buffer.from(content).toString("latin1").replace(/\0{4,1000}/g, " ").replaceAll("\0", "");
     return done(scanLines(readable, rules, honorMarkers, budget), "binary");
   }
   // Text in another encoding (Latin-1, Windows-1252) decodes to replacement
