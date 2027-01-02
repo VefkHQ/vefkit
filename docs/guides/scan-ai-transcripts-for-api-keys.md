@@ -33,9 +33,9 @@ It matches known token formats and `key = "value"` assignments. It does not use
 entropy, read git history, or test whether a key still works. For those, use
 [gitleaks](https://github.com/gitleaks/gitleaks) or
 [TruffleHog](https://github.com/trufflesecurity/trufflehog). Files over 10 MB
-are not checked unless you add `--max-size 2GB`: the report lists them by name
-and then does not say "clean".
-Compressed Codex sessions (`.zst`) are unpacked with Node 22.15 or later. Older
-versions of Node count them as skipped binary files, so look at the "skipped"
-number in the first line. Of one over 10 MB once unpacked only the first part is
-checked, and the report says so.
+are not checked, and compressed Codex sessions (`.zst`) count as skipped binary
+files, so look at the "skipped" number in the first line. Files that are too large
+are listed by name, and the report then does not say "clean".
+
+The version after 0.2.1 checks both: large text files with `--max-size 2GB`, and
+`.zst` files up to 10 MB unpacked, with Node 22.15 or later.
