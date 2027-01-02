@@ -750,3 +750,11 @@ test("every rule finds its value right after an escape", () => {
   // what follows an ordinary escape is no secret by itself
   assert.deepEqual(scanText('"C:\\new\\table\\readme.md", "a\\nb", mode=3D, 100%0A'), []);
 });
+
+test("a password in a line that a diff removes is found, a compiler flag is left alone", () => {
+  const value = "kQ7wR2tY9u" + "I4oP6sZx";
+  for (const text of [`-DB_PASSWORD=${value}`, `+DB_PASSWORD=${value}`, `{"diff":"@@ -1 +1 @@\\n-DB_PASSWORD=${value}\\n+DB_PASSWORD="}`]) {
+    assert.deepEqual(scanText(text).map((f) => f.rule), ["env-secret"], text.replace(value, "…"));
+  }
+  assert.deepEqual(scanText(`cmake -DCACHE_KEY=${value} --MY_TOKEN=${value}`), []);
+});

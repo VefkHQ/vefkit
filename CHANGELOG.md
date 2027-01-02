@@ -147,6 +147,7 @@ release notes can credit its author.
 
 ### Fixed
 
+- `env-secret` finds a value in a line that a diff removes (`-DB_PASSWORD=…`).
 - The secret scan finds a value right after an escape: at the start of a line inside a
   JSON string (`"…\nghp_…"`), after `%0A`, after `=3D` in an e-mail and in colored
   terminal output. The last letter of the escape stood right before the value and hid

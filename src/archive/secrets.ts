@@ -526,11 +526,12 @@ export const SECRET_RULES: readonly SecretRule[] = [
     id: "env-secret",
     description: "Hard-coded secret in an environment variable",
     regex: new RegExp(
-      "(?:(?<![\\w$.?&%{-])|(?<=\\\\[nrt]))" +
+      // "-" before the name is a flag (-DAPI_KEY=…), at the start of a line it is a line that a diff removes
+      "(?:(?<![\\w$.?&%{-])|(?<=\\\\[nrt]|^-))" +
         `(?=[A-Z0-9_]{0,64}(?:(?:API|_)KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=)` +
         "(?![A-Z0-9_]{0,64}(?:PUBLIC|PUB|PUBLISHABLE|SITE|CACHE|SORT|PRIMARY|FOREIGN|PARTITION|IDEMPOTENCY)_)" +
         "[A-Z][A-Z0-9_]{0,96}=(?!=)(?=([^\\s\"'`\\\\<>;|()]{12,}))\\1(?!\\()",
-      "g",
+      "gm",
     ),
     gate: new RegExp(`(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=`),
     group: 1,
