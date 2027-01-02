@@ -8,6 +8,15 @@ description: Archive the user's AI sessions and notes into their git archive wit
 Use this skill when the user wants their AI sessions or notes copied into a
 git archive with `vefkit archive`.
 
+## Before the first run
+
+- `vefkit: command not found`: ask the user before you install it
+  (`npm install --global @vefkhq/vefkit`, Node 20 or newer).
+- `no vefkit.config.json`: run vefkit in the archive repo, the git repo that
+  receives the copies, not in the project you work on. Ask where it is. If there
+  is none yet, `vefkit init --preset claude-code` in a git repo writes the
+  config; show it to the user before the first dry run.
+
 ## Sequence
 
 1. Dry run first. Run `vefkit archive --dry-run` and read the plan: the counts
@@ -33,10 +42,12 @@ git archive with `vefkit archive`.
 - Report the file and the line that vefkit names, and the rule name.
 - Never print, copy, or "fix" the secret value, even to show the user what it
   is. The report never shows the value; keep it that way.
-- Do not add the file or rule to `archive.allowSecrets` or disable a rule
-  unless the user asks for that in so many words.
-- Tell the user what to do: remove the secret from the source file, or ask
-  them whether the match is a false positive. Then run the dry run again.
+- Do not add the file to `archive.allowSecrets`, mark the line with
+  `vefkit-allow` or disable a rule unless the user asks for that in so many words.
+- Tell the user what to do: rotate the credential at its provider, then remove
+  it from the source file. If the file need not be archived, offer to add it to
+  `archive.exclude`; the report prints the line to paste. Ask whether the match is
+  a false positive. Then run the dry run again.
 
 ## Limits
 

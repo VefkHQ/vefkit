@@ -175,6 +175,8 @@ release notes can credit its author.
   secrets, instead of one list of all possible reasons.
 - The README is shorter. The full reference is in pages under `docs/`, beginning with
   [how the secret scan works](docs/secret-scan.md).
+- The Claude Code skill says what to do when vefkit is not installed or there is no
+  config yet, and offers `archive.exclude` for a file that need not be archived.
 - SARIF output: every rule has the help text GitHub code scanning asks for, with the page
   where you rotate the key, and secret rules are shown there with a severity and a
   precision. Files that could not be checked are listed as warnings of the run. Before,
