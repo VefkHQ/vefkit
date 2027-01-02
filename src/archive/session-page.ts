@@ -47,6 +47,7 @@ export class SessionPage {
   private readonly sections: string[] = [];
   private bytes = 0;
   private date = "";
+  private titleText = "";
 
   constructor(private readonly format: SessionFormat, private readonly maxBytes: number) {}
 
@@ -57,6 +58,11 @@ export class SessionPage {
     if (typeof timestamp !== "number") return;
     const date = new Date(timestamp);
     if (Number.isFinite(date.getTime())) this.date = date.toISOString();
+  }
+
+  /** The name the agent gives the session in its own list; the last one counts. */
+  title(text: string): void {
+    this.titleText = text.replace(/\s+/g, " ").trim().slice(0, 500);
   }
 
   append(heading: PageHeading, text: string, note = ""): void {
@@ -71,7 +77,8 @@ export class SessionPage {
 
   finish(): Buffer {
     if (!this.sections.length) throw new SessionSkip("no supported session content");
-    const page = sessionHeaders(this.format).page + (this.date || "Undated") + "\n\n" + this.sections.join("").trimEnd() + "\n";
+    const page = sessionHeaders(this.format).page + (this.date || "Undated") + "\n\n" +
+      (this.titleText && "## Title\n\n    " + this.titleText + "\n\n") + this.sections.join("").trimEnd() + "\n";
     const output = Buffer.from(page.replaceAll("\0", ""));
     if (output.length > this.maxBytes) throw new SessionSkip("session Markdown exceeds maxFileSize");
     return output;

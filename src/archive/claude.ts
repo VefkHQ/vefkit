@@ -196,8 +196,13 @@ export function renderSession(lines: Iterable<string>, maxBytes: number, toolRes
     const omitted = rows.length - toolResultLines;
     return [rows.slice(0, toolResultLines).join("\n"), omitted > 0 ? `*Omitted ${omitted} ${omitted === 1 ? "line" : "lines"}.*` : ""];
   };
+  let named = false; // by the person, which beats the title Claude Code makes up
   for (const row of sessionRecords(lines)) {
     if (!isRecord(row) || row.isCompactSummary || row.isSidechain) continue;
+    if (row.type === "custom-title" && typeof row.customTitle === "string") {
+      named = !!row.customTitle.trim();
+      page.title(row.customTitle);
+    } else if (row.type === "ai-title" && typeof row.aiTitle === "string" && !named) page.title(row.aiTitle);
     // What is typed while Claude is working is only saved as an attachment.
     const queued = row.type === "attachment" && isRecord(row.attachment) && row.attachment.type === "queued_command" &&
       row.attachment.commandMode === "prompt" ? row.attachment : undefined;
@@ -255,8 +260,8 @@ export function sessionEntry(name: string, content: Buffer, header = sessionHead
   const start = text.slice(header.length, header.length + 24);
   const date = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(start) ? start : "Undated";
   const first = (heading: string) => new RegExp(`^## ${heading}\\n\\n(?:    [ \\t]*\\n)*    (.+)$`, "m").exec(text)?.[1]?.trim();
-  const prompt = first("User") || first("Scheduled task") || "Untitled session";
-  return { name, date, title: [...prompt.slice(0, 240)].slice(0, 120).join(""), size: content.length };
+  const title = first("Title") || first("User") || first("Scheduled task") || "Untitled session";
+  return { name, date, title: [...title.slice(0, 240)].slice(0, 120).join(""), size: content.length };
 }
 
 export function renderIndex(entries: SessionEntry[], header = sessionHeaders().index): Buffer {
@@ -268,5 +273,5 @@ export function renderIndex(entries: SessionEntry[], header = sessionHeaders().i
   }).map(({ name, date, title, size }) => {
     return "| " + date + " | [" + markdownLabel(title) + "](" + relativeLink(name) + ") | " + size + " |";
   });
-  return Buffer.from(header + "| Start (UTC) | First prompt | Bytes |\n| --- | --- | ---: |\n" + rows.join("\n") + "\n");
+  return Buffer.from(header + "| Start (UTC) | Session | Bytes |\n| --- | --- | ---: |\n" + rows.join("\n") + "\n");
 }

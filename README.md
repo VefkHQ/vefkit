@@ -272,7 +272,8 @@ This example keeps past sessions in the index after the original files disappear
 Run `vefkit archive --dry-run --verbose` to review the plan. Each
 `project/id.jsonl` becomes `sessions/project/id.session.md`. Files directly in
 the source folder work too. Each folder gets an `INDEX.md` with the UTC start,
-first prompt and size in bytes. Sizes use the generated LF form, even when
+title and size in bytes. The title is the name Claude Code shows for the session,
+or the first prompt of a session without one. Sizes use the generated LF form, even when
 Git checks out CRLF files. Unchanged pages keep their modification times.
 
 This mode reads JSONL without a `!*.jsonl` rule. Explicit exclusions still

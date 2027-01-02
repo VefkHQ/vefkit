@@ -40,7 +40,7 @@ npx @vefkhq/vefkit archive             # scans, copies, commits
 ```
 
 You get one Markdown page per session and an `INDEX.md` per project with the
-start time and the first prompt.
+start time and the title of each session, or its first prompt when it has no title.
 
 ## What if a session contains an API key?
 

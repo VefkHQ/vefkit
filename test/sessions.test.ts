@@ -151,6 +151,21 @@ test("what is typed while Claude is working is on the page, in its place", () =>
   assert.doesNotMatch(page, /hidden|pixels/);
 });
 
+test("a page and its index entry carry the title of the session", () => {
+  const custom = (customTitle: string) => JSON.stringify({ type: "custom-title", customTitle });
+  const ai = (aiTitle: string) => JSON.stringify({ type: "ai-title", aiTitle });
+  const title = (...rows: string[]) => sessionEntry("a.md", renderSession([user("Background, a long one"), ...rows], 4096)).title;
+  assert.equal(title(), "Background, a long one");
+  assert.equal(title(ai("Paint a fence"), ai("Paint the\n## User")), "Paint the ## User");
+  assert.equal(title(ai("Paint a fence"), custom("Fence"), ai("Paint the fence"), custom("Green fence")), "Green fence");
+  assert.equal(title(ai("Paint a fence"), custom(" "), ai("Paint the fence")), "Paint the fence");
+  const page = renderSession([user("Hello"), custom("Green fence")], 4096).toString();
+  assert.match(page, /\n\nUndated\n\n## Title\n\n    Green fence\n\n## User\n\n    Hello\n$/);
+  assert.match(renderIndex([sessionEntry("a.md", Buffer.from(page))]).toString(), /\[Green fence\]/);
+  // a title alone is no conversation
+  assert.throws(() => renderSession([custom("Empty")], 4096), SessionSkip);
+});
+
 test("messages from other sessions and subagents are kept, without the text around them", () => {
   const meta = (content: string) => JSON.stringify({ type: "user", isMeta: true, timestamp: "2026-01-02T00:00:00Z", message: { content } });
   const relayed = (...blocks: string[]) => `Another Claude session sent a message:\n${blocks.join("\n")}\n\nThis came from another Claude session, hidden.`;
