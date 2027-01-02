@@ -532,7 +532,7 @@ test("--only runs the named sources and leaves the others untouched", async () =
     (err: Error) => err instanceof ConfigError && err.message === `--only "nope" matches no source\n  valid names: ${[...new Set(config.sources.flatMap((s) => [s.area, s.to]))].join(", ")}`,
   );
 
-  // the flag is repeatable on the command line and listed in the help and the README
+  // the flag is repeatable on the command line and listed in the help and docs/commands.md
   const file = path.join(repo, "vefkit.config.json");
   write(file, JSON.stringify({ archive: { sources: config.sources.map((s) => ({ from: s.from, to: s.to, area: s.area })) } }));
   write(path.join(notes, "third.md"), "x\n");
@@ -543,7 +543,7 @@ test("--only runs the named sources and leaves the others untouched", async () =
   await assert.rejects(run(["--only", "nope"]), ConfigError);
   await run(["--help"]);
   assert.match(out.join("\n"), /--only <name>\s+run only the source with this "area" or "to"; repeatable/);
-  assert.match(readFileSync("README.md", "utf8"), /--only <name>\s+run only the source/);
+  assert.match(readFileSync("docs/commands.md", "utf8"), /--only <name>\s+run only the source/);
 });
 
 test(
@@ -940,11 +940,11 @@ test("archive --help lists --pull", async () => {
   assert.match(help.join("\n"), /--pull\s+run "git pull --rebase" before planning/);
 });
 
-test("archive --quiet is listed in the help and the README, and refuses --verbose", async () => {
+test("archive --quiet is listed in the help and docs/commands.md, and refuses --verbose", async () => {
   const help: string[] = [];
   await archiveCommand.run({ argv: ["--help"], cwd: repo, log: (line) => help.push(line) });
   assert.match(help.join("\n"), /-q, --quiet\s+print only the commit and push lines/);
-  assert.match(readFileSync("README.md", "utf8"), /-q, --quiet\s+print only the commit and push lines/);
+  assert.match(readFileSync("docs/commands.md", "utf8"), /-q, --quiet\s+print only the commit and push lines/);
   await assert.rejects(
     archiveCommand.run({ argv: ["--quiet", "--verbose"], cwd: repo, log }),
     (err: Error) => err instanceof ConfigError && /--quiet cannot be used with --verbose/.test(err.message),

@@ -107,7 +107,7 @@ test("a long option with nothing close prints no suggestion", async () => {
   assert.doesNotMatch(errors.join("\n"), /Did you mean/);
 });
 
-// The exit codes below are the ones the README documents; scripts and CI jobs depend on them.
+// The exit codes below are the ones docs/commands.md documents; scripts and CI jobs depend on them.
 
 test("no arguments, --help and help print every command and exit 0", async () => {
   for (const argv of [[], ["--help"], ["-h"], ["help"]]) {
