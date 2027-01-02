@@ -34,6 +34,13 @@ function help(): string {
     "Options:",
     "  -h, --help     show help (also: vefkit <command> --help)",
     "  -V, --version  show the version",
+    "",
+    "First archive, in an empty git repo:",
+    "  vefkit init ~/Documents/notes    write a config for that folder",
+    "  vefkit archive --dry-run         show what would be copied",
+    "",
+    "Check a folder for secrets, no setup: vefkit scan .",
+    "Docs: https://github.com/VefkHQ/vefkit#documentation",
   ].join("\n");
 }
 

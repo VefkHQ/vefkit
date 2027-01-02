@@ -59,6 +59,14 @@ test("a close typo prints the suggestion instead of the whole help and exits 2",
   assert.equal(errors[0], 'vefkit: unknown command "archvie"\nDid you mean "archive"?\n\nFor all commands, run: vefkit --help');
 });
 
+test("the general help ends with the first commands to run and a README heading that exists", async () => {
+  assert.equal(await main([]), 0);
+  const help = output.join("\n");
+  assert.match(help, /\n {2}vefkit init ~\/Documents\/notes .*\n {2}vefkit archive --dry-run /);
+  assert.match(help, /vefkit#documentation$/);
+  assert.match(readFileSync("README.md", "utf8"), /^## Documentation$/m);
+});
+
 test("a mistyped option before any command is called an option", async () => {
   assert.equal(await main(["--hepl"]), 2);
   assert.match(errors[0]!, /^vefkit: unknown option "--hepl"\nDid you mean "--help"\?\n/);
