@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { SECRET_RULES } from "../src/archive/secrets.js";
+
+// A gate that says no where its rule matches would hide a secret without a word.
+// Pieces of what each rule looks for, put together at random.
+const VALUES = ["a1B2c3D4e5F6g7H8", "kQ7wR2tY9uI4oP6sZx9", "pa55-w0rd_x", "x/y z", "$VAR", "\\", "é1ſKabcdefghijk"];
+const MARKS = ["\"", "'", "`", "\\\"", "=", ":", " = ", ": ", " ", "\n", ";", "|", "-", ".", "_", "/", "ab", "x".repeat(70)];
+const PIECES: Record<string, string[]> = {
+  "generic-secret": ["password", "api_key", "API-KEY", "secret", "SECRET", "ToKen", "paſſword", "toKen", "private-key", "passwd", "=", "\"", "\""],
+  "url-credentials": ["http", "postgres", "://", "://", "://user:", "user", ":", "@", "@", "host.com"],
+  "command-password": ["mysql -u root", "mysqldump", "mariadb", " -p", " -a ", "redis-cli", "sshpass", "docker login", "aws configure set aws_secret_access_key ",
+    "kubectl create secret generic x", " --from-literal=token=", " --password=", "echo ", " | sudo -S ls", " | gh auth login --with-token", " | docker login --password-stdin", "wget"],
+  "env-secret": ["export ", "API", "DB_", "KEY", "SECRET", "TOKEN", "PASSWORD", "PASSPHRASE", "_PWD", "_PROD", "_BASE64", "_2", "=", "="],
+};
+
+test("a gate never says no to a text its rule matches", () => {
+  const gated = SECRET_RULES.filter((rule) => rule.gate);
+  assert.deepEqual(gated.map((rule) => rule.id).sort(), Object.keys(PIECES).sort(), "add the pieces of a new gate's rule here");
+  let seed = 1;
+  const random = (n: number): number => {
+    seed = (seed ^ (seed << 13)) >>> 0;
+    seed = (seed ^ (seed >>> 17)) >>> 0;
+    seed = (seed ^ (seed << 5)) >>> 0;
+    return seed % n;
+  };
+  for (const { id, regex, gate } of gated) {
+    assert.equal(gate!.global || gate!.sticky, false, `${id}: the gate must not keep a position`);
+    const pieces = [...PIECES[id]!, ...VALUES, ...MARKS];
+    let matches = 0;
+    for (let i = 0; i < 200_000; i++) {
+      let text = "";
+      for (let k = 2 + random(9); k > 0; k--) text += pieces[random(pieces.length)];
+      regex.lastIndex = 0;
+      if (!regex.test(text)) continue;
+      matches++;
+      assert.ok(gate!.test(text), `${id}: ${JSON.stringify(text)}`);
+    }
+    regex.lastIndex = 0;
+    assert.ok(matches > 10, `${id}: only ${matches} texts matched, the test proves nothing`);
+  }
+});

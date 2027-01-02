@@ -19,6 +19,11 @@ export interface SecretRule {
   id: string;
   description: string;
   regex: RegExp;
+  /**
+   * Matches every text that `regex` matches in, and is much cheaper to look for. Without the `g` flag.
+   * For a rule that starts at a common word and so tries nearly every one.
+   */
+  gate?: RegExp;
   /** capture group that holds the secret itself (default: whole match) */
   group?: number;
   /** fixed, public prefix that may be shown in a redacted preview; nothing else is ever shown */
@@ -473,6 +478,8 @@ export const SECRET_RULES: readonly SecretRule[] = [
         ")\\\\?[\"']?([^\\s\"'`$\\\\<]{6,})",
       "gm",
     ),
+    // a password flag, or what echo is piped into
+    gate: /mysql|mariadb|redis-cli|sshpass|docker\s+login|--password|aws\s+configure\s+set|--from-literal|--with-token|sudo\s+-/,
     group: 1,
     accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value),
   },
@@ -493,6 +500,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     // of a development database and opens nothing elsewhere
     regex:
       /\b[a-z][a-z0-9+.-]{0,31}:\/\/(?!([^\s:/@'"]+):\1@(?:localhost|127\.0\.0\.1|\[::1\])(?![\w.-]))[^\s:/@'"]+:([^\s:/@'"]{6,})@[^\s/'"]+/gi,
+    gate: /:\/\/[^\s:/@'"]+:[^\s:/@'"]{6,}@/,
     group: 2,
     // the word itself, as documentation writes it: scheme://user:password@host
     accept: (value) => !BARE_WORD.test(value) && !SHELL_VARIABLE.test(value) && !FILL_IN.test(value),
@@ -505,6 +513,8 @@ export const SECRET_RULES: readonly SecretRule[] = [
     description: "Hard-coded secret assignment",
     regex:
       /\b[A-Za-z0-9_.-]{0,64}(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]{0,64}["']?\s*[:=]\s*(?:["'](?=[^"'\s]{16,}["'])|`(?=[^"'`\s/]{16,}`)(?=[^`\d]*\d))([^"'\s]{16,})["'`]/gi,
+    gate:
+      /(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]{0,64}["']?\s*[:=]\s*(?:["'](?=[^"'\s]{16,}["'])|`(?=[^"'`\s/]{16,}`)(?=[^`\d]*\d))([^"'\s]{16,})["'`]/i,
     group: 1,
   },
   {
@@ -522,6 +532,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
         "[A-Z][A-Z0-9_]{0,96}=(?!=)(?=([^\\s\"'`\\\\<>;|()]{12,}))\\1(?!\\()",
       "g",
     ),
+    gate: new RegExp(`(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=`),
     group: 1,
     accept: isEnvSecret,
   },
@@ -749,7 +760,7 @@ export function redactText(text: string, rules: readonly SecretRule[] = activeRe
   for (const source of sources) {
     for (const line of source.split(/\r\n|\r|\n/)) {
       for (const rule of rules) {
-        for (const m of matchesOf(rule.regex, line)) {
+        for (const m of matchesOf(rule, line)) {
           const secret = m[rule.group ?? 0] ?? m[0];
           if (secret) secrets.add(secret);
         }
@@ -866,9 +877,9 @@ const PIECE_OVERLAP = 1 << 16;
  * of a value longer than the overlap the first part is then the match, or
  * nothing is, so `onPieces` lets the caller say that it was not fully checked.
  */
-function matchesOf(regex: RegExp, text: string, onPieces?: () => void): Iterable<RegExpMatchArray> {
+function matchesOf({ regex, gate }: SecretRule, text: string, onPieces?: () => void): Iterable<RegExpMatchArray> {
   try {
-    return mayMatch(regex, text) ? [...text.matchAll(regex)] : [];
+    return (!gate || gate.test(text)) && mayMatch(regex, text) ? [...text.matchAll(regex)] : [];
   } catch (err) {
     if (!(err instanceof RangeError)) throw err;
   }
@@ -925,7 +936,7 @@ function scanLines(
     };
     const scan = (text: string, note = "", end?: number) => {
       for (const rule of rules) {
-        for (const m of matchesOf(rule.regex, text, () => (pieces = true))) {
+        for (const m of matchesOf(rule, text, () => (pieces = true))) {
           const secret = m[rule.group ?? 0] ?? m[0];
           if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
           if (rule.accept && !rule.accept(secret)) continue;

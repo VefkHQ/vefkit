@@ -125,6 +125,9 @@ release notes can credit its author.
 
 ### Changed
 
+- The secret scan is about a quarter faster on session transcripts: four rules now
+  look for a cheap part of what they match before the whole pattern runs. The
+  findings are the same.
 - `vefkit archive` says next to each file why it could not be fully checked for
   secrets, instead of one list of all possible reasons.
 - A mistyped option prints the message, the usage line and a pointer to `--help`.
