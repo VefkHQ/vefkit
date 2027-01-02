@@ -803,6 +803,8 @@ function looksLikeReference(value: string): boolean {
   if (/^(?:urn|arn):|^sha(?:256|384|512):[0-9a-f]{64,128}$|#\{[a-z_][\w.:]{3,}/i.test(value)) return true;
   // what Grafana reads at the start, `$__file{/run/secrets/db}`, and what a script fills in later: `#jwtsecret#`
   if (/^\$__(?:env|file|vault)\{|^#(?=.*(?:pass|secret|token|key))[a-z_]+(?:\d[a-z_]+)?#$/i.test(value)) return true;
+  // the Supabase CLI reads the variable: `env(OPENAI_API_KEY)`; and the number of a type in LDAP or X.509
+  if (/^env\([A-Z][A-Z0-9_]*\)$|^[0-2](?:\.\d{1,10}){5,}$/.test(value)) return true;
   // the ways of RFC 7591 and OpenID Connect in which a client proves who it is
   if (/^(?:client_secret_(?:basic|post|jwt)|private_key_jwt)$/.test(value)) return true;
   // a name that a template or a batch file fills in: `@@DB_PASSWORD@@`, `__DB_PASSWORD__`, `!DB_PASSWORD!`, or a path in JSON
@@ -831,10 +833,10 @@ const DIGEST_VALUE = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{128}|[
  * header, of a variable, of a stored secret, or a path to it. As with digests
  * the word must end the name (`secret_name`, not `NAME_SECRET`).
  */
-const POINTER_WORDS = "name|header|label|field|param|path|file|env|var|ref|type|prefix|attr|policy|audience|action|button|tag|store|backend|provider|method|variable|image|repository";
+const POINTER_WORDS = "name|header|label|field|param|path|file|env|var|ref|type|prefix|attr|policy|audience|action|button|tag|store|backend|provider|method|variable|image|repository|source|template|filename";
 const POINTER_NAME = new RegExp(`(?:[_.-](?:${POINTER_WORDS}|${POINTER_WORDS.toUpperCase()})|${POINTER_WORDS.replace(/\b[a-z]/g, (c) => c.toUpperCase())})$`);
-/** Words of letters only, joined by separators: `x-secret-key-name`, `prod/db/primary-credentials`. No digit anywhere. */
-const POINTER_VALUE = /^[./]{0,2}[A-Za-z]+(?:[-_/.:][A-Za-z]+)+$/;
+/** Words of letters only, joined by separators: `x-secret-key-name`, `prod/db/primary-credentials`, the prefix `api_token_active:`. No digit anywhere. */
+const POINTER_VALUE = /^[./]{0,2}[A-Za-z]+(?:[-_/.:][A-Za-z]+)+[-_/.:]?$/;
 /** Words written as one, as the test tag or the action of a screen is: `MasterPasswordField`. */
 const CAMEL_VALUE = /^_{0,2}[A-Z]?[a-z]+(?:[A-Z][a-z]+)+$/;
 /** True for words of four letters or more on average; random letters change their case far more often. */
@@ -852,7 +854,7 @@ const UUID_VALUE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 function looksLikeDigestOrId(match: string, value: string): boolean {
   const name = /^[A-Za-z0-9_.-]*/.exec(match)?.[0] ?? "";
   if (DIGEST_NAME.test(name) && DIGEST_VALUE.test(value)) return true;
-  if (POINTER_NAME.test(name) && (POINTER_VALUE.test(value) || isCamelWords(value))) return true;
+  if (POINTER_NAME.test(name) && (POINTER_VALUE.test(value) || isCamelWords(value) || (/[a-z\d][-_./:]/i.test(value) && hasShortDigitWords(value)))) return true;
   // a strong name in .NET: `publicKeyToken="31bf3856ad364e35"` is the short form of a public key
   if (/publicKeyToken$/i.test(name) && /^[0-9a-f]{16}$/i.test(value)) return true;
   if (EXISTING_NAME.test(name) && POINTER_VALUE.test(value)) return true;
@@ -899,6 +901,25 @@ function repeatsName(name: string, value: string): boolean {
   return inName.every((word) => inValue.includes(word)) || inValue.every((word) => inName.includes(word));
 }
 
+/** Lower-case words and short or counted-up numbers: `login-test-key-32-bytes`, `test-pane-token-0123456789`. */
+const NAME_LIKE = /^[a-z]{1,16}(?:[-_](?:[a-z]{1,16}|\d{1,3}|0?12345\d{0,5}))+$/;
+/** No word of a language has five consonants in a row at its start or is that long without a vowel; random letters do. */
+const UNREADABLE = /(?:^|[-_])[b-df-hj-np-tv-xz]{5}|[b-df-hj-np-tv-xz]{6}/;
+/** What a test calls the value it made up. */
+const MADE_UP = /(?:^|[-_])(?:fake|mock|fixture|synthetic)(?=$|[-_])|^(?:must|should)[-_](?:not|never)[-_]|^not[-_]a[-_](?:real|valid)[-_]/;
+const TEST_WORD = /(?:^|[-_])tests?(?=$|[-_])/;
+const CREDENTIAL_WORD = /(?:^|[-_])(?:token|key|secret|password|credential|session|bearer)s?(?=$|[-_])/;
+
+/**
+ * True when readable words say that a test made the value up: `queue-test-secret`, `fake-access-token-001`.
+ * It has to say so itself and name what it stands for, because a passphrase is made of words too. People do type
+ * `my-test-password`, so under the name of a password the word "test" is not enough.
+ */
+function isMadeUp(name: string, value: string): boolean {
+  if (!NAME_LIKE.test(value) || UNREADABLE.test(value) || !CREDENTIAL_WORD.test(value)) return false;
+  return MADE_UP.test(value) || (TEST_WORD.test(value) && !/passw|pwd/i.test(name));
+}
+
 /**
  * True when the catch-all rule matched text and no secret: a sentence in a
  * script that is written without spaces (translations of "Wrong password"), a
@@ -911,7 +932,7 @@ function looksLikeText(match: string, value: string, before: string): boolean {
   // a pattern for a token and not one: `gh[a-z]_[A-Za-z0-9]{36}`
   if (/\[[^\]\s]*[a-z\d]-[a-z\d][^\]\s]*\][{+*]/i.test(value)) return true;
   const name = /^[A-Za-z0-9_.-]*/.exec(match)?.[0] ?? "";
-  if (repeatsName(name, value)) return true;
+  if (repeatsName(name, value) || isMadeUp(name, value)) return true;
   return LETTERS_VALUE.test(value) && /tokeni[sz]/i.test(name) && !/api[_-]?key|secret|token(?!i[sz])|passw(?:or)?d|private[_-]?key/i.test(name);
 }
 

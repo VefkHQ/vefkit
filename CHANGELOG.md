@@ -221,6 +221,11 @@ release notes can credit its author.
   (`FieldAWSSecretAccessKey = "aws_secret_access_key"`), GitHub workflows that list the
   names of secrets, Azure VM extensions, translations, `$(<file)`, and tokens of documentation that spell
   the alphabet. A key under such a name is still found.
+- Fewer false alarms of `generic-secret` on values that say they are made up
+  (`SECRET_KEY="login-session-test-key-32-bytes"`, `"fake-access-token-001"`), on
+  `env(OPENAI_API_KEY)` in a Supabase config, and on names of a kind, a source or a prefix
+  (`"secretType": "azure_qna_maker_v2_key"`). A passphrase made of words is still found, and
+  so is a password with the word "test" in it.
 - The key of the Cosmos DB emulator, which Microsoft publishes and which is the same on
   every computer, is no finding, like the key of the storage emulator.
 - `vefkit scan` and `vefkit archive` no longer slow down on files with many long lines
