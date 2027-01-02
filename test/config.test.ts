@@ -277,3 +277,12 @@ test("--config on a folder or a YAML file is a config error that says why", asyn
   await fails(".", /is a folder; --config takes the config file/);
   await fails("a.yaml", /the config is a \.json file, or JavaScript/);
 });
+
+test("without a config, the error names the one in a folder above and does not use it", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-config-above-"));
+  const sub = path.join(dir, "notes", "deep");
+  mkdirSync(sub, { recursive: true });
+  assert.throws(() => findConfigFile(sub), /no vefkit\.config\.json in .*\n {2}run "vefkit init"/);
+  writeFileSync(path.join(dir, "vefkit.config.json"), "{}");
+  assert.throws(() => findConfigFile(sub), (err: Error) => err instanceof ConfigError && err.message.includes(`there is one in ${dir}: run vefkit there`));
+});

@@ -511,6 +511,14 @@ export function findConfigFile(cwd: string, explicit?: string): string {
         `  to use it, pass: --config ${js}`,
     );
   }
+  // never used on its own: the config decides which folders are written
+  for (let dir = path.dirname(cwd); ; dir = path.dirname(dir)) {
+    const above = path.join(dir, CONFIG_FILENAMES[0]);
+    if (existsSync(above)) {
+      throw new ConfigError(`no vefkit.config.json in ${cwd}\n  there is one in ${dir}: run vefkit there, or pass --config ${JSON.stringify(above)}`);
+    }
+    if (dir === path.dirname(dir)) break;
+  }
   throw new ConfigError(
     `no vefkit.config.json in ${cwd}\n  run "vefkit init" to create one, or pass --config <path>`,
   );
