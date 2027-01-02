@@ -273,6 +273,8 @@ release notes can credit its author.
 - `vefkit doctor`: the last line counts every note on screen. With a session
   folder open to others and a repo without a remote it said `1 note to look at`
   under two lines marked `!`.
+- The hook for the pre-commit framework takes options: `args: [--baseline=ci.json, --]`.
+  They were read as file names before, and every commit failed.
 - The GitHub Action lists every finding with its file and line in the log and on the
   summary page of the run, with what to do next. The log showed no file names, and GitHub
   keeps only the first 10 annotations of a step, so the rest could not be seen. A run

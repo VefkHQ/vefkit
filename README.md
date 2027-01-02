@@ -250,7 +250,15 @@ Staged symlinks and submodules are counted as skipped.
 
 The hook exits `1` when it finds a secret, which stops the commit. The
 framework passes only files that exist in the commit, so deleted paths are not
-scanned.
+scanned. In releases after 0.2.1 the framework hook takes options, such as
+`args: [--baseline=ci.json, --]`; keep `--` last.
+
+- **A git app says `vefkit: command not found`.** Apps start hooks with a short
+  `PATH`. Put the folders that `dirname "$(command -v vefkit)"` and
+  `dirname "$(command -v node)"` print in the hook, above the last line:
+  `PATH="/opt/homebrew/bin:$PATH"`.
+- **Merges.** Git does not run `pre-commit` for a merge without conflicts. To check
+  those too, copy the hook to `.git/hooks/pre-merge-commit`.
 
 To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 

@@ -13,9 +13,28 @@ test("the pre-commit manifest declares one vefkit-scan hook that gets the staged
   assert.equal(hooks.length, 1, "exactly one hook");
   const hook = hooks[0]!;
   assert.match(hook, /^ *id: vefkit-scan$/m);
-  assert.match(hook, /^ *entry: vefkit scan --$/m);
+  assert.match(hook, /^ *entry: vefkit scan$/m);
+  assert.match(hook, /^ *args: \["--"\]$/m);
   assert.match(hook, /^ *language: node$/m);
   assert.match(hook, /^ *pass_filenames: true$/m);
+});
+
+test("options given to the framework hook work, and a file called --help does not switch the scan off", { skip: existsSync("dist/cli.js") ? false : "dist/ is not built" }, () => {
+  const entry = /^ *entry: vefkit (.+)$/m.exec(manifest)![1]!.split(" ");
+  const defaults = JSON.parse(/^ *args: (.+)$/m.exec(manifest)![1]!) as string[];
+  const dir = mkdtempSync(join(tmpdir(), "vefkit-hook-"));
+  // the framework runs: entry, args, file names
+  const run = (args: string[], ...files: string[]) =>
+    spawnSync(process.execPath, [resolve("dist/cli.js"), ...entry, ...args, ...files], { cwd: dir, encoding: "utf8" });
+  try {
+    writeFileSync(join(dir, "--help"), `token ${FAKE_TOKEN}\n`);
+    assert.equal(run(defaults, "--help").status, 1);
+    assert.equal(spawnSync(process.execPath, [resolve("dist/cli.js"), "scan", "--write-baseline", "--baseline", "ci.json"], { cwd: dir }).status, 0);
+    const known = run(["--baseline=ci.json", "--"], "--help");
+    assert.equal(known.status, 0, known.stderr || known.stdout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // The plain git hook from the README, run as the shell would run it.

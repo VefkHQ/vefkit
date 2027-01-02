@@ -1,6 +1,9 @@
 - id: vefkit-scan
   name: vefkit secret scan
   description: Blocks a commit when a staged file holds a secret (vefkit scan).
-  entry: vefkit scan --
+  entry: vefkit scan
+  # The framework runs entry, args, file names. "--" keeps a file called
+  # "--help" from being read as an option; keep it last when you set args.
+  args: ["--"]
   language: node
   pass_filenames: true
