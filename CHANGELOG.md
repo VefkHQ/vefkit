@@ -187,6 +187,9 @@ release notes can credit its author.
   template (`[Title](URL)`) and a file named after `Example:`, `Examples:` or
   `e.g.`. `settings/hook-schema` asks for the `hooks` wrapper in a plugin's
   `hooks/hooks.json` only when the file has an event at its top level.
+- `vefkit lint`: `memory/dead-command` no longer reports a name that stands for
+  several scripts (`pnpm run watch:*`, `npm run build:<target>`), and
+  `skill/broken-link` leaves out a numbered file such as `results/thread-N.md`.
 - Secret scan: `generic-secret` no longer reports constants and message ids that
   repeat their name (`changePassword: "label.change-password"`), translations in
   Japanese, Chinese, Thai or Khmer, `arn:…` and `urn:…` names, `sha256:…`

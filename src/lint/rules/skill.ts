@@ -250,6 +250,9 @@ const PLACEHOLDER_TARGET = /^(?:url|uri|link|href)$/i;
 /** "Example: `scripts/rotate_pdf.py`" names a file to show the idea, as a skill about writing skills does. */
 const EXAMPLE_LABEL = /\bexamples?:|\be\.g\./i;
 
+/** `results/thread-N.md`: N stands for a number, so the name is one of several files that a run writes. */
+const NUMBERED = /[-_.]N\.[A-Za-z0-9]+$/;
+
 /** One path with an extension and nothing else, as opposed to a command line or a pattern. */
 const NAMED_FILE = /^[^\s*?<>|"'`$]+\.[A-Za-z0-9]+$/;
 const inSkill = (target: string) => (target.startsWith(SKILL_DIR) ? target.slice(SKILL_DIR.length) : target);
@@ -298,6 +301,7 @@ export const brokenLink: LintRule = {
           continue;
         }
         if (EXAMPLE_LABEL.test(entry.text.slice(0, span.column - 1))) continue;
+        if (NUMBERED.test(span.text)) continue;
         if (BUNDLED.test(span.text) && !existsAtOrAbove(file, span.text, (abs) => ctx.exists(abs))) {
           findings.push({ line: entry.line, column: span.column, message: `bundled file ${span.text} does not exist in the skill folder or the project` });
         }

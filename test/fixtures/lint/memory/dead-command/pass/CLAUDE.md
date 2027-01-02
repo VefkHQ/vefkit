@@ -11,3 +11,8 @@ npm run dev --workspace api
 ```json
 { "note": "npm run missing" }
 ```
+
+A name that stands for several scripts is not one script:
+
+- `pnpm run watch:*`: the watch modes
+- `npm run build:<target>` and `npm run test:{unit,e2e}`

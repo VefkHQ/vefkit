@@ -231,7 +231,7 @@ export const duplicateHeading: LintRule = {
 };
 
 const SHELL_LANGUAGES = new Set(["", "sh", "bash", "zsh", "shell", "console", "shellscript", "fish", "powershell", "pwsh", "cmd", "bat"]);
-const RUN = /(?:^|[\s;&|(])(npm|pnpm|yarn|bun)\s+(?:(run|run-script)\s+([A-Za-z0-9:_.\-/]+)|(test)\b)/g;
+const RUN = /(?:^|[\s;&|(])(npm|pnpm|yarn|bun)\s+(?:(run|run-script)\s+([A-Za-z0-9:_.\-/]+)(?![A-Za-z0-9:_.\-/*<{[])|(test)\b)/g;
 // The script is looked up in another package, or somewhere this rule cannot follow.
 const ELSEWHERE = /(?:^|\s)(?:cd|pushd)\s|\s(?:-w|--workspace|--workspaces|--prefix|-C|--cwd|--filter|-F|-r|--recursive|--if-present)(?:[\s=]|$)/;
 
