@@ -3,7 +3,7 @@ import { TextDecoder } from "node:util";
 import { base64Texts, DEFAULT_DECODE_DEPTH, newDecodeBudget, wrappedBase64, type DecodeBudget } from "./base64.js";
 import { isOfficeText, officeText } from "./office-text.js";
 import { isTar, readTar } from "./tar.js";
-import { unpack } from "./unpack.js";
+import { canUnpackZstd, unpack } from "./unpack.js";
 import { isZip, readZip } from "./zip.js";
 import { printable } from "../printable.js";
 
@@ -1112,7 +1112,7 @@ export interface FileScan {
 }
 
 /**
- * Scans the bytes of one file to be archived. Gzip and ZIP (which includes
+ * Scans the bytes of one file to be archived. Gzip, zstd and ZIP (which includes
  * .docx and .xlsx) are opened in memory first, up to `maxBytes` of output, so a
  * compressed note is scanned like a plain one. Of a tar archive, as it is or in
  * a gzip, each file is scanned on its own. Only one level is opened. Of a
@@ -1130,10 +1130,11 @@ export function scanFile(
 ): FileScan {
   let content = buf;
   let partly: string | undefined;
-  if (isGzip(buf)) {
-    const { data, problem } = unpack("gzip", buf, maxBytes);
+  const packed = isGzip(buf) ? "gzip" : isZstd(buf) && canUnpackZstd ? "zstd" : null;
+  if (packed) {
+    const { data, problem } = unpack(packed, buf, maxBytes);
     content = data;
-    if (problem) partly = `gzip file not fully checked: ${problem === "corrupt" ? "corrupt" : "larger than the size limit once unpacked"}`;
+    if (problem) partly = `${packed} file not fully checked: ${problem === "corrupt" ? "corrupt" : "larger than the size limit once unpacked"}`;
   }
   const budget = newDecodeBudget(decodeDepth);
   if (isTar(content)) {
@@ -1163,7 +1164,7 @@ export function scanFile(
     const key = (f: SecretFinding) => `${f.rule}\0${f.digest}`;
     const problems: string[] = [
       ...read(({ name, data }) => {
-        if (isZip(data) || isGzip(data)) nested = true;
+        if (isZip(data) || isGzip(data) || isZstd(data)) nested = true;
         const inner = scanContent(data, honorMarkers, rules, budget);
         if (inner.unscanned !== "binary") text = true;
         if (inner.unscanned === LONG_LINE_REASON) long = true;
@@ -1195,6 +1196,7 @@ interface ContainerEntry {
 }
 
 const isGzip = (buf: Uint8Array) => buf[0] === 0x1f && buf[1] === 0x8b;
+const isZstd = (buf: Uint8Array) => buf[0] === 0x28 && buf[1] === 0xb5 && buf[2] === 0x2f && buf[3] === 0xfd;
 
 /** Scans the paragraphs of an Office document, with the text runs of each put together. Findings point at lines of the XML. */
 function scanOfficeText(data: Uint8Array, honorMarkers: boolean, rules: readonly SecretRule[], decodeDepth: number): FileScan {

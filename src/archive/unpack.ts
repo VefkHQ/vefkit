@@ -1,4 +1,9 @@
-import { constants, gunzipSync, inflateRawSync } from "node:zlib";
+import * as zlib from "node:zlib";
+
+const { constants, gunzipSync, inflateRawSync } = zlib;
+/** Node 22.15 and 23.8 brought it; older versions leave a .zst file closed. */
+const zstdDecompressSync = zlib.zstdDecompressSync as typeof zlib.zstdDecompressSync | undefined;
+export const canUnpackZstd = zstdDecompressSync !== undefined;
 
 export interface Unpacked {
   /** everything, or the first part of it when `problem` is set */
@@ -6,7 +11,11 @@ export interface Unpacked {
   problem?: "too large" | "corrupt";
 }
 
-const FORMATS = { gzip: gunzipSync, deflate: inflateRawSync };
+const FORMATS = {
+  gzip: gunzipSync,
+  deflate: inflateRawSync,
+  zstd: zstdDecompressSync as unknown as typeof gunzipSync,
+};
 /** The end of a part is dropped back to a space or a line break, looked for this far. */
 const MAX_TAIL = 4096;
 
@@ -46,7 +55,7 @@ export function unpack(format: keyof typeof FORMATS, packed: Uint8Array, limit: 
   /** the output of the first `length` bytes, as if the rest had yet to arrive */
   const start = (length: number): Uint8Array | null => {
     try {
-      return FORMATS[format](packed.subarray(0, length), { maxOutputLength, finishFlush: constants.Z_SYNC_FLUSH });
+      return FORMATS[format](packed.subarray(0, length), { maxOutputLength, finishFlush: format === "zstd" ? constants.ZSTD_e_flush : constants.Z_SYNC_FLUSH });
     } catch {
       return null;
     }

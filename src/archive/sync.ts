@@ -294,8 +294,7 @@ function* planSource(
         if (/^[^/]+\/\.system_generated\/logs\/transcript\.jsonl$/.test(rel)) inputs.push({ rel, abs, size });
         else plan.skipped.push({ rel, reason: "not an Antigravity transcript" });
       } else if (format === "codex") {
-        if (/^\d{4}\/\d\d\/\d\d\/rollout-[^/]+\.jsonl$/.test(rel)) inputs.push({ rel, abs, size });
-        else if (rel.endsWith(".jsonl.zst")) plan.skipped.push({ rel, reason: "compressed Codex session (.zst)" });
+        if (/^\d{4}\/\d\d\/\d\d\/rollout-[^/]+\.jsonl(?:\.zst)?$/.test(rel)) inputs.push({ rel, abs, size });
         else plan.skipped.push({ rel, reason: "not a Codex session" });
       } else if (format === "gemini") {
         // `from` can be the tmp folder, one project in it or its chats folder.
@@ -312,6 +311,15 @@ function* planSource(
         plan.skipped.push({ rel, reason: "not a top-level session" });
       }
     }, plan.skipped);
+    if (format === "codex") {
+      // Codex compresses a session it has not used for a while and then removes the .jsonl file.
+      const plain = new Set(inputs.map(({ rel }) => rel));
+      inputs = inputs.filter(({ rel }) => {
+        const copy = rel.endsWith(".zst") && plain.has(rel.slice(0, -".zst".length));
+        if (copy) plan.skipped.push({ rel, reason: "compressed copy of the .jsonl session" });
+        return !copy;
+      });
+    }
     if (format === "gemini") {
       // Resuming an old .json session copies it to a .jsonl file beside it.
       const current = new Set(inputs.map(({ rel }) => rel));

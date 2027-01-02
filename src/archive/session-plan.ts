@@ -21,7 +21,8 @@ export interface SessionInput {
 export function pageJobs(config: ArchiveConfig, source: ArchiveSource, inputs: readonly SessionInput[]): PageJob<SessionInput>[] {
   return inputs.filter(({ size }) => size <= MAX_SESSION_BYTES).map((input) => ({
     key: input,
-    size: input.size,
+    // what it costs to read: a compressed session is about ten times as long
+    size: input.rel.endsWith(".zst") ? input.size * 10 : input.size,
     task: {
       file: input.abs, size: input.size, format: source.sessionFormat ?? "claude-code", maxBytes: config.maxFileSize,
       toolResultLines: source.toolResultLines, redact: source.onSecret === "redact", decodeDepth: config.decodeDepth,
@@ -90,7 +91,7 @@ export function planSessions(
     const { rel } = input;
     const output = source.sessionFormat === "antigravity"
       ? rel.split("/")[0] + ".session.md"
-      : rel.replace(/\.jsonl?$/, ".session.md");
+      : rel.replace(/\.jsonl?(?:\.zst)?$/, ".session.md");
     try {
       const task = jobs.get(input);
       if (!task) throw new SessionSkip("session exceeds 1 GiB");

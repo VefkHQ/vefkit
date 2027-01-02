@@ -40,6 +40,12 @@ release notes can credit its author.
 - `vefkit lint` checks Cursor's `.cursor/mcp.json` with the `mcp/` rules that hold
   there: broken JSON, wrong fields, hard-coded credentials, packages without a
   version, plain `http://` servers, a home folder given to a filesystem server.
+- `archive` reads the sessions Codex has compressed (`.jsonl.zst`), with Node 22.15
+  or later. Until now such a session was left out, and with `"mirror": true` its
+  page was removed once Codex had replaced the `.jsonl` file. A compressed session
+  that cannot be read keeps the page it has.
+- Zstandard files are unpacked and checked for secrets like gzip files, with the
+  same version of Node.
 - `vefkit scan --max-size 2GB` also checks text files over 10 MB, a piece at a
   time. Long agent transcripts are often larger than that and were only listed as
   not checked.

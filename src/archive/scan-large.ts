@@ -9,10 +9,10 @@ const MAX_LINE_BYTES = 64 * MB;
 /** Each piece starts with the end of the one before, for a value that is spread over lines. */
 const OVERLAP_BYTES = 16 * 1024;
 
-/** Gzip, ZIP, tar and text in UTF-16 cannot be read a piece at a time. */
+/** Gzip, zstd, ZIP, tar and text in UTF-16 cannot be read a piece at a time. */
 function isWhole(start: Uint8Array): boolean {
   const magic = (at: number, ...bytes: number[]) => bytes.every((byte, i) => start[at + i] === byte);
-  return magic(0, 0x1f, 0x8b) || magic(0, 0x50, 0x4b, 3, 4) || magic(0, 0xff, 0xfe) || magic(0, 0xfe, 0xff) || magic(257, 0x75, 0x73, 0x74, 0x61, 0x72);
+  return magic(0, 0x1f, 0x8b) || magic(0, 0x28, 0xb5, 0x2f, 0xfd) || magic(0, 0x50, 0x4b, 3, 4) || magic(0, 0xff, 0xfe) || magic(0, 0xfe, 0xff) || magic(257, 0x75, 0x73, 0x74, 0x61, 0x72);
 }
 
 /** Line breaks as the scanner counts them: \r\n, \r and \n. */

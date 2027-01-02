@@ -4,7 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import * as zlib from "node:zlib";
 import { runArchive } from "../src/archive/run.js";
+import { scanFile } from "../src/archive/secrets.js";
 import { SessionSkip } from "../src/archive/session-page.js";
 import { renderCodex } from "../src/archive/transcripts.js";
 import { parseArchiveConfig } from "../src/config.js";
@@ -117,14 +119,14 @@ test("a rollout without conversation content is skipped", () => {
   assert.throws(() => renderCodex(["{"], max), SessionSkip);
 });
 
-test("archive turns a CODEX_HOME folder into one page per session and counts compressed files", t => {
+test("archive turns a CODEX_HOME folder into one page per session and names a damaged compressed file", t => {
   const root = mkdtempSync(path.join(tmpdir(), "vefkit-codex-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = path.join(root, "home");
   const sessions = path.join(root, "codex-home", "sessions", "2026", "12", "01");
   mkdirSync(sessions, { recursive: true });
   writeFileSync(path.join(sessions, "rollout-2026-12-01T10-00-00-aaaa.jsonl"), rollout().join("\n") + "\n");
-  writeFileSync(path.join(sessions, "rollout-2026-12-01T11-00-00-bbbb.jsonl.zst"), "not read");
+  writeFileSync(path.join(sessions, "rollout-2026-12-01T11-00-00-bbbb.jsonl.zst"), "not zstd");
   writeFileSync(path.join(root, "codex-home", "sessions", "notes.jsonl"), rollout().join("\n"));
   const repo = path.join(root, "archive");
   mkdirSync(repo);
@@ -136,8 +138,8 @@ test("archive turns a CODEX_HOME folder into one page per session and counts com
   const out = lines.join("\n");
   assert.ok(out.includes(`${path.join(root, "codex-home", "sessions").replaceAll("\\", "/")} (codex preset, CODEX_HOME) → codex/`), out);
   assert.ok(out.includes("2026/12/01/rollout-2026-12-01T10-00-00-aaaa.session.md"), out);
-  assert.ok(out.includes("Codex: 1 candidate, 1 with replies"), out);
-  assert.ok(out.includes("rollout-2026-12-01T11-00-00-bbbb.jsonl.zst") && out.includes("compressed Codex session"), out);
+  assert.ok(out.includes("Codex: 2 candidates, 1 with replies"), out);
+  assert.ok(out.includes("rollout-2026-12-01T11-00-00-bbbb.jsonl.zst") && /damaged \.zst session|needs Node 22\.15/.test(out), out);
   assert.ok(out.includes("not a Codex session"), out);
   assert.equal(result.status, "dry-run");
 
@@ -163,4 +165,57 @@ test("a secret in a Codex prompt blocks the archive", t => {
   const result = runArchive(config, {}, l => lines.push(l));
   assert.equal(result.status, "blocked");
   assert.ok(!lines.join("\n").includes(token));
+});
+
+test("a session that Codex compressed gives the same page and keeps its place with mirror on", { skip: !zlib.zstdCompressSync && "needs zstd in Node" }, t => {
+  const root = mkdtempSync(path.join(tmpdir(), "vefkit-codex-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const sessions = path.join(root, "home", ".codex", "sessions", "2026", "12", "01");
+  mkdirSync(sessions, { recursive: true });
+  const plain = path.join(sessions, "rollout-2026-12-01T10-00-00-aaaa.jsonl");
+  const text = rollout().join("\n") + "\n";
+  writeFileSync(plain, text);
+  const repo = path.join(root, "archive");
+  mkdirSync(repo);
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+  const config = parseArchiveConfig({ mirror: true, sources: [{ preset: "codex", to: "codex" }] }, repo, path.join(root, "home"), {});
+  const run = () => {
+    const out: string[] = [];
+    return { status: runArchive(config, { verbose: true }, l => out.push(l)).status, out: out.join("\n") };
+  };
+  assert.equal(run().status, "committed");
+  const page = path.join(repo, "codex/2026/12/01/rollout-2026-12-01T10-00-00-aaaa.session.md");
+  const before = readFileSync(page, "utf8");
+
+  // two frames, as an appended file has
+  const packed = Buffer.concat([zlib.zstdCompressSync(Buffer.from(text.slice(0, 300))), zlib.zstdCompressSync(Buffer.from(text.slice(300)))]);
+  writeFileSync(plain + ".zst", packed);
+  const both = run();
+  assert.equal(both.status, "no-changes");
+  assert.match(both.out, /compressed copy of the \.jsonl session/);
+
+  rmSync(plain);
+  assert.equal(run().status, "no-changes");
+  assert.equal(readFileSync(page, "utf8"), before);
+
+  // one that cannot be read does not remove the page either
+  writeFileSync(plain + ".zst", packed.subarray(0, packed.length - 20));
+  const cut = run();
+  assert.equal(cut.status, "no-changes");
+  assert.match(cut.out, /incomplete or damaged \.zst session/);
+  assert.equal(readFileSync(page, "utf8"), before);
+});
+
+test("scan looks inside a zstd file", { skip: !zlib.zstdCompressSync && "needs zstd in Node" }, () => {
+  const token = "ghp" + "_" + "b9HgK8am3vx2".repeat(3);
+  const packed = zlib.zstdCompressSync(Buffer.from(`line\nkey ${token}\n`));
+  const scan = scanFile(packed, 1e6);
+  assert.deepEqual([scan.findings.map(f => [f.rule, f.line]), scan.unscanned], [[["github-token", 2]], null]);
+  const long = zlib.zstdCompressSync(Buffer.from(`key ${token}\n${"some text\n".repeat(50_000)}`));
+  for (const part of [scanFile(long, 300_000), scanFile(long.subarray(0, long.length - 4), 1e6)]) {
+    assert.equal(part.findings.length, 1);
+    assert.match(part.unscanned!, /^zstd file not fully checked: (?:corrupt|larger than the size limit once unpacked)$/);
+  }
+  // bytes after the last frame are not silently left out
+  assert.notEqual(scanFile(Buffer.concat([packed, Buffer.from(`\nkey ${token}`)]), 1e6).unscanned, null);
 });

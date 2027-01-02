@@ -106,8 +106,9 @@ token formats, not every password or sensitive detail in a conversation.
 
 No. The pages keep prompts, replies and tool names, not reasoning, tool
 arguments or outputs. Injected instructions, environment notes and shell-command
-notes are left out too. Compressed `.jsonl.zst` sessions are counted as excluded
-but not converted; the preset does not read `archived_sessions`. Unrecognised or
+notes are left out too. Sessions that Codex has compressed (`.jsonl.zst`) are not converted
+by vefkit 0.2.1; the next version reads them with Node 22.15 or later. The preset
+does not read `archived_sessions`. Unrecognised or
 unparseable lines are skipped; the [transcript format may change](https://learn.chatgpt.com/docs/hooks.md).
 
 ## Do it automatically

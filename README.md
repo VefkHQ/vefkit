@@ -360,9 +360,9 @@ own session folder on this machine:
 
 The `codex` page has the prompts, the replies and one line per tool call (its
 name only). Reasoning, tool arguments and tool output are left out, and so are
-the instructions, environment notes, hook texts, warnings and shell-command notes Codex adds as user messages and the tags around an attached image (recognised by their form in the Codex source, or the `# AGENTS.md instructions` heading; a prompt you wrapped in your own tags stays). Compressed
-`.jsonl.zst` files and `archived_sessions` are skipped (the `.zst` ones are
-counted in the skip list). A line vefkit does not know or cannot parse is
+the instructions, environment notes, hook texts, warnings and shell-command notes Codex adds as user messages and the tags around an attached image (recognised by their form in the Codex source, or the `# AGENTS.md instructions` heading; a prompt you wrapped in your own tags stays). Sessions
+that Codex has compressed (`.jsonl.zst`) are read too, with Node 22.15 or later
+and up to 256 MB unpacked. `archived_sessions` is not read. A line vefkit does not know or cannot parse is
 skipped; OpenAI says the [transcript format may change](https://learn.chatgpt.com/docs/hooks.md).
 The line format is read from the
 [Codex source](https://github.com/openai/codex/blob/77ddaaf11869615f5ac5adcdd829a6bca12fecd8/codex-rs/history/src/rollout_payload.rs)
@@ -754,7 +754,8 @@ Every run prints which files skipped the scan.
 10,000 notes of about 4 KB are scanned in about 2 seconds on an Apple M4 Pro. The full
 table, and how to measure it on your machine, is in [docs/performance.md](docs/performance.md).
 
-Gzip files (`.gz`) are unpacked in memory and scanned like text. The unpacked
+Gzip files (`.gz`), and zstd files (`.zst`) with Node 22.15 or later, are unpacked
+in memory and scanned like text. The unpacked
 output is capped at `archive.maxFileSize` (10 MB by default), which is also the
 limit against gzip bombs. Only one level is unpacked: a gzip inside a gzip is
 treated as a binary file. Of a gzip file that is corrupt or larger than the cap,
@@ -891,8 +892,8 @@ raw `.jsonl` transcripts are scanned too. Add `--as-archive` to skip them the wa
 many files were skipped and why. Symlinks are never followed. Binary files and files that
 cannot be read are counted as skipped, not as scanned; a token stored as plain
 text in a binary file is still reported. A file that is not valid UTF-8 is
-counted the same way, with the reason `not text`. Gzip and ZIP files (`.docx`,
-`.xlsx`) are unpacked once and scanned like text. A file over 10 MB, a file or
+counted the same way, with the reason `not text`. Gzip, zstd (with Node 22.15 or
+later) and ZIP files (`.docx`, `.xlsx`) are unpacked once and scanned like text. A file over 10 MB, a file or
 folder that cannot be read, and a gzip or ZIP that cannot be read in full are
 not checked, or only in part, and `scan` lists them by name under "Not checked
 for secrets". A run that did not check some file never prints "clean".

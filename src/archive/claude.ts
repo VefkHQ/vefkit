@@ -1,53 +1,66 @@
 import { isRecord, type PageHeading, SessionPage, sessionHeaders, sessionRecords, SessionSkip } from "./session-page.js";
-import { closeSync, openSync, readSync } from "node:fs";
+import { closeSync, openSync, readFileSync, readSync } from "node:fs";
 import { markdownLabel, relativeLink } from "./markdown.js";
+import { canUnpackZstd, unpack } from "./unpack.js";
 
 export const MAX_SESSION_BYTES = 1024 * 1024 * 1024;
 const MAX_RECORD_BYTES = 16 * 1024 * 1024;
+/** A compressed session is unpacked in memory, so less of it is allowed. */
+const MAX_UNPACKED_BYTES = 256 * 1024 * 1024;
 
-/** Split bytes before decoding so a chunk boundary can fall inside a UTF-8 character. */
-export function* sessionLines(file: string): Generator<string> {
+/** The bytes of a session, a chunk at a time. A chunk is overwritten by the next one. */
+function* sessionChunks(file: string): Generator<Buffer> {
+  if (file.endsWith(".zst")) {
+    if (!canUnpackZstd) throw new SessionSkip("compressed session (.zst) needs Node 22.15 or later");
+    const { data, problem } = unpack("zstd", readFileSync(file), MAX_UNPACKED_BYTES);
+    if (problem) throw new SessionSkip(problem === "corrupt" ? "incomplete or damaged .zst session" : "session exceeds 256 MiB once unpacked");
+    yield Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+    return;
+  }
   const fd = openSync(file, "r");
   try {
-    const decoder = new TextDecoder("utf-8", { fatal: true });
-    const decode = (bytes: Buffer) => {
-      try {
-        return decoder.decode(bytes);
-      } catch {
-        throw new SessionSkip("invalid UTF-8 in session");
-      }
-    };
     const chunk = Buffer.allocUnsafe(64 * 1024);
-    let parts: Buffer[] = [];
-    let size = 0;
-    let total = 0;
-    for (;;) {
-      const n = readSync(fd, chunk);
-      if (!n) break;
-      total += n;
-      if (total > MAX_SESSION_BYTES) throw new SessionSkip("session exceeds 1 GiB");
-      const buf = chunk.subarray(0, n);
-      let start = 0;
-      while (start < n) {
-        const newline = buf.indexOf(10, start);
-        const part = buf.subarray(start, newline < 0 ? n : newline);
-        size += part.length;
-        if (size > MAX_RECORD_BYTES) throw new SessionSkip("session record exceeds 16 MiB");
-        if (newline < 0) {
-          // This fragment must outlive the next read into chunk.
-          parts.push(Buffer.from(part));
-          break;
-        }
-        yield decode(parts.length ? Buffer.concat([...parts, part], size) : part);
-        parts = [];
-        size = 0;
-        start = newline + 1;
-      }
-    }
-    if (size) yield decode(Buffer.concat(parts, size));
+    for (let n; (n = readSync(fd, chunk)); ) yield chunk.subarray(0, n);
   } finally {
     closeSync(fd);
   }
+}
+
+/** Split bytes before decoding so a chunk boundary can fall inside a UTF-8 character. */
+export function* sessionLines(file: string): Generator<string> {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const decode = (bytes: Buffer) => {
+    try {
+      return decoder.decode(bytes);
+    } catch {
+      throw new SessionSkip("invalid UTF-8 in session");
+    }
+  };
+  let parts: Buffer[] = [];
+  let size = 0;
+  let total = 0;
+  for (const buf of sessionChunks(file)) {
+    const n = buf.length;
+    total += n;
+    if (total > MAX_SESSION_BYTES) throw new SessionSkip("session exceeds 1 GiB");
+    let start = 0;
+    while (start < n) {
+      const newline = buf.indexOf(10, start);
+      const part = buf.subarray(start, newline < 0 ? n : newline);
+      size += part.length;
+      if (size > MAX_RECORD_BYTES) throw new SessionSkip("session record exceeds 16 MiB");
+      if (newline < 0) {
+        // This fragment must outlive the next chunk.
+        parts.push(Buffer.from(part));
+        break;
+      }
+      yield decode(parts.length ? Buffer.concat([...parts, part], size) : part);
+      parts = [];
+      size = 0;
+      start = newline + 1;
+    }
+  }
+  if (size) yield decode(Buffer.concat(parts, size));
 }
 
 function resultText(value: unknown): string {
