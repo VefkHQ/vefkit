@@ -28,6 +28,7 @@ import {
   type SecretFinding,
   type SecretRule,
 } from "../archive/secrets.js";
+import { scanLargeText } from "../archive/scan-large.js";
 import { walkSource, type SkippedEntry } from "../archive/sync.js";
 import { applyBaseline, baselineEntries, BASELINE_FILE, mergeBaseline, readBaseline, writeBaseline, type BaselineApplied } from "../baseline.js";
 import { ConfigError, expandHome, loadConfig } from "../config.js";
@@ -42,6 +43,7 @@ const options = {
   "as-archive": { type: "boolean" },
   gitignore: { type: "boolean" },
   staged: { type: "boolean" },
+  "max-size": { type: "string" },
   verbose: { type: "boolean", short: "v" },
   format: { type: "string", value: ["text", "json", "sarif"] },
   "write-baseline": { type: "boolean" },
@@ -161,8 +163,8 @@ function record(result: ScanResult, file: string, found: FileScan): void {
   if (found.unscanned !== "binary" && found.unscanned !== "not text") result.unscanned.push({ file, reason: found.unscanned });
 }
 
-function tooLarge(size: number): string {
-  return `larger than ${formatSize(MAX_FILE_SIZE)} (${formatSize(size)})`;
+function tooLarge(size: number, limit: number = MAX_FILE_SIZE): string {
+  return `larger than ${formatSize(limit)} (${formatSize(size)})`;
 }
 
 function plural(n: number, word: string): string {
@@ -194,7 +196,9 @@ export function scanPaths(
   /** `secrets` config, applied to the dedicated Claude permissions check too */
   secrets?: SecretsConfig,
   /** where the content of a file is checked: see `scanPathsParallel` */
-  phase: { collect?: (abs: string) => void; done?: ReadonlyMap<string, FileScan> } = {},
+  phase: { collect?: (abs: string, size: number) => void; done?: ReadonlyMap<string, FileScan> } = {},
+  /** larger files are not checked; of those over 10 MB only text is, a piece at a time */
+  maxSize: number = MAX_FILE_SIZE,
 ): ScanResult {
   const baseMatcher = createExcludeMatcher(exclude, asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES);
   const credentialMatcher = createExcludeMatcher(CREDENTIAL_NAME_PATTERNS, []);
@@ -204,14 +208,20 @@ export function scanPaths(
     const rel = path.relative(cwd, abs);
     return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : abs;
   };
-  const scanFile = (abs: string) => {
+  const scanFile = (abs: string, size: number) => {
     if (seen.has(abs)) return;
     seen.add(abs);
-    if (phase.collect) return phase.collect(abs);
+    if (phase.collect) return phase.collect(abs, size);
     const ready = phase.done?.get(abs);
     if (ready) return record(result, display(abs), ready);
     let buf: Buffer;
     try {
+      if (size > MAX_FILE_SIZE) {
+        const found = scanLargeText(abs, rules, decodeDepth);
+        if (found) record(result, display(abs), found);
+        else result.skipped.push({ rel: display(abs), reason: `${tooLarge(size)}, not plain text` });
+        return;
+      }
       buf = readFileSync(abs);
     } catch (err) {
       result.skipped.push({ rel: display(abs), reason: readError(err) });
@@ -257,11 +267,11 @@ export function scanPaths(
       if (!insideSsh && !credentialMatcher.match(rel, false, rootName)) continue;
       const stat = lstatSync(abs, { throwIfNoEntry: false });
       if (!stat || !stat.isFile()) continue;
-      if (stat.size > MAX_FILE_SIZE) {
-        result.skipped.push({ rel: display(abs), reason: tooLarge(stat.size) });
+      if (stat.size > maxSize) {
+        result.skipped.push({ rel: display(abs), reason: tooLarge(stat.size, maxSize) });
         continue;
       }
-      scanFile(abs);
+      scanFile(abs, stat.size);
     }
   };
 
@@ -331,14 +341,14 @@ export function scanPaths(
       walkSource(
         abs,
         matcher,
-        MAX_FILE_SIZE,
-        (_rel, file) => {
+        maxSize,
+        (_rel, file, size) => {
           // Git metadata is never content. Even a `!.git/` line in a
           // .gitignore must not pull `.git/config` back into the scan — git
           // itself never un-ignores .git, so neither do we (#155).
           const rel = path.relative(abs, file).split(path.sep).join("/");
           if (rel.split("/").some((part) => isGitMetadataName(part))) return;
-          scanFile(file);
+          scanFile(file, size);
         },
         skipped,
         (rel, err, kind) => skipped.push({ rel: kind === "file" ? rel : rel ? `${rel}/` : ".", reason: readError(err) }),
@@ -383,10 +393,10 @@ export function scanPaths(
       }
     } else if (!stat.isFile()) {
       result.skipped.push({ rel: display(abs), reason: "not a regular file" });
-    } else if (stat.size > MAX_FILE_SIZE) {
-      result.skipped.push({ rel: display(abs), reason: tooLarge(stat.size) });
+    } else if (stat.size > maxSize) {
+      result.skipped.push({ rel: display(abs), reason: tooLarge(stat.size, maxSize) });
     } else {
-      scanFile(abs);
+      scanFile(abs, stat.size);
     }
   }
   // Too large or unreadable means nobody looked inside: list those by name, so
@@ -413,14 +423,14 @@ export async function scanPathsParallel(
   /** threads to use for this many bytes and files; injected in tests */
   count?: typeof workerCount,
 ): Promise<ScanResult> {
-  const [paths, cwd, exclude, asArchive, gitignore, onUnsupported, onNotice, rules, decodeDepth, secrets] = args;
+  const [paths, cwd, exclude, asArchive, gitignore, onUnsupported, onNotice, rules, decodeDepth, secrets, , maxSize] = args;
   const jobs: ScanJob[] = [];
-  const collect = (file: string) => {
-    jobs.push({ key: file, input: { file }, size: lstatSync(file, { throwIfNoEntry: false })?.size ?? 0 });
+  const collect = (file: string, size: number) => {
+    jobs.push({ key: file, input: size > MAX_FILE_SIZE ? { large: file } : { file }, size });
   };
-  scanPaths(paths, cwd, exclude, asArchive, gitignore, undefined, undefined, rules, decodeDepth, secrets, { collect });
+  scanPaths(paths, cwd, exclude, asArchive, gitignore, undefined, undefined, rules, decodeDepth, secrets, { collect }, maxSize);
   const done = await scanOnThreads(jobs, { secrets, maxBytes: MAX_FILE_SIZE, decodeDepth }, count);
-  return scanPaths(paths, cwd, exclude, asArchive, gitignore, onUnsupported, onNotice, rules, decodeDepth, secrets, { done });
+  return scanPaths(paths, cwd, exclude, asArchive, gitignore, onUnsupported, onNotice, rules, decodeDepth, secrets, { done }, maxSize);
 }
 
 /**
@@ -504,6 +514,14 @@ async function readStdinBounded(input: AsyncIterable<Uint8Array | string>, limit
   return Buffer.concat(chunks);
 }
 
+function sizeOption(value: string): number {
+  try {
+    return parseSize(value);
+  } catch (err) {
+    throw new ConfigError(`--max-size: ${(err as Error).message}`);
+  }
+}
+
 export const scanCommand: Command = {
   name: "scan",
   summary: "Run the secret rules on any folder or file; no config or git repo needed",
@@ -516,7 +534,7 @@ input (reported as "(stdin)"), e.g. pbpaste | vefkit scan -. Standard input
 over 10 MB is refused, and it is not read when nothing is piped in.
 
 Folders are walked with the noise excludes (.git, node_modules, build output,
-media, archives) and files over 10 MB are not checked. .env files, key files,
+media, archives) and files over 10 MB (see --max-size) are not checked. .env files, key files,
 .npmrc, .netrc, agent login files and raw .jsonl transcripts are scanned. Use --as-archive to skip
 them the way "vefkit archive" does, e.g. to preview what archive would block.
 A file named directly is always scanned. Symlinks are never followed. Binary
@@ -556,6 +574,8 @@ Options:
       --as-archive         also skip secret files and transcripts, as archive does
       --gitignore          apply each folder's root .gitignore as extra excludes
       --staged             scan what is staged in git, not the files on disk
+      --max-size <size>    check files up to this size (default: 10MB), e.g. 2GB;
+                           over 10 MB only plain text, read a piece at a time
   -v, --verbose            list every skipped file
       --format <text|json|sarif>
                            report for people (default), one JSON document,
@@ -614,6 +634,10 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     if (values.staged && (positionals.length || values["as-archive"] || values.gitignore)) {
       throw new ConfigError("--staged scans everything that is staged; it cannot be combined with a path, --as-archive or --gitignore");
     }
+    if (values["max-size"] !== undefined && (values.staged || readsStdin)) {
+      throw new ConfigError('--max-size is for files on disk; it cannot be combined with --staged or "-"');
+    }
+    const maxSize = values["max-size"] === undefined ? MAX_FILE_SIZE : sizeOption(values["max-size"]);
     const baselinePath = path.resolve(cwd, values.baseline ?? BASELINE_FILE);
     const baselineShown = values.baseline ?? BASELINE_FILE;
     let scanned: ScanResult;
@@ -641,6 +665,8 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
         rules,
         loaded?.archive?.decodeDepth,
         secrets,
+        undefined,
+        maxSize,
       ]);
     }
     if (readsStdin && input) {
@@ -726,6 +752,9 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     if (result.unscanned.length) {
       log(`  Not checked for secrets (listed by name):`);
       for (const file of result.unscanned) log(`    ${printablePath(mask(file.file))}  (${mask(file.reason)})`);
+      // a file that is over the limit and not plain text stays unchecked with any limit
+      const larger = result.unscanned.some(({ reason }) => /^larger than [^,]*$/.test(reason));
+      if (larger && !values.staged) log(`  To check large text files too, such as transcripts, raise the limit: --max-size 2GB`);
     }
     if (result.skipped.length) {
       log(formatSkippedSummary(result.skipped));

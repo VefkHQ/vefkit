@@ -1235,6 +1235,11 @@ function scanContent(content: Uint8Array, honorMarkers: boolean, rules: readonly
   return done(scanLines(text, rules, honorMarkers, budget), null);
 }
 
+/** Scans a part of a text file that is too large to be read at once. */
+export function scanPiece(content: Uint8Array, rules: readonly SecretRule[], decodeDepth: number = DEFAULT_DECODE_DEPTH): FileScan {
+  return scanContent(content, true, rules, newDecodeBudget(decodeDepth));
+}
+
 const isUtf16 = (buf: Uint8Array) => (buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff);
 
 function isValidUtf8(buf: Uint8Array): boolean {

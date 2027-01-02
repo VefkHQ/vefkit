@@ -32,7 +32,8 @@ the values masked: see `onSecret` in the README.
 It matches known token formats and `key = "value"` assignments. It does not use
 entropy, read git history, or test whether a key still works. For those, use
 [gitleaks](https://github.com/gitleaks/gitleaks) or
-[TruffleHog](https://github.com/trufflesecurity/trufflehog). Files over 10 MB are
-not checked: the report lists them by name and then does not say "clean".
+[TruffleHog](https://github.com/trufflesecurity/trufflehog). Files over 10 MB
+are not checked unless you add `--max-size 2GB`: the report lists them by name
+and then does not say "clean".
 Compressed Codex sessions (`.zst`) are not unpacked and count as skipped binary
 files, so look at the "skipped" number in the first line.

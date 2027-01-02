@@ -40,6 +40,9 @@ release notes can credit its author.
 - `vefkit lint` checks Cursor's `.cursor/mcp.json` with the `mcp/` rules that hold
   there: broken JSON, wrong fields, hard-coded credentials, packages without a
   version, plain `http://` servers, a home folder given to a filesystem server.
+- `vefkit scan --max-size 2GB` also checks text files over 10 MB, a piece at a
+  time. Long agent transcripts are often larger than that and were only listed as
+  not checked.
 - `"onSecret": "redact"` on a session source archives its pages with every found
   value replaced by `[REDACTED:<rule>]` instead of blocking the run. The default
   stays `"block"`, and ordinary files always block. Pages archived with a value

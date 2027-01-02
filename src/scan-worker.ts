@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parentPort, workerData } from "node:worker_threads";
 import { readBlobs } from "./archive/git.js";
+import { scanLargeText } from "./archive/scan-large.js";
 import { buildSecretRules, scanFile, type FileScan } from "./archive/secrets.js";
 import type { ScanInput, ScanTask, WorkerSetup } from "./scan-pool.js";
 
@@ -13,7 +14,7 @@ const { secrets, maxBytes, decodeDepth, repo } = workerData as WorkerSetup;
 // rules hold functions, which cannot be sent to a thread: build them from the config here
 const rules = buildSecretRules(secrets);
 
-function read(input: ScanInput, blobs: ReadonlyMap<string, Uint8Array>): Uint8Array | null {
+function read(input: Exclude<ScanInput, { large: string }>, blobs: ReadonlyMap<string, Uint8Array>): Uint8Array | null {
   if ("content" in input) return input.content;
   if ("blob" in input) return blobs.get(input.blob) ?? null;
   try {
@@ -37,6 +38,13 @@ function blobsOf(tasks: readonly ScanTask[]): Map<string, Uint8Array> {
 parentPort!.on("message", (tasks: ScanTask[]) => {
   const blobs = blobsOf(tasks);
   const found: (FileScan | null)[] = tasks.map(({ input, honorMarkers }) => {
+    if ("large" in input) {
+      try {
+        return scanLargeText(input.large, rules, decodeDepth);
+      } catch {
+        return null;
+      }
+    }
     const bytes = read(input, blobs);
     return bytes && scanFile(bytes, maxBytes, honorMarkers ?? true, rules, decodeDepth);
   });

@@ -11,8 +11,8 @@ export interface WorkerSetup {
   repo?: string;
 }
 
-/** Where a thread gets the bytes: a file, a git object id, or the bytes themselves when they are only in memory. */
-export type ScanInput = { file: string } | { blob: string } | { content: Uint8Array };
+/** Where a thread gets the bytes: a file, a large text file to read in pieces, a git object id, or the bytes themselves when they are only in memory. */
+export type ScanInput = { file: string } | { large: string } | { blob: string } | { content: Uint8Array };
 
 export interface ScanTask {
   input: ScanInput;

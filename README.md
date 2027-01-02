@@ -895,7 +895,9 @@ counted the same way, with the reason `not text`. Gzip and ZIP files (`.docx`,
 `.xlsx`) are unpacked once and scanned like text. A file over 10 MB, a file or
 folder that cannot be read, and a gzip or ZIP that cannot be read in full are
 not checked, or only in part, and `scan` lists them by name under "Not checked
-for secrets". A run that did not check some file never prints "clean". The exit code is `1` when
+for secrets". A run that did not check some file never prints "clean".
+`--max-size 2GB` raises the limit, for long transcripts and logs: plain text over
+10 MB is read a piece at a time, so it does not fill the memory. The exit code is `1` when
 something is found, so it works in scripts.
 
 `vefkit scan` checks `permissions.allow` in the same two Claude settings files
@@ -1543,6 +1545,8 @@ vefkit scan [path...] [options]
       --gitignore          apply each folder's root .gitignore as excludes
       --as-archive         also skip secret files and transcripts, as archive does
       --staged             scan what is staged in git, not the files on disk
+      --max-size <size>    check files up to this size (default: 10MB), e.g. 2GB;
+                           over 10 MB only plain text, read a piece at a time
   -v, --verbose            list every skipped file
       --format <text|json|sarif>
                            text (default), one JSON document, or SARIF 2.1.0
