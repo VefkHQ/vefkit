@@ -3,6 +3,7 @@ import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { ArchiveIndex, INDEX, reportIndex } from "./catalog.js";
 import { CLAUDE_PERMISSION_RULE_ID, scanClaudePermissions } from "./claude-settings.js";
+import { createExcludeMatcher } from "./exclude.js";
 import * as git from "./git.js";
 import { printablePath } from "../printable.js";
 import { batches, pagesOnThreads, scanOnThreads, type PageJob, type ScanJob, type workerCount } from "../scan-pool.js";
@@ -148,6 +149,12 @@ function printPlans(log: Logger, report: Logger, plans: readonly SourcePlan[], v
       const to = printablePath(redactText(plan.source.to));
       report(`! ${printablePath(redactText(plan.source.from))} is empty, so nothing was deleted from ${to}/ (${plural(plan.keptForEmptySource, "file")}). ` +
         `Is a disk not connected, or a folder not synced? If the files are gone for good, delete ${to}/ in the archive repo yourself.`);
+    }
+    if (plan.keptUncommitted) {
+      const [one, to] = [plan.keptUncommitted.length === 1, printablePath(redactText(plan.source.to))];
+      report(`! ${plural(plan.keptUncommitted.length, "file")} in ${to}/ ${one ? "is" : "are"} not in the source and not in Git. ` +
+        `This run commits ${one ? "it" : "them"}, the next one deletes ${one ? "it" : "them"}. To keep ${one ? "the file, move it" : "a file, move it"} into the source:`);
+      printList(report, "!", plan.keptUncommitted, verbose);
     }
     printCoverage(log, report, plan, verbose);
     if (plan.redacted) {
@@ -429,10 +436,47 @@ function* archiveSteps(
       }
     }
     const plans = yield* planSteps(config, buildSecretRules(options.secrets));
+    keepUncommitted(config, plans);
     return yield* archiveRepo(config, options, log, plans, pulled, report);
   } finally {
     lock?.release();
   }
+}
+
+/**
+ * Mirror mode deletes what the source does not have. A file that was put into the
+ * archive folder by hand, or brought back there from an old commit, would be gone
+ * for good, so it is committed first and deleted by the next run. That does not
+ * hold for a file the archive never takes in (protected or excluded), and not
+ * for one that makes way for another.
+ */
+function keepUncommitted(config: ArchiveConfig, plans: readonly SourcePlan[]): void {
+  const mirrored = plans.filter((plan) => plan.remove.length);
+  const untracked = new Set(git.untrackedFiles(config.repo, mirrored.map((plan) => plan.source.to)));
+  if (!untracked.size) return;
+  const matcher = createExcludeMatcher(config.exclude);
+  for (const plan of mirrored) {
+    const { source } = plan;
+    const root = path.basename(source.from);
+    const leftOut = (rel: string, isDirectory: boolean) =>
+      matcher.match(rel, isDirectory, root) !== null || matcher.matchProtected(rel, isDirectory, root) !== null;
+    const copied = new Set([...plan.add, ...plan.modify].map((file) => file.rel));
+    const inTheWay = new Set([...[...copied].flatMap(parents), ...(plan.renamed ?? [])]);
+    const keep = new Set(plan.remove.filter((rel) => {
+      if (!untracked.has(rel) || inTheWay.has(rel) || parents(rel).some((dir) => copied.has(dir))) return false;
+      const inner = rel.slice(source.to.length + 1);
+      return !leftOut(inner, false) && !parents(inner).some((dir) => leftOut(dir, true));
+    }));
+    if (!keep.size) continue;
+    plan.keptUncommitted = [...keep];
+    plan.remove = plan.remove.filter((rel) => !keep.has(rel));
+  }
+}
+
+/** The folders above a `/`-separated path. */
+function parents(rel: string): string[] {
+  const parts = rel.split("/").slice(0, -1);
+  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
 }
 
 /** Checks staged content that has no result yet, a batch of objects at a time. */
@@ -556,7 +600,7 @@ function* archiveRepo(
 
   if (options.dryRun) {
     if (preview) reportIndex(preview, log);
-    const pending = plans.reduce((n, p) => n + p.add.length + p.modify.length + p.remove.length, preview?.changed ? 1 : 0);
+    const pending = plans.reduce((n, p) => n + p.add.length + p.modify.length + p.remove.length + (p.keptUncommitted?.length ?? 0), preview?.changed ? 1 : 0);
     log(pending ? `Secret scan: clean. ${plural(pending, "change")} would be committed.` : "Secret scan: clean. No changes.");
     result.status = "dry-run";
     return result;

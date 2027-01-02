@@ -232,6 +232,12 @@ export function stage(repo: string, paths: readonly string[], renamed: readonly 
   return changes;
 }
 
+/** Files under `paths` that git has no copy of and would add to the next commit. */
+export function untrackedFiles(repo: string, paths: readonly string[]): string[] {
+  if (paths.length === 0) return [];
+  return git(repo, ["ls-files", "-z", "--others", "--exclude-standard", "--", ...paths]).split("\0").filter(Boolean);
+}
+
 /** Files under `paths` that git leaves out of every commit because an ignore rule matches them. */
 export function ignoredFiles(repo: string, paths: readonly string[]): string[] {
   if (paths.length === 0) return [];

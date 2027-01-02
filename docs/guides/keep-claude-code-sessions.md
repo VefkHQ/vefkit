@@ -74,8 +74,9 @@ To keep the original files too, add a second source:
 ```
 
 Raw files are larger and hold everything a tool printed. Files over 10 MB are
-skipped unless you raise `maxFileSize`. vefkit has no restore command; if you
-want one, look at [Claude-Session-Backup](https://github.com/DazzleML/Claude-Session-Backup).
+skipped unless you raise `maxFileSize`. To get a file back, see
+[Get a file back from the archive](get-a-file-back.md). vefkit has no restore command; if you
+want one for sessions, look at [Claude-Session-Backup](https://github.com/DazzleML/Claude-Session-Backup).
 
 ## Do it automatically
 

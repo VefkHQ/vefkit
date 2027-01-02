@@ -56,6 +56,8 @@ release notes can credit its author.
 - Claude Code pages and the index of a project show the title of the session, the one
   you gave it or the one Claude Code made. The index listed first prompts only, which
   look alike when sessions start from the same text.
+- New guide: [get a deleted file or an older version back](docs/guides/get-a-file-back.md)
+  from the archive.
 - A run blocked by findings in session pages ends with the `archive.exclude` lines
   that leave those sessions out, ready to paste.
 - Secret scan: `grafana-token` also finds Grafana Cloud access policy tokens (`glc_`).
@@ -156,6 +158,11 @@ release notes can credit its author.
 - `generic-secret` also reads `token := "…"` (Go), `'password' => '…'` (PHP, Ruby),
   `token: String = "…"` (a declared type) and `define('DB_PASSWORD', '…')`. There the
   value needs two digits, because code gives many constants a name in that way.
+- `vefkit archive` no longer deletes a file for good. With `"mirror": true` a file in an
+  archive folder that the source does not have was deleted even when it was never
+  committed, such as your own file in a folder you chose as `"to"`, or one you had just
+  brought back from an old commit. It is now committed first, the run names it, and the
+  next run deletes it. In JSON output `keptUncommitted` counts these files.
 - Claude Code pages were missing what you typed while Claude was still working: Claude
   Code saves such a message in another kind of record. It now stands in its place in
   the conversation. So do messages from other sessions, in the form newer versions

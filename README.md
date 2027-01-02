@@ -22,6 +22,7 @@ npm install -g @vefkhq/vefkit
 | Copy session exports and notes into a git repo, with a secret scan first | `npx @vefkhq/vefkit archive --dry-run` ([quickstart](#30-second-quickstart)) |
 | Keep Claude Code sessions as Markdown pages | [guide](docs/guides/keep-claude-code-sessions.md) |
 | Keep Codex sessions as Markdown pages | [guide](docs/guides/keep-codex-sessions.md) |
+| Get a deleted file or an older version back from the archive | [guide](docs/guides/get-a-file-back.md) |
 | Check a folder, or old transcripts, for API keys and tokens | `npx @vefkhq/vefkit scan .` ([guide](docs/guides/scan-ai-transcripts-for-api-keys.md)) |
 | Check `CLAUDE.md`, `AGENTS.md`, skills and `.mcp.json` | `npx @vefkhq/vefkit lint` ([guide](docs/guides/lint-claude-md-and-agents-md.md)) |
 | Find mistakes in a project's `.mcp.json` | [guide](docs/guides/check-mcp-json.md) |
@@ -195,7 +196,7 @@ to copy, each checked by a test, are in [`examples/`](examples/).
 | `allowSecrets` | `[]` | Patterns for files that are archived without a secret scan. See below. |
 | `maxFileSize` | `10MB` | Larger files are skipped. |
 | `decodeDepth` | `1` | Levels of base64 the secret scan decodes: `0` is off, `3` is the most. See [the secret scan](#the-secret-scan). |
-| `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). A source folder with no file left in it deletes nothing: the run says so instead. |
+| `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). A source folder with no file left in it deletes nothing: the run says so instead. A file Git has no copy of is committed first and deleted by the next run. |
 
 Unknown keys inside `archive` or a `sources[]` entry are rejected with a
 `did you mean` hint, so a typo like `exlude` cannot silently turn a rule off.
@@ -1386,7 +1387,8 @@ vefkit archive --dry-run --format json | jq '.status'
 - `sources` has one entry per configured source, with file counts. `missing`
   is `true` when the source folder does not exist. `keptForEmptySource` is the
   number of archived files that were not deleted because the source folder is
-  empty. Each visited Markdown
+  empty, `keptUncommitted` the number that the next run deletes because Git has no
+  copy of them yet. Each visited Markdown
   source also has a [session coverage](#check-session-coverage) object named
   `coverage`. It contains `candidates`, `withReplies`, `promptOnly`,
   `withoutPrompt`, `skipped`, `skipReasons` (counts by reason), `partial`,

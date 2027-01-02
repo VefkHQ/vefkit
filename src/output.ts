@@ -60,6 +60,7 @@ export function archiveReport(result: ArchiveResult, disabledRules: readonly str
       removed: plan.remove.length,
       unchanged: plan.unchanged,
       ...(plan.keptForEmptySource && { keptForEmptySource: plan.keptForEmptySource }),
+      ...(plan.keptUncommitted && { keptUncommitted: plan.keptUncommitted.length }),
       excluded: plan.skipped.length - (plan.coverage?.skipped ?? 0),
       // Report counts only, including when a file name blocked the scan.
       ...(plan.coverage && { coverage: { ...plan.coverage, rewritten: plan.coverage.rewritten.length } }),
