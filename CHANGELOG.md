@@ -171,6 +171,8 @@ release notes can credit its author.
   deleted a page as soon as Claude Code had deleted the transcript, after 30 days by
   default. In a config that has `true`, the run now says how many session pages it
   deletes for that reason and how to keep them.
+- The links of the [threat model](docs/threat-model.md) go to the file that holds the
+  function or test. They went to line numbers that had moved.
 - `vefkit archive` also stops while a `git revert` or `git am` is in progress. Its commit
   ended the revert and left the conflict behind. A dry run now says that the real run
   would stop.
