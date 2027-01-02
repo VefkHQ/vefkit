@@ -96,7 +96,8 @@ release notes can credit its author.
   (`...` between the two markers) is no longer a finding, nor is the ARN of a secret in
   AWS Secrets Manager. A block without its end is still one.
 - Secret scan: `env-secret` also reads `setenv X …`, `set -gx X …` and `ENV X …`,
-  `command-password` reads `gh secret set X --body …` and `machine … login … password …`,
+  `command-password` reads `gh secret set X --body …`, `machine … login … password …` and
+  `CREATE USER … WITH PASSWORD '…'` or `IDENTIFIED BY '…'` in SQL,
   and `url-query-secret` the address of a JDBC database.
 - Secret scan: new rule `env-secret` finds a secret without quotes, such as
   `DB_PASSWORD=…` or `export API_KEY=…` in a note, a session or a `.env` file

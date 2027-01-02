@@ -137,9 +137,10 @@ const XML_ELEMENT = String.raw`<(?:[\w.:-]{1,40}\s[^<>\n]{0,80}?\bname=["'])?${N
 
 /**
  * `$DB_PASSWORD`, and `\$…` or `$$…` where the line is escaped. In small letters only with
- * a word for what it holds, because a password can start with a dollar sign.
+ * a word for what it holds, because a password can start with a dollar sign. `!DB_PASSWORD!`
+ * is the same in a batch file.
  */
-const SHELL_VARIABLE = /^\\*\$\$?(?:[A-Z_][A-Z0-9_]*|(?=\w*(?:pass|pwd|secret|token|key))[a-z_]\w*)$/;
+const SHELL_VARIABLE = /^\\*\$\$?(?:[A-Z_][A-Z0-9_]*|(?=\w*(?:pass|pwd|secret|token|key))[a-z_]\w*)$|^!(?=[A-Z_\d]*_)[A-Z_][A-Z\d_]*!$/;
 
 /** Capitals only, as documentation writes what to fill in: `mysql -pSECRET`, `curl -u USER:PASSWORD`. */
 const CAPITALS = /^[\p{Lu}_-]+$/u;
@@ -150,7 +151,7 @@ const BARE_WORD = /^(?:password|passwd|passphrase|x-oauth-basic)$/i;
  * `[PASSWORD]`, `<password>` or the end of `<user:password>`. Without a digit, and only with
  * a word for what goes there, because a password can have brackets too.
  */
-const FILL_IN = /^(?=[^\d]*(?:pass|pwd?|secret|token|key))(?:\\*[$#%]{0,2}(?:\{{1,2}[a-z_.]+\}{1,2}|\[[a-z_.-]+\])|<?[a-z_.-]+>)$/i;
+const FILL_IN = /^(?=[^\d]*(?:pass|pwd?|secret|token|key))(?:\\*[$#%]{0,2}(?:\{{1,2}[a-z_][\w.]*\}{1,2}|\[[a-z_.-]+\])|<?[a-z_.-]+>)$/i;
 /** A setting read by name: `config.EXECUTION_API_KEY`. */
 const SETTING_NAME = /^[a-z_]+(?:\.[a-z_]+)*\.(?=[a-z_]*(?:key|token|secret))[a-z_]+$/i;
 
@@ -528,11 +529,13 @@ export const SECRET_RULES: readonly SecretRule[] = [
         "|\\bmachine\\s+\\S{1,200}\\s+login\\s+\\S{1,200}\\s+password\\s+" +
         // echo 'password' | sudo -S …: what is piped into a command that reads a password from its input
         "|\\becho\\s+(?:-n\\s+)?(?=[^|\\n]{6,200}\\|\\s*(?:sudo\\b(?:\\s+-[A-Za-z]+){0,4}\\s+(?:-[A-Za-z]*S\\b|--stdin\\b)|(?:sudo\\s+)?[\\w./-]{1,60}\\s[^|;&\\n]{0,200}?(?:--password-stdin|--with-token)\\b))" +
+        // the password of a user in SQL: CREATE USER app WITH PASSWORD '…', IDENTIFIED BY '…'
+        "|\\b(?:(?:WITH|with|(?:USER|user|ROLE|role)\\s+\\S{1,100})\\s+(?:(?:ENCRYPTED|encrypted)\\s+)?(?:PASSWORD|password)|(?:IDENTIFIED|identified)\\s+(?:(?:WITH|with)\\s+\\S{1,60}\\s+)?(?:BY|by))\\s+(?=\\\\?[\"'][^\\s\"']{8,200}[\"'])(?=\\D{2,200}\\d)(?=[^A-Za-z]{1,200}[A-Za-z])" +
         ")\\\\?[\"']?([^\\s\"'`$\\\\<]{6,})",
       "gm",
     ),
     // a password flag, or what echo is piped into
-    gate: /mysql|mariadb|redis-cli|sshpass|docker\s+login|--password|aws\s+configure\s+set|--from-literal|--with-token|sudo\s+-|gh\s+secret\s+set|machine\s+\S{1,200}\s+login/,
+    gate: /mysql|mariadb|redis-cli|sshpass|docker\s+login|--password|aws\s+configure\s+set|--from-literal|--with-token|sudo\s+-|gh\s+secret\s+set|machine\s+\S{1,200}\s+login|(?:PASSWORD|password|BY|by)\s+\\?["']/,
     group: 1,
     accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value) && !FILL_IN.test(value),
   },
@@ -635,7 +638,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
 ];
 
 const PLACEHOLDER =
-  /^(?:x+|\*+|\.+|<.*>|\$\$?\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|replace[_-]?(?:me|with)|change[_-]this|deadbeef|a{8}-b{4}|0123456789abcdef|\*{4}|redacted|dummy|sample|abcdefghijklm|process\.env|os\.environ|xxxx/i;
+  /^(?:x+|\*+|\.+|<.*>|\$\$?\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|replace[_-]?(?:me|with)|change[_-]?this|a{4}b{4}|deadbeef|a{8}-b{4}|0123456789abcdef|\*{4}|redacted|dummy|sample|abcdefghijklm|process\.env|os\.environ|xxxx/i;
 
 /**
  * Built-in filter for rules that match a token format on its own (no capture
@@ -785,6 +788,8 @@ function looksLikeReference(value: string): boolean {
   if (/^\$__(?:env|file|vault)\{|^#(?=.*(?:pass|secret|token|key))[a-z_]+(?:\d[a-z_]+)?#$/i.test(value)) return true;
   // the ways of RFC 7591 and OpenID Connect in which a client proves who it is
   if (/^(?:client_secret_(?:basic|post|jwt)|private_key_jwt)$/.test(value)) return true;
+  // a name that a template or a batch file fills in: `@@DB_PASSWORD@@`, `__DB_PASSWORD__`, `!DB_PASSWORD!`, or a path in JSON
+  if (/^(@{1,2}|__|!)[A-Z]+(?:_[A-Z\d]+)+\1$|^\$\.[A-Za-z_]+(?:\.[A-Za-z_]+)*$/.test(value)) return true;
   // the place of a secret in a store: `forgejo/admin-password`
   if (/^[a-z]+(?:[-_][a-z]+)*(?:\/[a-z]+(?:[-_][a-z]+)*)+$/.test(value) && /(?:password|secret|token|key|credential)s?$/.test(value)) return true;
   // a name under a domain, as Kubernetes labels and session keys have: `example.com/stages/consent/token`

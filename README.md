@@ -666,7 +666,8 @@ the three MySQL clients, `kubectl --from-literal` for a name that contains
 aws_secret_access_key`. It also finds one that is piped in:
 `echo '…' | sudo -S`, or into a command with `--password-stdin` or
 `--with-token`. `gh secret set NAME --body …` and a `.netrc` line in a script
-(`machine … login … password …`) count as well. `api-key-header`
+(`machine … login … password …`) count as well, and so do `WITH PASSWORD '…'` and
+`IDENTIFIED BY '…'` in SQL. `api-key-header`
 finds the value of an `X-API-Key` header. A shell variable (`-p "$PASSWORD"`)
 and `--password-stdin` by itself are not findings. For the short flags (`-p` of the MySQL
 clients, `-a` of `redis-cli`) the name has to be the command itself: at the
