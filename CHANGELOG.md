@@ -165,6 +165,9 @@ release notes can credit its author.
   committed, such as your own file in a folder you chose as `"to"`, or one you had just
   brought back from an old commit. It is now committed first, the run names it, and the
   next run deletes it. In JSON output `keptUncommitted` counts these files.
+- `vefkit archive` also stops while a `git revert` or `git am` is in progress. Its commit
+  ended the revert and left the conflict behind. A dry run now says that the real run
+  would stop.
 - Claude Code pages were missing what you typed while Claude was still working: Claude
   Code saves such a message in another kind of record. It now stands in its place in
   the conversation. So do messages from other sessions, in the form newer versions

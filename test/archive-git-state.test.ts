@@ -43,10 +43,13 @@ function setup(t: TestContext) {
   return { repo, git, archive };
 }
 
-for (const operation of ["merge", "cherry-pick", "rebase"]) {
+for (const operation of ["merge", "cherry-pick", "rebase", "revert", "am"]) {
   test(`archive stops before it copies while a ${operation} is in progress`, (t) => {
     const { repo, git, archive } = setup(t);
-    assert.notEqual(spawnSync("git", [operation, "other"], { cwd: repo }).status, 0);
+    // the commit before the last one on this branch cannot be taken back without a conflict
+    const input = operation === "am" ? git("format-patch", "-1", "--stdout", "other") + "\n" : undefined;
+    const args = { revert: ["--no-edit", "HEAD~1"], am: [] as string[] }[operation] ?? ["other"];
+    assert.notEqual(spawnSync("git", [operation, ...args], { cwd: repo, input }).status, 0);
     const before = git("status", "--porcelain");
     for (const options of [{}, { pull: true }]) {
       assert.throws(() => archive(options), new RegExp(`a git ${operation} is in progress in .*nothing was copied[^]*git ${operation} --abort`));
@@ -54,7 +57,9 @@ for (const operation of ["merge", "cherry-pick", "rebase"]) {
     // still there, for the user to finish
     assert.equal(git("status", "--porcelain"), before);
     assert.ok(!existsSync(path.join(repo, "notes")));
-    assert.equal(archive({ dryRun: true }).status, "dry-run");
+    const dry = archive({ dryRun: true });
+    assert.equal(dry.status, "dry-run");
+    assert.match(dry.lines.join("\n"), new RegExp(`^! A git ${operation} is in progress .*stops until you finish it`, "m"));
     git(operation, "--abort");
     assert.equal(archive().status, "committed");
   });

@@ -382,12 +382,16 @@ function* archiveSteps(
   }
 
   // Before anything is pulled or copied. A failed pull also aborts the rebase it finds, which must be its own.
-  const busy = options.dryRun ? null : git.operationInProgress(config.repo);
+  const busy = git.operationInProgress(config.repo);
   if (busy) {
-    throw new git.GitError(
-      `a git ${busy} is in progress in ${config.repo}; nothing was copied.\n` +
-        `  finish it (git ${busy} --continue) or drop it (git ${busy} --abort), then run vefkit archive again`,
-    );
+    const wayOut = `(git ${busy} --continue) or drop it (git ${busy} --abort)`;
+    if (!options.dryRun) {
+      throw new git.GitError(
+        `a git ${busy} is in progress in ${config.repo}; nothing was copied.\n` +
+          `  finish it ${wayOut}, then run vefkit archive again`,
+      );
+    }
+    report(`! A git ${busy} is in progress in the archive repo. A run without --dry-run stops until you finish it ${wayOut}.`);
   }
 
   // Two runs must not pull, copy, stage or commit in the same repo at once. Dry runs only read.

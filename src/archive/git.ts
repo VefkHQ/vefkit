@@ -137,12 +137,13 @@ export function isRebasing(repo: string): boolean {
   return existsSync(path.join(dir, "rebase-merge")) || existsSync(path.join(dir, "rebase-apply"));
 }
 
-/** What git is in the middle of. A commit would fail (merge, cherry-pick) or end up inside it (rebase). */
-export function operationInProgress(repo: string): "merge" | "cherry-pick" | "rebase" | null {
-  if (isRebasing(repo)) return "rebase";
+/** What git is in the middle of. A commit would fail (merge, cherry-pick), end up inside it (rebase, am) or end it (revert). */
+export function operationInProgress(repo: string): "merge" | "cherry-pick" | "revert" | "rebase" | "am" | null {
   const dir = gitDir(repo);
+  if (isRebasing(repo)) return existsSync(path.join(dir, "rebase-apply", "applying")) ? "am" : "rebase";
   if (existsSync(path.join(dir, "MERGE_HEAD"))) return "merge";
-  return existsSync(path.join(dir, "CHERRY_PICK_HEAD")) ? "cherry-pick" : null;
+  if (existsSync(path.join(dir, "CHERRY_PICK_HEAD"))) return "cherry-pick";
+  return existsSync(path.join(dir, "REVERT_HEAD")) ? "revert" : null;
 }
 
 /** Best-effort `git rebase --abort`, used to restore the repo after a failed pull. */
