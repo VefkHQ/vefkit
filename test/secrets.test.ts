@@ -815,6 +815,41 @@ test("a value encrypted to be committed is not a finding, one that only starts l
   assert.ok(scanText(`password: "ENC(${token})"`).some((f) => f.rule === "github-token"));
 });
 
+test("a setting that names a secret, its store or its place is not a finding", () => {
+  const harmless = [
+    `token_endpoint_auth_method: "client_secret_basic"`,
+    `"token_endpoint_auth_method": "private_key_jwt"`,
+    `secret_key = "$__file{/run/secrets/grafana-key-2}";`,
+    `admin_password = "$__env{GRAFANA_ADMIN_PASSWORD}"`,
+    `JWT_SECRET = "#oauth2jwtsecret#";`,
+    `PASSWORD = "#incomingmailpass#";`,
+    `secret_store = "aws_secrets_manager"`,
+    `remote.password.key = "forgejo/admin-password";`,
+    `client.get({ SecretId: 'production/aurora/credentials' })`,
+    `usernamePassword(credentialsId: 'hub', passwordVariable: 'dockerHubPassword')`,
+    `smtpPasswordHashed = "replace-with-a-real-password"`,
+    `access_token: "github_pat_deadbeef"`,
+    `<assemblyIdentity name="X" publicKeyToken="${"31bf3856" + "ad364e35"}" culture="neutral" />`,
+    `;secret_key = ${"SW2YcwTIb9" + "zpOOhoPsMm"}`,
+    `KEY_GITHUB_TOKEN = "copilot_github_token"`,
+    `const _xeroClientSecretKey = 'system.xero_client_secret';`,
+    `static let tokenExpiryKey = "TailscaleTokenExpiry"`,
+    "sh \"git push https://\\${USERNAME}:\\${PASSWORD}@example.org/a.git\"",
+  ];
+  for (const line of harmless) assert.deepEqual(scanText(line), [], line);
+  const secrets = [
+    `secret_store = "k7Qp2mX9vL4tR8wZ"`,
+    `password = "#kq7Zt2!mPw9#"`,
+    `publicKeyToken = "31bf3856ad364e35a7"`,
+    `secret_key = ${"SW2YcwTIb9" + "zpOOhoPsMn"}`,
+    `adminUserPassword = "MyOtherAdminPassword"`,
+    `password = "qzkvr/wjxpt-nbhgd"`,
+    `SecretId: "k7Qp2mX9vL4tR8wZ"`,
+    `client_secret = "client_secret_k7Qp2mX9vL4t"`,
+  ];
+  for (const line of secrets) assert.equal(scanText(line).length, 1, line);
+});
+
 test("generic-secret reads the ways that program code gives a name its value", () => {
   const value = "kQ7wR2tY9u" + "I4oP6sZx";
   const lines = [

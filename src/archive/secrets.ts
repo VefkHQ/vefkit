@@ -143,7 +143,7 @@ const BARE_WORD = /^(?:password|passwd|passphrase|x-oauth-basic)$/i;
  * `[PASSWORD]`, `<password>` or the end of `<user:password>`. Without a digit, and only with
  * a word for what goes there, because a password can have brackets too.
  */
-const FILL_IN = /^(?=[^\d]*(?:pass|pwd?|secret|token|key))(?:[$#%]{0,2}(?:\{{1,2}[a-z_.]+\}{1,2}|\[[a-z_.-]+\])|<?[a-z_.-]+>)$/i;
+const FILL_IN = /^(?=[^\d]*(?:pass|pwd?|secret|token|key))(?:\\*[$#%]{0,2}(?:\{{1,2}[a-z_.]+\}{1,2}|\[[a-z_.-]+\])|<?[a-z_.-]+>)$/i;
 /** A setting read by name: `config.EXECUTION_API_KEY`. */
 const SETTING_NAME = /^[a-z_]+(?:\.[a-z_]+)*\.(?=[a-z_]*(?:key|token|secret))[a-z_]+$/i;
 
@@ -619,7 +619,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
 ];
 
 const PLACEHOLDER =
-  /^(?:x+|\*+|\.+|<.*>|\$\$?\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|redacted|dummy|sample|abcdefghijklm|process\.env|os\.environ|xxxx/i;
+  /^(?:x+|\*+|\.+|<.*>|\$\$?\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|replace[_-]?(?:me|with)|deadbeef|redacted|dummy|sample|abcdefghijklm|process\.env|os\.environ|xxxx/i;
 
 /**
  * Built-in filter for rules that match a token format on its own (no capture
@@ -651,17 +651,19 @@ function isSuppressed(rule: SecretRule, value: string): boolean {
   return matchesAllowPatterns(value, rule.allow);
 }
 
-/** SHA-256 of the two keys that Microsoft publishes, each the same on every computer. */
-const AZURE_EMULATOR_KEYS_SHA256 = new Set([
+/** SHA-256 of keys that a vendor publishes, each the same on every computer. */
+const PUBLISHED_KEYS_SHA256 = new Set([
   // the devstoreaccount1 account of the storage emulator (Azurite)
   "0011cc25eb4320717494d2703e8cba85743e71b500283c21c8b88147992f9059",
   // https://learn.microsoft.com/en-us/azure/cosmos-db/emulator
   "aa6547439583c3a275d4542a0df6c1ad6a863971be9f2a2220f027cc02aef615",
+  // secret_key in conf/defaults.ini of Grafana
+  "f3c3964ca854e172366f81d8bdb327da487c2f8a15f954b116e28961dd6585c0",
 ]);
 
-/** True for the public key of the storage emulator or the Cosmos DB emulator, which is not a secret. */
-function isAzureEmulatorKey(value: string): boolean {
-  return value.length === 88 && AZURE_EMULATOR_KEYS_SHA256.has(createHash("sha256").update(value).digest("hex"));
+/** True for the public key of an emulator or a value that a product is shipped with, which is not a secret. */
+function isPublishedKey(value: string): boolean {
+  return (value.length === 88 || value.length === 20) && PUBLISHED_KEYS_SHA256.has(createHash("sha256").update(value).digest("hex"));
 }
 
 /** Pairs that documentation uses for HTTP Basic; the first is the example of RFC 7617. */
@@ -763,6 +765,12 @@ function looksLikeReference(value: string): boolean {
   if (/^(?:(?:env|file|op|vault):\/\/|PrivateSettingsRef:)/i.test(value)) return true;
   // the name of a resource, a digest of something, or a string that code puts together (`#{user.token}` in Ruby)
   if (/^(?:urn|arn):|^sha(?:256|384|512):[0-9a-f]{64,128}$|#\{[a-z_][\w.:]{3,}/i.test(value)) return true;
+  // what Grafana reads at the start, `$__file{/run/secrets/db}`, and what a script fills in later: `#jwtsecret#`
+  if (/^\$__(?:env|file|vault)\{|^#(?=.*(?:pass|secret|token|key))[a-z_]+(?:\d[a-z_]+)?#$/i.test(value)) return true;
+  // the ways of RFC 7591 and OpenID Connect in which a client proves who it is
+  if (/^(?:client_secret_(?:basic|post|jwt)|private_key_jwt)$/.test(value)) return true;
+  // the place of a secret in a store: `forgejo/admin-password`
+  if (/^[a-z]+(?:[-_][a-z]+)*(?:\/[a-z]+(?:[-_][a-z]+)*)+$/.test(value) && /(?:password|secret|token|key|credential)s?$/.test(value)) return true;
   // a name under a domain, as Kubernetes labels and session keys have: `example.com/stages/consent/token`
   if (/^(?:[a-z\d-]+\.)+[a-z]{2,}\/[a-z%][a-z_./%-]*$/i.test(value)) return true;
   // a template with named fields and no digit around them: `oauth:{client_id}:access_token:{token}`
@@ -785,7 +793,7 @@ const DIGEST_VALUE = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{128}|[
  * header, of a variable, of a stored secret, or a path to it. As with digests
  * the word must end the name (`secret_name`, not `NAME_SECRET`).
  */
-const POINTER_WORDS = "name|header|label|field|param|path|file|env|var|ref|type|prefix|attr|policy|audience|action|button|tag";
+const POINTER_WORDS = "name|header|label|field|param|path|file|env|var|ref|type|prefix|attr|policy|audience|action|button|tag|store|backend|provider|method|variable";
 const POINTER_NAME = new RegExp(`(?:[_.-](?:${POINTER_WORDS}|${POINTER_WORDS.toUpperCase()})|${POINTER_WORDS.replace(/\b[a-z]/g, (c) => c.toUpperCase())})$`);
 /** Words of letters only, joined by separators: `x-secret-key-name`, `prod/db/primary-credentials`. No digit anywhere. */
 const POINTER_VALUE = /^[./]{0,2}[A-Za-z]+(?:[-_/.:][A-Za-z]+)+$/;
@@ -807,8 +815,10 @@ function looksLikeDigestOrId(match: string, value: string): boolean {
   const name = /^[A-Za-z0-9_.-]*/.exec(match)?.[0] ?? "";
   if (DIGEST_NAME.test(name) && DIGEST_VALUE.test(value)) return true;
   if (POINTER_NAME.test(name) && (POINTER_VALUE.test(value) || isCamelWords(value))) return true;
+  // a strong name in .NET: `publicKeyToken="31bf3856ad364e35"` is the short form of a public key
+  if (/publicKeyToken$/i.test(name) && /^[0-9a-f]{16}$/i.test(value)) return true;
   if (EXISTING_NAME.test(name) && POINTER_VALUE.test(value)) return true;
-  return /(?:_id|Id)$/.test(name) && UUID_VALUE.test(value);
+  return /(?:_id|Id)$/.test(name) && (UUID_VALUE.test(value) || (POINTER_VALUE.test(value) && value.includes("/")));
 }
 
 /** Letters and the separators of identifiers, and no digit. */
@@ -846,6 +856,8 @@ function repeatsName(name: string, value: string): boolean {
   if (inName.length < 2 || inValue.length < 2) return false;
   if (inName.join() === inValue.join()) return true;
   if (!LETTERS_VALUE.test(value)) return hasShortDigitWords(value) && inName.every((word) => inValue.includes(word));
+  // the key under which an app keeps a setting: `KEY_GITHUB_TOKEN = "copilot_github_token"`, `tokenExpiryKey = "AppTokenExpiry"`
+  if (/^_?KEY_|(?:token|secret|password|api_?keys?)[a-z_]*key$/i.test(name) && inValue.filter((word) => inName.includes(word)).length > 1) return true;
   return inName.every((word) => inValue.includes(word)) || inValue.every((word) => inName.includes(word));
 }
 
@@ -1087,7 +1099,7 @@ function scanLines(
       for (const rule of only) {
         for (const m of matchesOf(rule, text, () => (pieces = true))) {
           const secret = m[rule.group ?? 0] ?? m[0];
-          if (rule.group !== undefined && (looksLikePlaceholder(secret) || isAzureEmulatorKey(secret) || ENCRYPTED_VALUE.test(secret))) continue;
+          if (rule.group !== undefined && (looksLikePlaceholder(secret) || isPublishedKey(secret) || ENCRYPTED_VALUE.test(secret))) continue;
           if (rule.accept && !rule.accept(secret, m[0])) continue;
           // only the catch-all rule reads a path or a variable name as "not a secret";
           // a value matched by its own format (an AWS secret key may start with "/") is one

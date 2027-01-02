@@ -85,6 +85,9 @@ release notes can credit its author.
   (`password: …`, `DB_PASSWORD="…"`), no longer only in `DB_PASSWORD=…`.
 - Secret scan: a value that SOPS, hiera-eyaml, Jasypt, Spring Cloud Config, dotenvx or
   Sealed Secrets encrypted to be committed is no longer a finding.
+- Secret scan: fewer false alarms in NixOS, Grafana, Jenkins and OAuth settings
+  (`$__file{…}`, `#jwtsecret#`, `passwordVariable: '…'`, `client_secret_basic`), for
+  the `publicKeyToken` of a .NET assembly and for the key of a stored setting.
 - Secret scan: `env-secret` also reads `setenv X …`, `set -gx X …` and `ENV X …`,
   `command-password` reads `gh secret set X --body …` and `machine … login … password …`,
   and `url-query-secret` the address of a JDBC database.
