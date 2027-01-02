@@ -69,8 +69,6 @@ release notes can credit its author.
 - Secret scan: text inside a JSON string is also read without its escapes, so
   `\"password\": \"…\"` in a session transcript is found (closes #133). First
   written for `.json` and `.jsonl` in #160 by @AmmarJamil23; it now covers every file.
-- `vefkit lint`: `settings/hook-schema` reports a hook whose `onFailure` is
-  neither `"continue"` nor `"block"`.
 - Secret scan: a finding in a `.tar` or `.tar.gz` names the file inside and its
   line there (`in/notes.md line 3`; `member` in JSON), and a clean archive counts
   as scanned. Before, the line was counted over the whole archive (closes #304).

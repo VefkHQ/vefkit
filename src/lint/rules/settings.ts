@@ -31,7 +31,7 @@ const SETTINGS = ["settings"] as const;
 /** Files with a `hooks` object: the settings, and the hooks file of a plugin. */
 const HOOKS = ["settings", "plugin-hooks"] as const;
 const SOURCE = "https://code.claude.com/docs/en/hooks";
-const CHECKED_AT = "2027-01-02";
+const CHECKED_AT = "2026-12-26";
 
 export const HOOK_EVENTS = [
   "SessionStart", "Setup", "InstructionsLoaded", "UserPromptSubmit", "UserPromptExpansion",
@@ -51,9 +51,6 @@ export const HOOK_TYPES: Readonly<Record<string, readonly string[]>> = {
   prompt: ["prompt"],
   agent: ["prompt"],
 };
-
-/** What a hook's `onFailure` may say. */
-const ON_FAILURE: readonly string[] = ["continue", "block"];
 
 type ObjectNode = JsonNode & { type: "object" };
 
@@ -103,12 +100,6 @@ function checkHook(file: LintFile, hook: JsonNode, event: string, out: RuleFindi
         }
       }
     }
-  }
-  // "continue" lets the action go ahead when the hook fails, "block" stops it; anything else says neither
-  const onFailure = member(hook, "onFailure")?.value;
-  if (onFailure && (onFailure.type !== "string" || !ON_FAILURE.includes(onFailure.value))) {
-    const given = onFailure.type === "string" ? `"${redactText(onFailure.value)}"` : describe(onFailure);
-    out.push(at(file, onFailure.start, `"onFailure" must be ${ON_FAILURE.map((v) => `"${v}"`).join(" or ")}, not ${given}`));
   }
   const timeout = member(hook, "timeout")?.value;
   if (timeout && timeout.type !== "number") out.push(at(file, timeout.start, `"timeout" must be a number of seconds, not ${describe(timeout)}`));
