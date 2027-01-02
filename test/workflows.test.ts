@@ -69,21 +69,17 @@ test("the comparison page is short, sourced and linked from the README", () => {
   assert.match(readFileSync("README.md", "utf8"), /\]\(docs\/comparison\.md\)/);
 });
 
-test("every FAQ answer is short and links to a README section that exists", () => {
+test("every FAQ answer is short and links to the details", () => {
   const readme = readFileSync("README.md", "utf8");
   const faq = readme.slice(readme.indexOf("\n## FAQ\n"), readme.indexOf("\n## Roadmap\n"));
   const answers = faq.split(/\n\*\*.+\*\*\n/).slice(1);
   assert.equal(answers.length, 5);
-  const anchors = new Set(
-    [...readme.matchAll(/^#{2,3} (.+)$/gm)].map((m) => m[1]!.toLowerCase().replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-")),
-  );
   for (const answer of answers) {
     // at most three sentences before the pointer to the details
     const sentences = answer.replace(/\s+/g, " ").split(/(?<=[.:]) (?=[A-Z`"])/).filter((s) => !/^See \[|^\[/.test(s.trim()));
     assert.ok(sentences.length <= 4, answer);
-    const links = [...answer.matchAll(/\]\(#([a-z0-9-]+)\)/g)].map((m) => m[1]!);
-    assert.ok(links.length >= 1, answer);
-    for (const link of links) assert.ok(anchors.has(link), `#${link} is not a README heading`);
+    // test/docs-links.test.ts checks that the target exists
+    assert.match(answer, /\]\((?:docs\/[a-z-]+\.md)?(?:#[a-z0-9-]+)?\)/);
   }
   assert.match(faq, /"!\*\.jsonl"/);
 });

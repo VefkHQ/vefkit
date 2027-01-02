@@ -70,8 +70,8 @@ test("gemini preset: GEMINI_CLI_HOME is the parent of .gemini, not the folder it
   assert.equal(parse({ preset: "gemini", to: "g" }).preset, "gemini preset, default folder");
 });
 
-test("the README documents the gemini preset and GEMINI_CLI_HOME", () => {
-  const readme = readFileSync("README.md", "utf8");
+test("docs/sessions.md documents the gemini preset and GEMINI_CLI_HOME", () => {
+  const readme = readFileSync("docs/sessions.md", "utf8");
   assert.match(readme, /"preset": "gemini"/);
   assert.match(readme, /\| `gemini` \| `\$GEMINI_CLI_HOME\/\.gemini\/tmp`/);
 });
@@ -140,14 +140,14 @@ test("a dry run prints the folder the preset resolved, and a missing tool folder
   );
 });
 
-test("the README documents the codex preset and CODEX_HOME", () => {
-  const readme = readFileSync("README.md", "utf8");
+test("docs/sessions.md documents the codex preset and CODEX_HOME", () => {
+  const readme = readFileSync("docs/sessions.md", "utf8");
   assert.match(readme, /"preset": "codex"/);
-  assert.match(readme, /### Source presets[\s\S]*CODEX_HOME/);
+  assert.match(readme, /## Source presets[\s\S]*CODEX_HOME/);
 });
 
-test("the README documents the preset and CLAUDE_CONFIG_DIR", () => {
-  const readme = readFileSync("README.md", "utf8");
+test("docs/sessions.md documents the preset and CLAUDE_CONFIG_DIR", () => {
+  const readme = readFileSync("docs/sessions.md", "utf8");
   assert.match(readme, /"preset": "claude-code"/);
-  assert.match(readme, /### Source presets[\s\S]*CLAUDE_CONFIG_DIR/);
+  assert.match(readme, /## Source presets[\s\S]*CLAUDE_CONFIG_DIR/);
 });
