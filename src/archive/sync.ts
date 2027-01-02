@@ -18,7 +18,8 @@ import { createExcludeMatcher, formatSize, isProtectedPath, type ExcludeMatcher 
 import type { PageJob, ScanJob } from "../scan-pool.js";
 import { scanFile, scanText, SECRET_RULES, type FileScan, type SecretFinding, type SecretRule } from "./secrets.js";
 import type { SessionCoverage } from "./session-coverage.js";
-import { pageJobs, planSessions, type SessionInput } from "./session-plan.js";
+import type { SessionCache } from "./session-cache.js";
+import { pageJobs, pagePath, planSessions, type SessionInput } from "./session-plan.js";
 import type { PageResult } from "./session-render.js";
 
 /** An archive destination passes through a symlink. Not a ConfigError: the CLI maps it to exit code 3. */
@@ -227,10 +228,11 @@ export function planArchive(config: ArchiveConfig, secretRules?: readonly Secret
 export function* planSteps(
   config: ArchiveConfig,
   secretRules?: readonly SecretRule[],
+  cache?: SessionCache,
 ): Generator<{ pages: PageJob<SessionInput>[] }, SourcePlan[], { pages?: Map<SessionInput, PageResult> } | undefined> {
   const plans: SourcePlan[] = [];
   for (const source of config.sources) {
-    const plan = yield* planSource(config, source, secretRules);
+    const plan = yield* planSource(config, source, secretRules, cache);
     if (plan.remove.length && isEmptySource(source.from)) {
       plan.keptForEmptySource = plan.remove.length;
       plan.remove = [];
@@ -257,6 +259,7 @@ function* planSource(
   config: ArchiveConfig,
   source: ArchiveSource,
   secretRules?: readonly SecretRule[],
+  cache?: SessionCache,
 ): Generator<{ pages: PageJob<SessionInput>[] }, SourcePlan, { pages?: Map<SessionInput, PageResult> } | undefined> {
   const matcher = createExcludeMatcher(config.exclude);
   const plan: SourcePlan = {
@@ -353,8 +356,15 @@ function* planSource(
         return !migrated;
       });
     }
-    const done = yield { pages: pageJobs(config, source, inputs) };
-    planSessions(config, plan, destRoot, inputs, listFiles(destRoot), secretRules, done?.pages);
+    const pages = new Map<SessionInput, PageResult>();
+    const jobs = pageJobs(config, source, inputs).filter(({ key, task }) => {
+      const page = cache?.find(source.to, task, path.join(destRoot, pagePath(source.sessionFormat, key.rel)));
+      if (page) pages.set(key, page);
+      return !page;
+    });
+    const done = yield { pages: jobs };
+    for (const [input, page] of done?.pages ?? []) pages.set(input, page);
+    planSessions(config, plan, destRoot, inputs, listFiles(destRoot), secretRules, pages, cache);
     return plan;
   }
 

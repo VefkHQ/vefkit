@@ -7,6 +7,7 @@ import { createExcludeMatcher } from "./exclude.js";
 import * as git from "./git.js";
 import { printablePath } from "../printable.js";
 import { batches, pagesOnThreads, scanOnThreads, type PageJob, type ScanJob, type workerCount } from "../scan-pool.js";
+import { SessionCache } from "./session-cache.js";
 import type { SessionInput } from "./session-plan.js";
 import type { PageResult } from "./session-render.js";
 import { acquireLock } from "./lock.js";
@@ -444,7 +445,9 @@ function* archiveSteps(
         }
       }
     }
-    const plans = yield* planSteps(config, buildSecretRules(options.secrets));
+    const cache = config.sources.some((source) => source.sessions) ? new SessionCache(git.gitDir(config.repo), options.secrets) : undefined;
+    const plans = yield* planSteps(config, buildSecretRules(options.secrets), cache);
+    if (!options.dryRun) cache?.save();
     keepUncommitted(config, plans);
     return yield* archiveRepo(config, options, log, plans, pulled, report);
   } finally {

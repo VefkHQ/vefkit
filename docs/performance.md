@@ -42,15 +42,20 @@ whole command, first run into an empty repository, on the same machine:
 | 50 files, 250 MB    |              32.8 s | 3.3 s |         661 |
 | 10,000 files, 39 MB |               5.7 s | 0.9 s |         153 |
 
-`archive` with session pages reads every session again on each run, because a
-page is compared with what it would be today. That work is spread over the same
-threads. 670 Claude Code sessions, 14 GB, with `"onSecret": "redact"`, measured
-on 2 Jan 2027:
+`archive` with session pages reads the sessions on the same threads, and only
+those that changed since the last run. `vefkit-sessions.json` in the git
+directory of the archive repo says which session file each page was made from; it
+holds paths, sizes, times and checksums, no text. A page is made again when its
+session, the settings, the secret rules, vefkit or Node is another one, or when
+the page in the archive was changed. Delete the file to have all of them made
+again. 680 Claude Code sessions, 14.5 GB, with `"onSecret": "redact"`, measured on
+2 Jan 2027:
 
-| run                      | before (one thread) |    now | peak MB before | peak MB now |
-| ------------------------ | ------------------: | -----: | -------------: | ----------: |
-| first, 750 files written |              32.9 s | 14.7 s |           1070 |        1612 |
-| nothing changed          |              28.8 s |  8.5 s |              - |        1436 |
+| run                        | 0.2.1 (one thread) |    now | peak MB now |
+| -------------------------- | -----------------: | -----: | ----------: |
+| first, 761 files written   |             32.9 s | 14.5 s |        1539 |
+| one session changed        |                  - |  1.2 s |         569 |
+| the same without that file |             28.8 s |  9.2 s |        1384 |
 
 A smaller run, `scan --staged` and standard input stay on one thread. The report
 does not depend on the number of threads, and a thread that fails ends the run

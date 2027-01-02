@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
-import type { ArchiveConfig, ArchiveSource } from "../config.js";
+import type { ArchiveConfig, ArchiveSource, SessionFormat } from "../config.js";
 import { generatedMarkdown } from "./markdown.js";
 import { MAX_SESSION_BYTES, renderIndex, sessionEntry, typedInClaude, type SessionEntry } from "./claude.js";
 import { recordSession, sessionCoverage } from "./session-coverage.js";
@@ -10,6 +10,7 @@ import { typedInCodex } from "./transcripts.js";
 import { maskSecrets, type SecretRule } from "./secrets.js";
 import type { SourcePlan } from "./sync.js";
 import type { PageJob } from "../scan-pool.js";
+import type { SessionCache } from "./session-cache.js";
 
 export interface SessionInput {
   rel: string;
@@ -30,6 +31,13 @@ export function pageJobs(config: ArchiveConfig, source: ArchiveSource, inputs: r
   }));
 }
 
+/** Where the page of a session goes, relative to the folder of its source. */
+export function pagePath(format: SessionFormat | undefined, rel: string): string {
+  return format === "antigravity"
+    ? rel.split("/")[0] + ".session.md"
+    : rel.replace(/\.jsonl?(?:\.zst)?$/, ".session.md");
+}
+
 /** Plan only generated pages and indexes. Never mirror-delete unrelated files. */
 export function planSessions(
   config: ArchiveConfig,
@@ -40,6 +48,7 @@ export function planSessions(
   rules?: readonly SecretRule[],
   /** pages that are already made; one that is missing is made here */
   pages?: Map<SessionInput, PageResult>,
+  cache?: SessionCache,
 ): void {
   const { source } = plan;
   const headers = sessionHeaders(source.sessionFormat);
@@ -89,14 +98,13 @@ export function planSessions(
   const jobs = new Map(pageJobs(config, source, inputs).map(({ key, task }) => [key, task]));
   for (const input of inputs) {
     const { rel } = input;
-    const output = source.sessionFormat === "antigravity"
-      ? rel.split("/")[0] + ".session.md"
-      : rel.replace(/\.jsonl?(?:\.zst)?$/, ".session.md");
+    const output = pagePath(source.sessionFormat, rel);
     try {
       const task = jobs.get(input);
       if (!task) throw new SessionSkip("session exceeds 1 GiB");
       const page = pages?.get(input) ?? renderPage(task, rules);
       pages?.delete(input); // an unchanged page is not kept in memory
+      cache?.keep(source.to, task, page);
       if ("skip" in page) throw new SessionSkip(page.skip, page.line);
       // a page from a thread arrives as a plain Uint8Array
       const content = Buffer.from(page.content.buffer, page.content.byteOffset, page.content.byteLength);

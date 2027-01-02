@@ -165,6 +165,9 @@ release notes can credit its author.
 
 - A run that the secret scan blocks prints the files the way `archive.exclude` and
   `archive.allowSecrets` want them, ready to copy.
+- `vefkit archive` makes the page of a session again only when the session, the
+  settings or the page changed. With 680 sessions (14.5 GB) a run after one more
+  session takes 1.2 s instead of 9.2 s.
 - The secret scan is about a quarter faster on session transcripts: the
   slowest rules look for a cheap part of what they match before the whole pattern
   runs, and a long name is no longer decoded as base64 to the end.
