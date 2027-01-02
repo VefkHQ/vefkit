@@ -61,6 +61,7 @@ function buildSamples(): Record<string, Sample> {
     "webhook-secret": { text: "whs" + "ec_" + rep(MIXED, 32) },
     "cloudflare-token": { text: "cfut_" + rep(MIXED, 40) },
     "npm-token": { text: "npm" + "_" + rep(MIXED, 36) },
+    "linear-key": { text: "lin" + "_api_" + rep(MIXED, 40) },
     "vault-token": { text: "hv" + "s." + rep(MIXED, 24) },
     "tailscale-key": { text: "tskey-" + "auth-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20) },
     "supabase-secret-key": { text: "sb_" + "secret_" + rep(MIXED + "_-", 24) },

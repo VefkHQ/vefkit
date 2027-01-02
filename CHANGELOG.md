@@ -122,6 +122,9 @@ release notes can credit its author.
 - Secret scan: new rule `tailscale-key` detects Tailscale `api`, `auth`,
   `client`, `scim`, and `webhook` keys (`tskey-<type>-<id>-<secret>`)
   (closes #294). By @rajatkolhapure in #308.
+- Secret scan: new rule `linear-key` detects Linear personal API keys
+  (`lin_api_` followed by 40 alphanumeric characters) (closes #310).
+  By @vanshoberoi-dev in #PR.
 
 ### Changed
 

@@ -420,6 +420,15 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://tailscale.com/kb/1277/key-prefixes",
   },
   {
+    // Linear personal API keys. Linear's API docs do not state the format;
+    // gitleaks expects `lin_api_` followed by 40 alphanumeric chars.
+    id: "linear-key",
+    description: "Linear API key",
+    regex: /\blin_api_[A-Za-z0-9]{40}\b/g,
+    previewPrefix: "lin_api_",
+    rotate: "https://linear.app/settings/account/security",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.

@@ -165,6 +165,19 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     match: ["npm" + "_" + rep(MIXED, 36)],
     noMatch: ["npm" + "_" + rep(MIXED, 35), "pypi-" + rep(MIXED, 36), UUID],
   },
+  "linear-key": {
+    match: [
+      "lin" + "_api_" + rep(MIXED, 40),
+      '{"key":"' + "lin" + "_api_" + rep(MIXED, 40) + '"}',
+      "LINEAR_API_KEY=" + "lin" + "_api_" + rep(MIXED, 40),
+      "Key is " + "lin" + "_api_" + rep(MIXED, 40) + ".",
+    ],
+    noMatch: [
+      "lin" + "_api_" + rep(MIXED, 20),
+      "lin_api_key_for_the_local_workspace",
+      UUID,
+    ],
+  },
   "vault-token": {
     match: [
       "hv" + "s." + rep(MIXED, 24),
