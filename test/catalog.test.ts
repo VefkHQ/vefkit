@@ -47,6 +47,22 @@ function setup(t: TestContext) {
   return { root, repo, output, page, write, git, config, log, lines, index };
 }
 
+test("session pages are listed by title, and a value in the title of an old page is masked", async (t) => {
+  const { write, index, page } = setup(t);
+  const session = (title: string, prompt: string) =>
+    `<!-- vefkit:codex-session -->\n# Codex session\n\nUndated\n\n${title && `## Title\n\n    ${title}\n\n`}## User\n\n    ${prompt}\n`;
+  write("archive/notes/p/a.session.md", session("Green fence", "Hello"));
+  write("archive/notes/p/b.session.md", session("", "Paint the [fence]").replaceAll("\n", "\r\n"));
+  write("archive/notes/p/c.session.md", session("", `Use ${token} for it`));
+  write("archive/notes/p/INDEX.md", "<!-- vefkit:codex-index -->\n# Codex sessions\n\n");
+  assert.equal(await index(), 0);
+  for (const [title, file] of [["Green fence", "a.session"], ["Paint the &#91;fence&#93;", "b.session"], ["Codex sessions: p", "INDEX"]]) {
+    assert.ok(page().includes(`[${title}](./notes/p/${file}.md)`), page());
+  }
+  assert.match(page(), /\[Use &#91;REDACTED:github-token&#93; for it\]/);
+  assert.ok(!page().includes(token));
+});
+
 test("index walks targets only, previews counts, and preserves an unchanged page", async (t) => {
   const { repo, output, write, lines, index, page, git } = setup(t);
   assert.ok(commands.includes(indexCommand));
@@ -197,8 +213,8 @@ test("archive --index leaves the per-project session index intact", (t) => {
   assert.equal(runArchive(config, { index: true }, log).status, "committed");
   const project = readFileSync(path.join(repo, "work/design/garden/INDEX.md"), "utf8");
   assert.ok(project.includes("[Plant a tree](./id.session.md)"));
-  assert.ok(page().includes("[Claude Code sessions](./work/design/garden/INDEX.md)"));
-  assert.ok(page().includes("[Claude Code session](./work/design/garden/id.session.md)"));
+  assert.ok(page().includes("[Claude Code sessions: garden](./work/design/garden/INDEX.md)"));
+  assert.ok(page().includes("[Plant a tree](./work/design/garden/id.session.md)"));
   assert.equal(runArchive(config, { index: true }, log).status, "no-changes");
   assert.equal(git("status", "--porcelain"), "");
 });

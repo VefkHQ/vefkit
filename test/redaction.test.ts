@@ -98,6 +98,9 @@ function buildSamples(): Record<string, RuleSample> {
       secret: urlPassword,
     },
     "generic-secret": { line: `const apiKey = "${genericValue}";`, secret: genericValue },
+    "named-secret": { line: `<add key="DbPassword" value="${genericValue}" />`, secret: genericValue },
+    "connection-password": { line: `Server=db;User Id=sa;Password=${genericValue};`, secret: genericValue },
+    "config-secret": { line: `password: ${genericValue}`, secret: genericValue },
     "env-secret": { line: `APP_TOKEN=${genericValue}`, secret: genericValue },
   };
 }
@@ -132,6 +135,9 @@ test("every built-in rule has a redaction sample", () => {
   }
   for (const id of [
     "generic-secret",
+    "config-secret",
+    "named-secret",
+    "connection-password",
     "env-secret",
     "url-credentials",
     "private-key",

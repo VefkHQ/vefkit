@@ -38,14 +38,19 @@ export function* sessionRecords(lines: Iterable<string>): Generator<unknown> {
   }
 }
 
+/** The text of a turn that `SessionPage.images` wrote. */
+export const IMAGES_ONLY = /^\[(?:Image|\d+ images)\]$/;
+
 export type PageHeading =
-  "User" | "Assistant" | "Tool" | "Tool result" | "Command" | "Scheduled task" | "Message from another session";
+  "User" | "Assistant" | "Tool" | "Tool result" | "Command" | "Scheduled task" | "Message from another session" |
+  "Message from a subagent";
 
 /** Only explicitly selected text enters the page, regardless of the input format. */
 export class SessionPage {
   private readonly sections: string[] = [];
   private bytes = 0;
   private date = "";
+  private titleText = "";
 
   constructor(private readonly format: SessionFormat, private readonly maxBytes: number) {}
 
@@ -58,6 +63,11 @@ export class SessionPage {
     if (Number.isFinite(date.getTime())) this.date = date.toISOString();
   }
 
+  /** The name the agent gives the session in its own list; the last one counts. */
+  title(text: string): void {
+    this.titleText = [...text.slice(0, 2000).replace(/\s+/g, " ").trim()].slice(0, 300).join("");
+  }
+
   append(heading: PageHeading, text: string, note = ""): void {
     if (!text.trim() && !note) return;
     // Indented code keeps pasted Markdown, including arbitrary fences, inert.
@@ -68,9 +78,15 @@ export class SessionPage {
     this.sections.push(section);
   }
 
+  /** Says that the person attached images; the images themselves stay out of the page. */
+  images(count: number): void {
+    if (count) this.append("User", count === 1 ? "[Image]" : `[${count} images]`);
+  }
+
   finish(): Buffer {
     if (!this.sections.length) throw new SessionSkip("no supported session content");
-    const page = sessionHeaders(this.format).page + (this.date || "Undated") + "\n\n" + this.sections.join("").trimEnd() + "\n";
+    const page = sessionHeaders(this.format).page + (this.date || "Undated") + "\n\n" +
+      (this.titleText && "## Title\n\n    " + this.titleText + "\n\n") + this.sections.join("").trimEnd() + "\n";
     const output = Buffer.from(page.replaceAll("\0", ""));
     if (output.length > this.maxBytes) throw new SessionSkip("session Markdown exceeds maxFileSize");
     return output;

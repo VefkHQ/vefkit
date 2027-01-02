@@ -384,6 +384,18 @@ test("a page that only loses text the agent wrote is not reported as rewritten",
   assert.equal(rewritten(old, page(["Scheduled task", "weekly\n\nWrite it"], ["Assistant", "Done."], ["Assistant", "Hi"]), typedInClaude), 1);
   assert.equal(rewritten(old, page(["Scheduled task", "weekly\n\nWrite it"], ["Assistant", "Done."], ["User", "Hello"]), typedInClaude), 1);
 
+  // a message that an earlier version left out is no loss; one that changed or moved is
+  assert.equal(rewritten(old, page(["User", "New"], ["Assistant", "Done."], ["User", "More"], ["User", "Hello"], ["Assistant", "Hi"]), typedInClaude), 0);
+  assert.equal(rewritten(old, page(["Assistant", "Done."], ["User", "Hello there"], ["Assistant", "Hi"]), typedInClaude), 1);
+  assert.equal(rewritten(old, page(["User", "Hello"], ["Assistant", "Done."], ["Assistant", "Hi"]), typedInClaude), 1);
+
+  // the line that stands for an image came with a later version
+  const shown = page(["User", "Look"], ["User", "[2 images]"], ["Assistant", "Nice"]);
+  for (const typed of [typedInClaude, typedInCodex]) {
+    assert.equal(rewritten(page(["User", "Look"], ["Assistant", "Nice"]), shown, typed), 0);
+    assert.equal(rewritten(shown, page(["User", "Look"], ["Assistant", "Nice"]), typed), 0);
+  }
+
   const image = page(["User", '<image name=[Image #1] path="/a.png">\n</image>\nWhat is this?'], ["User", "<goal_context>x</goal_context>"], ["Assistant", "A cat"]);
   assert.equal(rewritten(image, page(["User", "What is this?"], ["Assistant", "A cat"]), typedInCodex), 0);
   assert.equal(rewritten(image, page(["User", "What is that?"], ["Assistant", "A cat"]), typedInCodex), 1);

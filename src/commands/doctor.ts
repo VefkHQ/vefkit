@@ -224,7 +224,8 @@ A line that starts with "!" is advice and does not fail the command.`,
     }
     const failed = checks.filter((c) => c.status === "fail").length;
     log("");
-    const attention = checks.filter((c) => c.attention).length;
+    // once one note needs a look, the count is every line marked "!", so that it matches what is on screen
+    const attention = checks.some((c) => c.attention) ? checks.filter((c) => c.status === "note").length : 0;
     if (failed) log(`${failed} problem${failed === 1 ? "" : "s"} found.`);
     // a note that says the remote is not getting the commits is not "all good", and not an error either
     else if (attention) log(`No errors, ${attention} note${attention === 1 ? "" : "s"} to look at.`);

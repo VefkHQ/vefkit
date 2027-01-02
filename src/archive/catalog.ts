@@ -1,10 +1,12 @@
 import { lstatSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ConfigError, type ArchiveConfig } from "../config.js";
+import { ConfigError, type ArchiveConfig, type SessionFormat } from "../config.js";
 import { createExcludeMatcher, isProtectedPath } from "./exclude.js";
 import * as git from "./git.js";
 import { generatedMarkdown, markdownLabel, relativeLink, withoutClosingHashes } from "./markdown.js";
-import { decodeText, scanFile, type SecretFinding, type SecretRule } from "./secrets.js";
+import { sessionTitle } from "./claude.js";
+import { sessionHeaders, sessionNames } from "./session-page.js";
+import { decodeText, maskSecrets, scanFile, type SecretFinding, type SecretRule } from "./secrets.js";
 import { walkSource, type SourcePlan } from "./sync.js";
 
 export const INDEX = "INDEX.md";
@@ -107,12 +109,29 @@ function heading(text: string): string | undefined {
   return undefined;
 }
 
-function title(rel: string, bytes: Buffer): string {
+function title(rel: string, bytes: Buffer, rules?: readonly SecretRule[], decodeDepth?: number): string {
   const { base, name } = path.posix.parse(rel);
   if (/\.jsonl(?:\.|$)/i.test(base)) return base;
   const text = decodeText(bytes);
   if (text === null) return base;
-  return shorten(visible(heading(text) ?? "")) || name;
+  return shorten(visible(generatedTitle(rel, text, rules, decodeDepth) ?? heading(text) ?? "")) || name;
+}
+
+const GENERATED = (Object.keys(sessionNames) as SessionFormat[]).map((format) => ({ ...sessionHeaders(format), name: sessionNames[format] }));
+
+/**
+ * All session pages have the same first heading, and so have the indexes of all
+ * projects. A page whose transcript is gone can hold a value that its source masks
+ * today, so its title is masked before it is shortened.
+ */
+function generatedTitle(rel: string, text: string, rules?: readonly SecretRule[], decodeDepth?: number): string | undefined {
+  if (!text.startsWith("<!-- vefkit:")) return undefined;
+  const lf = text.replaceAll("\r\n", "\n");
+  for (const { page, index, name } of GENERATED) {
+    if (lf.startsWith(page)) return maskSecrets(sessionTitle(lf), rules, decodeDepth).text;
+    if (lf.startsWith(index)) return `${name} sessions: ${path.posix.basename(path.posix.dirname(rel))}`;
+  }
+  return undefined;
 }
 
 /** Characters one title may have on the page. */
@@ -176,7 +195,7 @@ export class ArchiveIndex {
   }
 
   capture = (rel: string, bytes: Buffer): void => {
-    this.pending.set(rel, title(rel, bytes));
+    this.pending.set(rel, title(rel, bytes, this.rules, this.config.decodeDepth));
   };
 
   render(preview = false): IndexPage {
@@ -209,7 +228,7 @@ export class ArchiveIndex {
           const rel = to + "/" + file;
           if (preview && this.pending.has(rel)) return;
           const byName = size > maxFileSize || /\.jsonl(?:\.|$)/i.test(file);
-          add(rel, byName ? path.posix.basename(file) : title(rel, readFileSync(abs)), mtime);
+          add(rel, byName ? path.posix.basename(file) : title(rel, readFileSync(abs), this.rules, this.config.decodeDepth), mtime);
         }, []);
       }
       if (preview) {

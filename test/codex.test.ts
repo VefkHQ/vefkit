@@ -101,7 +101,7 @@ test("text that Codex itself writes as the user stays off the page", () => {
   ], max).toString("utf8");
   assert.ok(!page.includes("hidden"), page);
   assert.deepEqual(page.split("\n").filter(l => l.startsWith("    ")).map(l => l.trim()), [
-    "What is wrong in this picture?", "web_search_call", "image_generation_call",
+    "What is wrong in this picture?", "[Image]", "web_search_call", "image_generation_call",
     "<external_notes>mine</external_notes> and a question", "<image> is the tag to use, right?",
     "Warning: this is my own note", "<codex_internal_context source=\"user_goal\">ship it</codex_internal_context>",
   ]);

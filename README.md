@@ -22,6 +22,7 @@ npm install -g @vefkhq/vefkit
 | Copy session exports and notes into a git repo, with a secret scan first | `npx @vefkhq/vefkit archive --dry-run` ([quickstart](#30-second-quickstart)) |
 | Keep Claude Code sessions as Markdown pages | [guide](docs/guides/keep-claude-code-sessions.md) |
 | Keep Codex sessions as Markdown pages | [guide](docs/guides/keep-codex-sessions.md) |
+| Get a deleted file or an older version back from the archive | [guide](docs/guides/get-a-file-back.md) |
 | Check a folder, or old transcripts, for API keys and tokens | `npx @vefkhq/vefkit scan .` ([guide](docs/guides/scan-ai-transcripts-for-api-keys.md)) |
 | Check `CLAUDE.md`, `AGENTS.md`, skills and `.mcp.json` | `npx @vefkhq/vefkit lint` ([guide](docs/guides/lint-claude-md-and-agents-md.md)) |
 | Find mistakes in a project's `.mcp.json` | [guide](docs/guides/check-mcp-json.md) |
@@ -154,7 +155,7 @@ unchanged on the next run.
   without history use their modification time. New files in `archive --index`
   use the upcoming commit date. Ties are sorted by path.
 - Link text comes from the first Markdown heading or the file name without
-  its extension. A long heading is shortened. Binary files, raw JSONL and files above `maxFileSize` are
+  its extension. A session page is listed by its title or first prompt. A long heading is shortened. Binary files, raw JSONL and files above `maxFileSize` are
   listed by name. Symlinks and protected files are skipped.
 - Both commands scan the generated page for secrets, including titles from
   files in `allowSecrets`. The page must fit within `maxFileSize`. A repeat
@@ -195,7 +196,7 @@ to copy, each checked by a test, are in [`examples/`](examples/).
 | `allowSecrets` | `[]` | Patterns for files that are archived without a secret scan. See below. |
 | `maxFileSize` | `10MB` | Larger files are skipped. |
 | `decodeDepth` | `1` | Levels of base64 the secret scan decodes: `0` is off, `3` is the most. See [the secret scan](#the-secret-scan). |
-| `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). A source folder with no file left in it deletes nothing: the run says so instead. |
+| `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). A source folder with no file left in it deletes nothing: the run says so instead. A file Git has no copy of is committed first and deleted by the next run. |
 
 Unknown keys inside `archive` or a `sources[]` entry are rejected with a
 `did you mean` hint, so a typo like `exlude` cannot silently turn a rule off.
@@ -272,17 +273,20 @@ This example keeps past sessions in the index after the original files disappear
 Run `vefkit archive --dry-run --verbose` to review the plan. Each
 `project/id.jsonl` becomes `sessions/project/id.session.md`. Files directly in
 the source folder work too. Each folder gets an `INDEX.md` with the UTC start,
-first prompt and size in bytes. Sizes use the generated LF form, even when
+title and size in bytes. The title is the name Claude Code shows for the session,
+or the first prompt of a session without one. Sizes use the generated LF form, even when
 Git checks out CRLF files. Unchanged pages keep their modification times.
 
 This mode reads JSONL without a `!*.jsonl` rule. Explicit exclusions still
 apply. It writes only Markdown. It keeps conversation text, tool names and
 result excerpts with an omission count. It shows a slash command as one line under `## Command`, and a
 `!command` the same way. The prompt of a scheduled task and a message from another
-session have their own headings, because nobody typed them there. It skips local
+session or a subagent have their own headings, because nobody typed them there. Of a
+subagent's message, `toolResultLines` lines are kept. It skips local
 command output, background task notices, editor notes, setup messages, injected
 `<system-reminder>` blocks, compaction summaries, reasoning, tool inputs,
-images, subagents and workflow journals.
+the sessions of subagents and workflow journals. Images stay out of the page;
+where you attached one it says `[Image]`.
 
 The secret scan checks the generated pages and indexes before any copy.
 A finding blocks the run and points to the Markdown line. `allowSecrets`
@@ -326,7 +330,8 @@ the run before any files are copied.
 
 A source can name a tool instead of a path (or be added directly with
 `vefkit init --preset claude-code`). vefkit then looks up the tool's
-own session folder on this machine:
+own session folder on this machine. `init` also sets `"mirror": false` then, because
+the tools delete old sessions and the archive should not follow:
 
 ```json
 {
@@ -643,7 +648,7 @@ tokens, PyPI API tokens, crates.io API tokens, Doppler tokens, RubyGems.org API 
 URLs, passwords in `curl -u user:password` commands, `Authorization: Bearer`
 headers, GitLab tokens (access, deploy, runner, job, trigger, feed, agent and the other documented prefixes), Grafana service account and Cloud access policy tokens, DigitalOcean tokens, Sentry auth tokens, age secret keys, Azure Storage account keys in connection strings, Supabase secret keys, Shopify access tokens, HashiCorp Vault tokens, Tailscale keys, Notion tokens, and hard-coded
 `api_key = "…"` and `DB_PASSWORD=…` style assignments. Obvious placeholders (`your_api_key`,
-`<token>`, `xxxx…`) are ignored, and so are vendor sample keys such as
+`<token>`, `xxxx…`) and closed private key blocks without a key in them are ignored, and so are vendor sample keys such as
 `AKIAIOSFODNN7EXAMPLE` (see [Allow patterns](#allow-patterns-and-the-sample-filter)). So are values of such assignments that point
 at a secret instead of being one: a file path, a URL without credentials, a
 `${VAR}` reference or an upper-case variable name such as `ANTHROPIC_API_KEY`.
@@ -660,7 +665,9 @@ the three MySQL clients, `kubectl --from-literal` for a name that contains
 `password`, `secret`, `token` or `api_key`, and `aws configure set
 aws_secret_access_key`. It also finds one that is piped in:
 `echo '…' | sudo -S`, or into a command with `--password-stdin` or
-`--with-token`. `api-key-header`
+`--with-token`. `gh secret set NAME --body …` and a `.netrc` line in a script
+(`machine … login … password …`) count as well, and so do `WITH PASSWORD '…'` and
+`IDENTIFIED BY '…'` in SQL. `api-key-header`
 finds the value of an `X-API-Key` header. A shell variable (`-p "$PASSWORD"`)
 and `--password-stdin` by itself are not findings. For the short flags (`-p` of the MySQL
 clients, `-a` of `redis-cli`) the name has to be the command itself: at the
@@ -670,15 +677,21 @@ start of a line, after `;`, `|`, `&`, a quote, `run:` or `RUN`, with `sudo`,
 
 `generic-secret` leaves out a value that only points at a secret: under a name
 that ends in `name`, `header`, `label`, `field`, `param`, `path`, `file`, `env`,
-`var`, `ref`, `type`, `prefix` or `attr`, a value made of plain words joined by `-`, `_`, `/`, `.` or `:`
-(`SECRET_KEY_HEADER = "x-secret-key-name"`, `secret_name = "prod/db/primary"`).
+`var`, `ref`, `type`, `prefix`, `attr`, `policy`, `audience`, `action`, `button` or `tag`, a value made of
+plain words joined by `-`, `_`, `/`, `.` or `:`, or written as one (`MasterPasswordField`)
+(`SECRET_KEY_HEADER = "x-secret-key-name"`, `secret_name = "prod/db/primary"`). The
+same holds for the `existingSecret` of a Helm chart.
 A value with a digit, or the same value under another name, is still reported.
 It also leaves out a value without digits that repeats its name
 (`changePassword: "label.change-password"`, `refresh_token: "test-refresh-token"`),
 a sentence in a script written without spaces (a Japanese or Thai translation of
 "wrong password"), and the name of a resource or a digest (`arn:…`, `urn:…`,
-`op://…`, `sha256:…`, `example.com/rac/ssh-token`) or a template with named
-fields (`session:{user_id}:token`).
+`op://…`, `sha256:…`, `example.com/rac/ssh-token`), a template with named
+fields (`session:{user_id}:token`), a list of names in capitals
+(`DB_PASSWORD,API_TOKEN`) and what a command prints (`$(</run/secrets/db)`).
+A value that a tool encrypted so that it can be committed is not a finding for these
+rules either: SOPS and hiera-eyaml (`ENC[…]`), Jasypt (`ENC(…)`), Spring Cloud Config
+(`{cipher}…`), dotenvx (`encrypted:…`) and Sealed Secrets.
 `aws-access-key` leaves out the key ID in a presigned S3 link
 (`X-Amz-Credential=…`): every such link carries it, and the ID alone gives no
 access. The link itself works until it expires.
@@ -686,7 +699,23 @@ access. The link itself works until it expires.
 variable of the code around it (`{user}:{config.password}@`) and a user name that
 is its own password on this computer (`postgres:postgres@localhost`).
 
-`env-secret` finds a value without quotes, as in a `.env` file, an `export` or
+`config-secret` finds a value without quotes in YAML, INI or a properties file
+(`password: …`, `client_secret = …`). The value needs 16 characters, a letter and a
+digit, and words with a number are not one. Under a name that ends in `password`,
+`passwd` or `passphrase` 12 characters are enough, with quotes or without.
+
+`named-secret` finds a value that stands apart from its name: `name: DB_PASSWORD`
+with `value: …` next to it or on the line below (a Kubernetes manifest, the
+environment of a container), `<add key="ApiKey" value="…"/>`, `<password>…</password>`,
+`<string name="api_key">…</string>` and the default in `${DB_PASSWORD:-…}`. The value
+needs 12 characters, with a letter and a digit. The hidden fields of a web form (`authenticity_token`) are not findings.
+
+`connection-password` finds `Password=…`, `Pwd=…` and `SharedAccessKey=…` in a
+connection string (`Server=…;User Id=sa;Password=…;`), 8 characters or more, with a
+letter and a digit.
+
+`env-secret` finds a value without quotes, as in a `.env` file, an `export`,
+`setenv DB_PASSWORD …`, `set -gx DB_PASSWORD …`, `ENV DB_PASSWORD …` or
 `docker run -e DB_PASSWORD=…`. The name is in capitals and ends in `_KEY`,
 `APIKEY`, `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PASSPHRASE` or `_PWD`, where
 an ending such as `_PROD`, `_OLD`, `_BASE` or `_2` may follow. The value has 12
@@ -696,9 +725,10 @@ path, a URL, a function call, an example (`abc123…`, `whsec_…` cut short wit
 value is public or only an identifier (`VAPID_PUBLIC_KEY`, `CACHE_KEY`). A
 password made only of letters, or of words and a number, is therefore missed.
 
-`url-query-secret` finds a credential in the query string of an `http(s)` URL
+`url-query-secret` finds a credential in the query string of an `http(s)` or JDBC URL
 (`?api_key=…`, `access_token`, `auth_token`, `client_secret`, `token`,
-`secret`, `password`), 16 characters or more. Other parameter names
+`secret`, `password`), 16 characters or more. The download link that Firebase makes
+for a file (`?alt=media&token=…`) is not one. Other parameter names
 (`page_token`, `code_challenge`, `state`) are not read. `bearer-token` also
 reads the `Token` scheme (`Authorization: Token …`).
 
@@ -791,9 +821,9 @@ numbers. A file in another encoding (Latin-1, for example) is listed with the
 reason `not text`: its readable bytes are still checked, but it does not count
 as scanned. Paths in every report use `/`, on Windows too.
 
-Each line is also checked with invisible characters removed and with JSON, URL
-and HTML escapes decoded once, so a token in a JSON string or a link is still
-found. A token that a terminal or an editor broke over up to four lines is put
+Each line is also checked with invisible characters removed and with JSON, URL,
+HTML and e-mail (`=3D`) escapes decoded once, so a token in a JSON string or a
+link is still found. The codes for terminal colors are removed too. A token that a terminal or an editor broke over up to four lines is put
 together again and reported on its first line; this covers formats with a fixed
 prefix, not passwords or `api_key = "…"` assignments.
 
@@ -814,7 +844,7 @@ covers both:
 {
   "secrets": {
     "disabledRules": ["jwt"],
-    "allowPatterns": ["^ENC\\["],
+    "allowPatterns": ["^SEALED\\["],
     "rules": [
       { "id": "acme-key", "description": "ACME internal key", "pattern": "\\bacme_[a-z0-9]{32}\\b" }
     ]
@@ -848,8 +878,9 @@ Two things drop a finding by its value, and both are counted:
   flags, at most 200 characters each). A finding whose value matches one is
   dropped. The value is the secret itself: the whole token for a token format,
   the quoted value for `api_key = "…"` style rules, and it is cut to its first
-  512 characters before the match. In the example above, `^ENC\[` lets
-  encrypted `ENC[AES256_GCM,…]` values through. A pattern that does not
+  512 characters before the match. In the example above, `^SEALED\[` lets
+  the `SEALED[…]` values of a team's own encryption tool through; the formats of
+  SOPS and similar tools are known already. A pattern that does not
   compile, that is too long or that matches the empty string is a config error
   (exit code `2`) that names the entry. Keep patterns anchored and simple: a wide
   one such as `.` hides every secret in the run, and the length limits bound
@@ -1380,7 +1411,8 @@ vefkit archive --dry-run --format json | jq '.status'
 - `sources` has one entry per configured source, with file counts. `missing`
   is `true` when the source folder does not exist. `keptForEmptySource` is the
   number of archived files that were not deleted because the source folder is
-  empty. Each visited Markdown
+  empty, `keptUncommitted` the number that the next run deletes because Git has no
+  copy of them yet. Each visited Markdown
   source also has a [session coverage](#check-session-coverage) object named
   `coverage`. It contains `candidates`, `withReplies`, `promptOnly`,
   `withoutPrompt`, `skipped`, `skipReasons` (counts by reason), `partial`,

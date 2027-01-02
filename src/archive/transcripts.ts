@@ -1,5 +1,5 @@
 import { closeSync, openSync, readSync } from "node:fs";
-import { isRecord, SessionPage, sessionRecords, SessionSkip } from "./session-page.js";
+import { IMAGES_ONLY, isRecord, SessionPage, sessionRecords, SessionSkip } from "./session-page.js";
 
 // https://antigravity.google/docs/hooks/ documents transcriptPath for all three clients.
 export function renderAntigravity(lines: Iterable<string>, maxBytes: number): Buffer {
@@ -195,7 +195,7 @@ const codexHarnessText = (text: string) => {
 /** The text of a user turn on a page without what Codex wrote; the parts of a message are joined by line breaks. */
 export function typedInCodex(text: string): string {
   const rest = text.split("\n").filter(line => !CODEX_MEDIA_TAG.test(line.trim())).join("\n");
-  return codexHarnessText(rest) ? "" : rest;
+  return codexHarnessText(rest) || IMAGES_ONLY.test(rest.trim()) ? "" : rest;
 }
 
 const CODEX_TOOL_CALLS = new Set([
@@ -223,6 +223,7 @@ export function renderCodex(lines: Iterable<string>, maxBytes: number): Buffer {
         .filter(part => item.role !== "user" || !codexHarnessText(part))
         .join("\n");
       page.append(item.role === "user" ? "User" : "Assistant", text);
+      if (item.role === "user") page.images((item.content as unknown[]).filter(part => isRecord(part) && part.type === "input_image").length);
     } else if (typeof item.type === "string" && CODEX_TOOL_CALLS.has(item.type)) {
       page.append("Tool", typeof item.name === "string" && item.name ? item.name : item.type);
     }

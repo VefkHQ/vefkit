@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { SECRET_RULES, isBinary, scanBuffer, scanFile, redactText, scanText } from "../src/archive/secrets.js";
+import { SECRET_RULES, isBinary, maskSecrets, scanBuffer, scanFile, redactText, scanText } from "../src/archive/secrets.js";
 import { unpack } from "../src/archive/unpack.js";
 import { checkClaudeSettings } from "../src/archive/claude-settings.js";
 import { RULE_SAMPLES, samples } from "./helpers/secret-samples.js";
@@ -255,6 +255,13 @@ test("in a binary file, filler between two words keeps them apart, and UTF-16 an
   assert.deepEqual(rulesIn(Buffer.from([...` ${token} `].join("\0\0\0") + "\0\0\0")), ["github-token"]);
 });
 
+test("megabytes of zeros, as in a disk image, do not end the scan, and a token next to them is found", () => {
+  const token = samples["github-token"]!;
+  const image = Buffer.concat([Buffer.from(`${token} `), Buffer.alloc(12_000_000), Buffer.from(` ${token}`)]);
+  const { findings, unscanned } = scanFile(image, image.length);
+  assert.deepEqual([findings.map((f) => f.rule), unscanned], [["github-token"], "binary"]);
+});
+
 test("one unbroken run of ten million characters does not end the scan", () => {
   const github = samples["github-token"]!;
   const run = MIXED.repeat(560_000);
@@ -468,10 +475,12 @@ test("aws-secret-key: found next to its name in credentials, env and JSON form, 
     `commit ${rep("0123456789abcdef", 40)}`,
     `aws_secret_access_key = <your-secret-key>`,
     `aws_secret_access_key = ${"x".repeat(40)}`,
-    `aws_secret_access_key = ${value}${value}`,
     `AWS_SECRET_ACCESS_KEY=\${AWS_SECRET_ACCESS_KEY}`,
   ];
   for (const line of clean) assert.deepEqual(scanText(line), [], line);
+
+  // twice as long is not an AWS key, whatever else it may be
+  assert.ok(!scanText(`aws_secret_access_key = ${value}${value}`).some((f) => f.rule === "aws-secret-key"));
 
   // a credentials block: both halves are reported, each by its own rule
   const block = ["[default]", `aws_access_key_id = ${samples["aws-access-key"]!}`, `aws_secret_access_key = ${value}`].join("\n");
@@ -705,4 +714,257 @@ test("a place for the value is not a finding, a value in brackets is", () => {
     ["X-API-Key: kTqWzRvB.mNpLsDfGhJxCvBn", "api-key-header"],
     ["Authorization: Bearer abcdefghij.KLMNOPQRSTUV.wxyzabcdef", "bearer-token"],
   ] as const) assert.deepEqual(rules(line), [rule], line);
+});
+
+test("a value in colored terminal output is found, as bytes and as JSON or shell text", () => {
+  const key = "ghp" + "_" + "aB3dE6gH9kQ7wR2tY5uI8oP1sD4fG7hJ0lZx";
+  const value = "kQ7wR2tY9u" + "I4oP6sZx";
+  const cases: [string, string][] = [
+    [`\x1b[1m${key}\x1b[0m`, "github-token"],
+    [`\x1b[31m${key.slice(0, 3)}\x1b[0m${key.slice(3)}`, "github-token"],
+    [`{"text":"\\u001b[38;5;12m${key}\\u001b[0m"}`, "github-token"],
+    [`\\"x\\":\\"\\\\u001b[1m${key}\\\\u001b[0m`, "github-token"],
+    [`echo -e "\\033[1;32m${key}\\033[0m"`, "github-token"],
+    [`\x1b[32mDB_PASSWORD\x1b[0m=\x1b[1m${value}\x1b[0m`, "env-secret"],
+    [`\x1b[36mpassword\x1b[39m: \x1b[32m"${value}"\x1b[39m`, "generic-secret"],
+  ];
+  for (const [text, rule] of cases) assert.deepEqual(scanText(text).map((f) => f.rule), [rule], JSON.stringify(text.replace(key, "…")));
+  assert.deepEqual(scanText("\x1b[1mhello\x1b[0m world, \\e[a-z] and [1m"), []);
+  const start = performance.now();
+  for (const text of ["\\".repeat(1e6), "\x1b[".repeat(5e5), "\x1b[" + "1;".repeat(5e5)]) scanText(text);
+  assert.ok(performance.now() - start < 3000, "linear on a hostile line");
+});
+
+test("every rule finds its value right after an escape", () => {
+  const places: Record<string, string> = {
+    "JSON line break": '{"text":"out\\n@"}',
+    "JSON tab": '{"text":"out\\t@"}',
+    "JSON in JSON": '{"text":"out\\\\n@"}',
+    "code point": '{"text":"out\\u000a@"}',
+    "source code": "'out\\x0a@'",
+    "URL line break": "text=out%0A@",
+    "e-mail": "text=3D@",
+    "HTML line break": "out&#10;@",
+  };
+  for (const [id, sample] of Object.entries(samples)) {
+    if (!SECRET_RULES.some((rule) => rule.id === id) || scanText(sample).length === 0) continue;
+    for (const [name, place] of Object.entries(places)) {
+      const text = place.replace("@", () => sample.replaceAll('"', '\\"'));
+      assert.ok(scanText(text).length > 0, `${id} after: ${name}`);
+    }
+  }
+  // e-mail breaks a long line with "="
+  const key = samples["github-token"]!;
+  assert.deepEqual(scanText(`token ${key.slice(0, 20)}=\n${key.slice(20)}`).map((f) => [f.rule, f.line]), [["github-token", 1]]);
+  // what follows an ordinary escape is no secret by itself
+  assert.deepEqual(scanText('"C:\\new\\table\\readme.md", "a\\nb", mode=3D, 100%0A'), []);
+});
+
+test("a password in a line that a diff removes is found, a compiler flag is left alone", () => {
+  const value = "kQ7wR2tY9u" + "I4oP6sZx";
+  for (const text of [`-DB_PASSWORD=${value}`, `+DB_PASSWORD=${value}`, `{"diff":"@@ -1 +1 @@\\n-DB_PASSWORD=${value}\\n+DB_PASSWORD="}`]) {
+    assert.deepEqual(scanText(text).map((f) => f.rule), ["env-secret"], text.replace(value, "…"));
+  }
+  assert.deepEqual(scanText(`cmake -DCACHE_KEY=${value}`), []);
+});
+
+test("named-secret: a value on the line after its name is found on its own line", () => {
+  const value = "kQ7wR2tY9u" + "I4oP6sZx";
+  const found = (text: string) => scanText(text).map((f) => [f.rule, f.line]);
+  for (const text of [
+    `env:\n  - name: DB_PASSWORD\n    value: ${value}\n`,
+    `env:\r\n  - name: API_TOKEN\r\n    value: "${value}"\r\n`,
+    `{\n"name": "STRIPE_SECRET_KEY_PROD",\n"value": "${value}"\n}`,
+    `  11\u2192env:\n  12\u2192  - name: DB_PASSWORD\n  13\u2192    value: ${value}`,
+    ` env:\n+  - name: DB_PASSWORD\n+    value: ${value}`,
+  ]) assert.deepEqual(found(text), [["named-secret", 3]], text.replace(value, "…"));
+  const pair = `env:\n  - name: DB_PASSWORD\n    value: ${value}`;
+  assert.deepEqual(found(`${pair} # vefkit-allow`), []);
+  // two pairs: each value belongs to the name right above it
+  assert.deepEqual(found(`${pair}\n  - name: BUILD_ID\n    value: ${value}`), [["named-secret", 3]]);
+  const masked = maskSecrets(pair);
+  assert.equal(masked.text, "env:\n  - name: DB_PASSWORD\n    value: [REDACTED:named-secret]");
+  assert.deepEqual(masked.masked, { "named-secret": 1 });
+});
+
+test("many long lines without a break are read in linear time", () => {
+  const start = performance.now();
+  assert.deepEqual(scanText(`{"data":"${"9f8e7d6c5b4a".repeat(75)}"}\n`.repeat(20_000)), []);
+  assert.ok(performance.now() - start < 3000);
+});
+
+test("a value encrypted to be committed is not a finding, one that only starts like it is", () => {
+  const cipher = "aB3dE5gH7jK9mN1pQ+r/St0u".repeat(40);
+  const values = [
+    `ENC[AES256_GCM,data:${cipher.slice(0, 24)},iv:${cipher.slice(0, 43)}=,tag:${cipher.slice(0, 22)}==,type:str]`,
+    `ENC[PKCS7,MII${cipher.slice(0, 300)}]`,
+    `ENC(${cipher.slice(0, 43)}=)`,
+    `{cipher}${"9f8e7d6c5b4a".repeat(8)}`,
+    `{cipher}{key:prod-1}${cipher.slice(0, 120)}`,
+    `encrypted:B${cipher.slice(0, 160)}`,
+    `AgB${cipher.slice(0, 700)}`,
+  ];
+  const lines = (value: string) => [`password: "${value}"`, `  password: ${value}`, `DB_PASSWORD=${value}`, `DB_PASSWORD='${value}'`, `{"api_key": "${value}"}`];
+  for (const value of values) {
+    for (const line of lines(value)) assert.deepEqual(scanText(line), [], line.slice(0, 60));
+  }
+  const near = ["encrypted:", "AgB", "{cipher}", "ENC(", "ENC["].map((start) => `${start}${cipher.slice(0, 20)}`);
+  for (const value of near) assert.equal(scanText(`password = "${value}"`).length, 1, value.slice(0, 10));
+  // a token in its own format is found wherever it stands
+  const token = "ghp_" + "aB3dE5gH7jK9mN1pQ2rS4tU6vW8xY0zA1bC3";
+  assert.ok(scanText(`password: "ENC(${token})"`).some((f) => f.rule === "github-token"));
+});
+
+test("a setting that names a secret, its store or its place is not a finding", () => {
+  const harmless = [
+    `token_endpoint_auth_method: "client_secret_basic"`,
+    `"token_endpoint_auth_method": "private_key_jwt"`,
+    `secret_key = "$__file{/run/secrets/grafana-key-2}";`,
+    `admin_password = "$__env{GRAFANA_ADMIN_PASSWORD}"`,
+    `JWT_SECRET = "#oauth2jwtsecret#";`,
+    `PASSWORD = "#incomingmailpass#";`,
+    `secret_store = "aws_secrets_manager"`,
+    `remote.password.key = "forgejo/admin-password";`,
+    `client.get({ SecretId: 'production/aurora/credentials' })`,
+    `usernamePassword(credentialsId: 'hub', passwordVariable: 'dockerHubPassword')`,
+    `smtpPasswordHashed = "replace-with-a-real-password"`,
+    `access_token: "github_pat_deadbeef"`,
+    `"password": "@@MYSQL_PASSWORD@@",`,
+    `"token": "__APP_WIFI_TOKEN_2__",`,
+    "set URL=postgres://app:!POSTGRES_PASSWORD!@db.internal:5432/app",
+    `"nextTokenJsonPath": "$.ContinuationToken",`,
+    `"SECRET": "aaaabbbbccccddddeeeeffff00001111",`,
+    "CREATE USER app WITH PASSWORD '$1'",
+    "CREATE USER app WITH PASSWORD '{db_password_2}'",
+    "CREATE USER app IDENTIFIED BY '${DB_PASSWORD_2}'",
+    "ALTER USER app WITH PASSWORD 'your_password_2'",
+    "GRANT ALL ON app.* TO app IDENTIFIED BY '%s'",
+    "the user logs in with password 'correcthorse' and is then identified by 'session'",
+    `'secret_id' => 'AKID${"*".repeat(30)}xx42',`,
+    `SECRET_KEY="change_this_to_a_secure_random_string"`,
+    `SERVER_TOKEN="aaaaaaaa-bbbb-cccc-dddd-eeeeeeffffff"`,
+    `ecs_secrets_sidecar_image = "amazon/aws-cli:latest"`,
+    `<assemblyIdentity name="X" publicKeyToken="${"31bf3856" + "ad364e35"}" culture="neutral" />`,
+    `;secret_key = ${"SW2YcwTIb9" + "zpOOhoPsMm"}`,
+    `KEY_GITHUB_TOKEN = "copilot_github_token"`,
+    `const _xeroClientSecretKey = 'system.xero_client_secret';`,
+    `static let tokenExpiryKey = "TailscaleTokenExpiry"`,
+    "sh \"git push https://\\${USERNAME}:\\${PASSWORD}@example.org/a.git\"",
+  ];
+  for (const line of harmless) assert.deepEqual(scanText(line), [], line);
+  const secrets = [
+    `secret_store = "k7Qp2mX9vL4tR8wZ"`,
+    `password = "!kq7Zt2mPw9LrXv4B!"`,
+    `password = "@@Kq7Zt2mPw9LrXv@@"`,
+    `password = "#kq7Zt2!mPw9#"`,
+    `publicKeyToken = "31bf3856ad364e35a7"`,
+    `secret_key = ${"SW2YcwTIb9" + "zpOOhoPsMn"}`,
+    `adminUserPassword = "MyOtherAdminPassword"`,
+    `password = "qzkvr/wjxpt-nbhgd"`,
+    `SecretId: "k7Qp2mX9vL4tR8wZ"`,
+    `client_secret = "client_secret_k7Qp2mX9vL4t"`,
+  ];
+  for (const line of secrets) assert.equal(scanText(line).length, 1, line);
+});
+
+test("a closed key block without a key in it is a sample, every other key block is a finding", () => {
+  for (const kind of ["", "RSA ", "ENCRYPTED ", "OPENSSH "]) {
+    const begin = `-----BEGIN ${kind}PRIVATE KEY-----`;
+    const end = `-----END ${kind}PRIVATE KEY-----`;
+    const samples = [
+      `${begin}\n...\n${end}`,
+      `  ## key: |\n  ##   ${begin}\n  ##   ...\n  ##   ${end}`,
+      `${begin}\r\nMIIEpAIBAAKC...\r\n${end}`,
+      `"key": "${begin}\\n<your key>\\n${end}\\n"`,
+      `${begin}${end}`,
+    ];
+    for (const text of samples) assert.deepEqual(scanText(text), [], text);
+    // an Ed25519 key is the shortest one, 64 characters
+    const body = "MC4CAQAwBQYDK2VwBCIEI" + "aB3dE5gH7jK9mN1pQ2rS4tU6vW8xY0zA1bC3dE5fG7h";
+    const keys = [
+      `${begin}\n${body}\n${end}`,
+      `${begin}\n${body.slice(0, 32)}\n${body.slice(32)}\n${end}`,
+      `"key": "${begin}\\n${body}\\n${end}\\n"`,
+      `"${begin}\\n" +\n  "${body}\\n" +\n  "${end}"`,
+      // cut off, or not closed before the next one
+      begin,
+      `${begin}\n...`,
+      `${begin}\n${body.slice(0, 20)}`,
+    ];
+    for (const text of keys) assert.deepEqual(scanText(text).map((f) => f.rule), ["private-key"], text);
+    assert.deepEqual(scanText(`${begin}\n${begin}\n${body}\n${end}`).map((f) => f.line), [1, 2]);
+  }
+  const started = performance.now();
+  const begin = "-----BEGIN " + "PRIVATE KEY-----";
+  scanText(begin.repeat(20_000));
+  scanText(`${begin}\n${"...\n".repeat(50)}`.repeat(2_000));
+  scanText(begin + ("\n" + ".".repeat(50_000)).repeat(20));
+  assert.ok(performance.now() - started < 3_000);
+});
+
+test("a value set through an index, a call or as the default of a variable is found", () => {
+  const value = "kq7Zt2mPw9" + "LrXv4Bn8Yc3";
+  const found = [
+    `const secret = process.env.JWT_SECRET || "${value}";`,
+    `const secret = process.env["JWT_SECRET"] ?? '${value}';`,
+    `SECRET = os.getenv("JWT_SECRET", "${value}")`,
+    `SECRET = os.getenv("JWT_SECRET") or "${value}"`,
+    `key = os.environ.get('API_KEY', '${value}')`,
+    `ENV.fetch("SECRET_KEY_BASE", "${value}")`,
+    `'key' => env('APP_SECRET', '${value}'),`,
+    `os.environ["SOME_API_KEY"] = "${value}"`,
+    `$config['db_password'] = '${value}';`,
+    `defaults[:api_key] = "${value}"`,
+  ];
+  for (const line of found) assert.deepEqual(scanText(line).map((f) => f.rule), ["generic-secret"], line);
+  const pair = `{\n  "name": "Authorization",\n  "value": "${"Bearer " + value}"\n},`;
+  assert.deepEqual(scanText(pair).map((f) => [f.rule, f.line]), [["bearer-token", 3]]);
+
+  const harmless = [
+    `const secret = process.env.JWT_SECRET || "dev-secret-change-in-production";`,
+    `const secret = process.env.JWT_SECRET || process.env.OLD_JWT_SECRET_2_VALUE;`,
+    `const name = tokenName || "x-session-token-header";`,
+    `if (token || "abcdefgh".length === 16) return "session-2026-01-02";`,
+    `if (config["token"] == "${value}") return;`,
+    `key = os.getenv("API_KEY", "")`,
+    `key = os.getenv("API_KEY", "your-api-key-123456")`,
+    `password = input.password or input["password_2_confirmation"]`,
+    `secrets[name] = "projects/12345/secrets/app/versions/7"`,
+    `headers["X-Token-Type"] = "application/vnd.api+json"`,
+    `schema["password"] = "string, 12 characters or 16"`,
+    `translate("password", "Passwort_Eingabe_Feld")`,
+  ];
+  for (const line of harmless) assert.deepEqual(scanText(line), [], line);
+
+  const started = performance.now();
+  for (const start of ["token", "token)", "Authorization,", 'Authorization", "value"', "${A_TOKEN:", "getenv('"]) scanText(start + " ".repeat(300_000));
+  for (const unit of ["token || ", "${A_SECRET:", "env('TOKEN',", 'Authorization", ']) scanText(unit.repeat(30_000));
+  assert.ok(performance.now() - started < 3_000);
+});
+
+test("the ARN of a stored secret is not a finding, a secret next to it is", () => {
+  const arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:app/llm/key-" + "AbC1dE";
+  for (const line of [`x_secret_arn = "${arn}"`, `X_SECRET_ARN=${arn}`, `Resource: ${arn}`, `Resource: !Sub arn:aws:secretsmanager:${"$"}{AWS::Region}:${"$"}{AWS::AccountId}:secret:app/db-AbC1dE`, `valueFrom: ${arn}:password::`, `"Resource": "arn:aws:secretsmanager:*:*:secret:prod/db-AbC1dE"`]) {
+    assert.deepEqual(scanText(line), [], line);
+  }
+  assert.equal(scanText(`arn: ${arn}\nsecret: ${"kq7Zt2mPw9" + "LrXv4B"}`).length, 1);
+  assert.equal(scanText(`app:secret:${"kq7Zt2mPw9" + "LrXv4B"}`).length, 1);
+});
+
+test("generic-secret reads the ways that program code gives a name its value", () => {
+  const value = "kQ7wR2tY9u" + "I4oP6sZx";
+  const lines = [
+    `token := "${value}"`, `'password' => '${value}',`, `:api_key => "${value}"`, `let secret: &str = "${value}";`,
+    `let token: String = "${value}"`, `private apiKey: string = '${value}';`, `password: Optional = "${value}"`,
+    `define('DB_PASSWORD', '${value}');`, `define( "AUTH_SECRET" , "${value}" );`,
+  ];
+  for (const line of lines) assert.deepEqual(scanText(line).map((f) => f.rule), ["generic-secret"], line.replace(value, "…"));
+  // names and labels that real projects keep in constants
+  const names = [
+    `TOKEN_HEADER: &str = "x-custom-session-token-header"`, `TOKEN_COST: Final = "gen_ai.usage.total_cost"`,
+    `USER_KEY_TOKEN: Final = "a2a_user_identifier_hash"`, `TOKEN_EXPIRES_AT: &str = "2999-01-01T00:00:00Z"`,
+    `'keystoresecret' => 'key_store_secret_name',`, `GetTokenUsage => "account/usage/read_all"`,
+    `['password', '${value}']`, `label(token, "${value}")`,
+  ];
+  for (const line of names) assert.deepEqual(scanText(line), [], line.replace(value, "…"));
 });

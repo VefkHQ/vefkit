@@ -63,14 +63,14 @@ function* messages(page: Buffer, typed: TypedText) {
   }
 }
 
-/** Compaction can remove early turns even as a file grows. Compare the old
- * conversation against the new prefix without storing a second message list. */
+/** Compaction can remove early turns even as a file grows. Every old message has to
+ * be on the new page, in the same order. A new one between them is no loss: a later
+ * version can read more of the same transcript. No second message list is stored. */
 export function recordSession(
   coverage: SessionCoverage, rel: string, page: Buffer, previous?: Buffer, typed: TypedText = (text) => text,
 ): void {
   const prior = previous && messages(previous, typed);
-  let comparing = !!prior;
-  let changed = false;
+  let old = prior?.next();
   let prompt = false;
   let reply = false;
   let partial = false;
@@ -79,18 +79,13 @@ export function recordSession(
     if (!message) continue;
     if (user) prompt = true;
     else if (prompt && !omittedRequest) reply = true;
-    const now = prior && comparing ? compared({ user, message }, typed) : "";
-    if (prior && now) {
-      const old = prior.next();
-      if (old.done) comparing = false;
-      else if (old.value.message !== now || old.value.omittedRequest !== omittedRequest) {
-        changed = true;
-        comparing = false;
-      }
+    if (prior && old && !old.done) {
+      const now = compared({ user, message }, typed);
+      if (now && old.value.message === now && old.value.omittedRequest === omittedRequest) old = prior.next();
     }
-    if (reply && partial && !comparing) break;
+    if (reply && partial && (!old || old.done)) break;
   }
-  if (changed || (prior && comparing && !prior.next().done)) coverage.rewritten.push(rel);
+  if (old && !old.done) coverage.rewritten.push(rel);
   if (partial) coverage.partial++;
   if (reply) coverage.withReplies++;
   else if (prompt) coverage.promptOnly++;

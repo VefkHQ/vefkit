@@ -62,6 +62,11 @@ test("a finding names the file in a .tar and a .tar.gz, and its line there", () 
   }
 });
 
+test("megabytes of zeros after the files do not end the scan", () => {
+  const made = Buffer.concat([tar({ name: "in/a.txt", data: LONG }), Buffer.alloc(12_000_000)]);
+  assert.deepEqual(scanFile(made, made.length).findings.map((f) => [f.rule, f.member, f.line]), [["github-token", "in/a.txt", 200]]);
+});
+
 test("a clean archive counts as scanned, one with only pictures or folders as binary", () => {
   const picture = { name: "a.png", data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]) };
   assert.deepEqual(scanFile(tar({ name: "a.txt", data: "hello" }, picture), LIMIT), { findings: [], suppressed: 0, unscanned: null });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -53,6 +53,16 @@ test("a source without any file deletes nothing, one with a file left does", (t)
   assert.doesNotMatch(archive().out, /is empty/);
 });
 
+test("a run says that session pages leave with their transcripts, and how to keep them", (t) => {
+  const { src, archive } = setup(t, { sessions: "markdown" });
+  const row = JSON.stringify({ type: "user", message: { role: "user", content: "Rename the file" } });
+  for (const name of ["a.jsonl", "b.jsonl"]) writeFileSync(path.join(src, "sub", name), row);
+  assert.doesNotMatch(archive().out, /transcript/);
+  rmSync(path.join(src, "sub/a.jsonl"));
+  assert.match(archive().out, /^! 1 session page in notes\/ has no transcript any more, so mirror mode deletes it\. .*"mirror": false/m);
+  assert.doesNotMatch(archive().out, /transcript/);
+});
+
 test("session pages stay when the session folder is empty", (t) => {
   const { repo, src, archive } = setup(t, { sessions: "markdown" });
   const row = (type: string, text: string) => JSON.stringify({ type, timestamp: "2026-12-01T10:00:00Z", message: { role: type, content: text } });
@@ -84,4 +94,47 @@ test("a source that is a symlink is not called missing", { skip: process.platfor
   symlinkSync(src, link);
   symlinkSync(path.join(root, "nowhere"), broken);
   assert.throws(() => archive([{ from: link, to: "a" }, { from: broken, to: "b" }]), /link is a symlink, which is never followed: name the folder it points to\n.*broken is a symlink to a folder that does not exist/);
+});
+
+test("mirror mode commits a file Git has no copy of before it deletes it", (t) => {
+  const { repo, src, archive } = setup(t);
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });
+  const put = (file: string, text: string) => {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  };
+  put(path.join(src, "a.md"), "a");
+  put(path.join(src, "swap"), "a file now");
+  const own = path.join(repo, "notes/own/plan.md");
+  put(own, "mine");
+  put(path.join(repo, "notes/.env"), "A=1");
+  put(path.join(repo, "notes/node_modules/x/index.js"), "left out");
+  put(path.join(repo, "notes/swap/old.md"), "in the way");
+  put(path.join(repo, "notes/skip.log"), "ignored");
+  put(path.join(repo, ".gitignore"), "*.log\n");
+
+  const config = parseArchiveConfig({ sources: [{ from: src, to: "notes" }] }, repo, src, {});
+  const planned = runArchive(config, { dryRun: true }, () => {});
+  assert.deepEqual(planned.plans[0]!.keptUncommitted, ["notes/own/plan.md"]);
+  const dry = archiveReport(planned);
+  assert.equal(dry.sources[0]!.keptUncommitted, 1);
+
+  const first = archive();
+  assert.match(first.out, /1 file in notes\/ is not in the source and not in Git\. This run commits it, the next one deletes it\./);
+  assert.match(first.out, /^ {4}! notes\/own\/plan\.md$/m);
+  assert.ok(existsSync(own));
+  // never committed, and no reason to keep: the same as before
+  assert.equal(git("ls-files", "notes"), "notes/a.md\nnotes/own/plan.md\nnotes/swap\n");
+
+  const second = archive();
+  assert.equal(second.status, "committed");
+  assert.doesNotMatch(second.out, /not in Git/);
+  assert.ok(!existsSync(own));
+  assert.equal(git("show", "HEAD~1:notes/own/plan.md"), "mine");
+  assert.equal(archive().status, "no-changes");
+
+  // brought back into the archive folder by hand, the way the guide advises against
+  git("restore", "--source=HEAD~1", "--", "notes/own/plan.md");
+  assert.match(archive().out, /To keep the file, move it into the source/);
+  assert.ok(existsSync(own));
 });

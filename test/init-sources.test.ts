@@ -134,6 +134,9 @@ test("init --preset writes preset sources in command-line order", async () => {
   ]);
   assert.ok(lines.some((l) => l.includes("preset:claude-code → claude-code/")));
   assert.ok(lines.some((l) => l.includes("preset:codex → codex/")));
+  // the tools delete old sessions themselves, and the archive must not follow
+  assert.equal(JSON.parse(readFileSync(configFile(repo), "utf8")).archive.mirror, false);
+  assert.ok(lines.some((l) => l.includes('"mirror": false keeps')));
 });
 
 test("init --preset rejects unknown presets and duplicate to names", async () => {

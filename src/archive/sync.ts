@@ -54,6 +54,8 @@ export interface SourcePlan {
   renamed?: string[];
   /** files mirror mode left alone because the source has no file at all */
   keptForEmptySource?: number;
+  /** files mirror mode left for one more run because git has no copy of them, relative to the repo */
+  keptUncommitted?: string[];
   unchanged: number;
   skipped: SkippedEntry[];
   /** new and changed session pages with masked values (`onSecret: "redact"`), and how many each rule found */

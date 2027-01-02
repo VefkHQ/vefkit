@@ -184,9 +184,11 @@ Options:
       }
     }
     const sources = sourcesFromInputs(inputs, cwd, home);
+    // The tools delete old sessions themselves. With mirror on, the archive would follow.
+    const keepsDeleted = sources.some((source) => "preset" in source);
     const config = {
       $schema: CONFIG_SCHEMA_URL,
-      archive: sources.length ? { ...STARTER_CONFIG.archive, sources } : STARTER_CONFIG.archive,
+      archive: sources.length ? { ...STARTER_CONFIG.archive, sources, ...(keepsDeleted && { mirror: false }) } : STARTER_CONFIG.archive,
     };
 
     const file = path.join(cwd, CONFIG_FILENAMES[0]);
@@ -198,6 +200,7 @@ Options:
         const label = "preset" in source ? `preset:${source.preset}` : source.from;
         log(`    ${label} → ${source.to}/`);
       }
+      if (keepsDeleted) log(`  "mirror": false keeps archived pages after the tool deletes its old sessions`);
       log(`  next: vefkit archive --dry-run`);
     } else {
       log(`  edit "archive.sources", then run: vefkit archive --dry-run`);
