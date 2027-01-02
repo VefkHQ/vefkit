@@ -165,6 +165,21 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     match: ["npm" + "_" + rep(MIXED, 36)],
     noMatch: ["npm" + "_" + rep(MIXED, 35), "pypi-" + rep(MIXED, 36), UUID],
   },
+  "databricks-token": {
+    match: [
+      "da" + "pi" + rep("0123456789abcdef", 32),
+      "da" + "pi" + rep("0123456789abcdef", 32) + "-2",
+      '{"token":"' + "da" + "pi" + rep("0123456789abcdef", 32) + '"}',
+      "DATABRICKS_TOKEN=" + "da" + "pi" + rep("0123456789abcdef", 32),
+      "Token is " + "da" + "pi" + rep("0123456789abcdef", 32) + ".",
+    ],
+    noMatch: [
+      "da" + "pi" + rep("0123456789abcdef", 31),
+      "da" + "pi" + rep("0123456789abcdef", 33),
+      "x" + "da" + "pi" + rep("0123456789abcdef", 32),
+      UUID,
+    ],
+  },
   "vault-token": {
     match: [
       "hv" + "s." + rep(MIXED, 24),

@@ -437,6 +437,15 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://tailscale.com/kb/1277/key-prefixes",
   },
   {
+    // Databricks personal access tokens. Docs do not state the format;
+    // gitleaks expects `dapi`, 32 lowercase hex chars, and an optional `-<digit>`.
+    id: "databricks-token",
+    description: "Databricks access token",
+    regex: /\bdapi[0-9a-f]{32}(?:-\d)?\b/g,
+    previewPrefix: "dapi",
+    rotate: "https://docs.databricks.com/aws/en/dev-tools/auth/pat#revoke-a-personal-access-token",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.
