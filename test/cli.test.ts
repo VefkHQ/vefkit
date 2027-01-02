@@ -81,6 +81,18 @@ test("a close typo in a long option prints the suggestion before the usage and e
   assert.match(errors[2]!, /^\nUsage: vefkit scan/);
 });
 
+test("a usage error stays short: the message, the usage line and where the options are", async () => {
+  for (const command of commands.filter((c) => c.name !== "completion")) {
+    errors.length = 0;
+    assert.equal(await main([command.name, "--zzzzzzzzzz"]), 2);
+    assert.equal(errors[0], `vefkit ${command.name}: Unknown option '--zzzzzzzzzz'`);
+    const lines = errors.join("\n").split("\n");
+    assert.ok(lines.length <= 6, lines.join("\n"));
+    assert.ok(lines.some((line) => line.startsWith(`Usage: vefkit ${command.name}`)));
+    assert.equal(lines.at(-1), `For the options, run: vefkit ${command.name} --help`);
+  }
+});
+
 test("a close typo in a long option works for another command and suggests --help too", async () => {
   assert.equal(await main(["archive", "--dryrun", "."]), 2);
   assert.equal(errors[1], 'Did you mean "--dry-run"?');
@@ -124,11 +136,10 @@ test("an unknown command exits 2 and says so on stderr", async () => {
   assert.deepEqual(output, []);
 });
 
-test("an unknown flag exits 2 and prints that command's usage", async () => {
-  const archive = commands.find((c) => c.name === "archive")!;
+test("an unknown flag exits 2 and prints that command's usage line", async () => {
   assert.equal(await main(["archive", "--no-such-flag"]), 2);
   assert.match(errors[0]!, /^vefkit archive: .*--no-such-flag/);
-  assert.equal(errors[1], `\n${archive.usage}`);
+  assert.equal(errors[1], "\nUsage: vefkit archive [options]\n\nFor the options, run: vefkit archive --help");
 });
 
 test("a missing config file exits 2, and an archive repo that is not a git repository exits 3", async () => {

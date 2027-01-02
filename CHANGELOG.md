@@ -115,6 +115,8 @@ release notes can credit its author.
 
 - `vefkit archive` says next to each file why it could not be fully checked for
   secrets, instead of one list of all possible reasons.
+- A mistyped option prints the message, the usage line and a pointer to `--help`.
+  The whole help used to follow and push the message off the screen.
 - `vefkit archive` reads sessions on up to four threads when there are 8 MB or more.
   A run over 670 Claude Code sessions (14 GB) without changes went from 29 s to 8.5 s.
 - The secret scan is faster. Lines that match no rule cost less, and

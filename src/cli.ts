@@ -66,10 +66,15 @@ export async function main(argv: string[]): Promise<number> {
   } catch (err) {
     const e = err as Error & { code?: string };
     const usage = e instanceof ConfigError || e.code?.startsWith("ERR_PARSE_ARGS");
-    console.error(redactText(`vefkit ${name}: ${String(e.message)}`));
+    // Node adds advice about arguments that start with "-", with a quote left open
+    const message = String(e.message).replace(/\. To specify a positional argument starting with a '-'[^]*$/, "");
+    console.error(redactText(`vefkit ${name}: ${message}`));
     const hint = e.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? optionHint(String(e.message), command) : undefined;
     if (hint) console.error(redactText(hint));
-    if (e.code?.startsWith("ERR_PARSE_ARGS")) console.error(redactText(`\n${command.usage}`));
+    if (e.code?.startsWith("ERR_PARSE_ARGS")) {
+      // the whole help would push the message off the screen
+      console.error(redactText(`\n${command.usage.split("\n\n")[0]}\n\nFor the options, run: vefkit ${name} --help`));
+    }
     if (!usage && !(e instanceof GitError) && process.env.VEFKIT_DEBUG) console.error(redactText(String(e.stack)));
     return usage ? 2 : 3;
   }
