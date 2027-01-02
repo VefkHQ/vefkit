@@ -5,15 +5,17 @@ import { ArchiveIndex, INDEX, reportIndex } from "./catalog.js";
 import { CLAUDE_PERMISSION_RULE_ID, scanClaudePermissions } from "./claude-settings.js";
 import * as git from "./git.js";
 import { printablePath } from "../printable.js";
-import { batches, scanOnThreads, type ScanJob, type workerCount } from "../scan-pool.js";
+import { batches, pagesOnThreads, scanOnThreads, type PageJob, type ScanJob, type workerCount } from "../scan-pool.js";
+import type { SessionInput } from "./session-plan.js";
+import type { PageResult } from "./session-render.js";
 import { acquireLock } from "./lock.js";
 import { allowPatterns, buildSecretRules, disabledRulesNotice, findingPlace, redactText, scanFile, setRedactionRules, suppressedNotice, type FileScan, type SecretsConfig, type SecretRule } from "./secrets.js";
 import { sessionNames } from "./session-page.js";
 import {
   applyPlan,
   createAllowMatcher,
-  planArchive,
   planJobs,
+  planSteps,
   scanNames,
   scanPlan,
   type FileFindings,
@@ -241,7 +243,7 @@ export function buildCommitMessage(
   return `archive: sync ${areas.join(", ")} ${stats}`;
 }
 
-/** Same missing-source test planArchive uses, available before any git command runs. */
+/** Same missing-source test planSteps uses, available before any git command runs. */
 function missingSource(source: ArchiveSource): boolean {
   return !existsSync(source.from) || !lstatSync(source.from).isDirectory();
 }
@@ -282,7 +284,9 @@ export function selectSources(sources: readonly ArchiveSource[], only: readonly 
  * checked in place. So there is one run, with or without threads, and its
  * report cannot depend on which of the two it was.
  */
-type Steps<T> = Generator<ScanJob<PlannedFile | git.StagedChange>[], T, Scans | undefined>;
+type Work = { scan: ScanJob<PlannedFile | git.StagedChange>[] } | { pages: PageJob<SessionInput>[] };
+type Done = { scans?: Scans; pages?: Map<SessionInput, PageResult> };
+type Steps<T> = Generator<Work, T, Done | undefined>;
 type Scans = ReadonlyMap<PlannedFile | git.StagedChange, FileScan>;
 
 /** Archives on this thread alone. */
@@ -293,7 +297,7 @@ export function runArchive(config: ArchiveConfig, options?: ArchiveOptions, repo
   return step.value;
 }
 
-/** `runArchive` with the files checked on several threads when there is enough to check. */
+/** `runArchive` with sessions read and files checked on several threads when there is enough to do. */
 export async function runArchiveParallel(
   config: ArchiveConfig,
   options?: ArchiveOptions,
@@ -305,15 +309,16 @@ export async function runArchiveParallel(
   const steps = archiveSteps(config, options, report);
   let step = steps.next();
   while (!step.done) {
-    let scans: Scans | undefined;
+    const work = step.value;
+    let done: Done;
     try {
-      scans = await scanOnThreads(step.value, setup, count);
+      done = "pages" in work ? { pages: await pagesOnThreads(work.pages, setup, count) } : { scans: await scanOnThreads(work.scan, setup, count) };
     } catch (err) {
       // ends the run where it stands, and lets it release its lock
       step = steps.throw(err);
       continue;
     }
-    step = steps.next(scans);
+    step = steps.next(done);
   }
   return step.value;
 }
@@ -375,7 +380,7 @@ function* archiveSteps(
         }
       }
     }
-    const plans = planArchive(config, buildSecretRules(options.secrets));
+    const plans = yield* planSteps(config, buildSecretRules(options.secrets));
     return yield* archiveRepo(config, options, log, plans, pulled, report);
   } finally {
     lock?.release();
@@ -444,7 +449,7 @@ function* archiveRepo(
   // 1. Scan what is about to enter the archive, before a single byte is written.
   const isAllowed = createAllowMatcher(config);
   const index = options.index ? new ArchiveIndex(config, plans, rules) : undefined;
-  const done = yield planJobs(plans, isAllowed);
+  const done = (yield { scan: planJobs(plans, isAllowed) })?.scans;
   const scan = scanPlan(plans, isAllowed, config.maxFileSize, index?.capture, rules, config.decodeDepth, done as ReadonlyMap<PlannedFile, FileScan> | undefined);
   result.secrets = scan.secrets;
   result.allowed = scan.allowed;
@@ -538,7 +543,7 @@ function* archiveRepo(
     input: { blob: change.blob },
     honorMarkers: !config.sources.some((s) => s.sessions && change.path.startsWith(`${s.to}/`)),
   }));
-  const checked = scanStagedHere(jobs, config, rules, yield jobs);
+  const checked = scanStagedHere(jobs, config, rules, (yield { scan: jobs })?.scans);
   for (const change of toCheck) {
     const file = path.join(config.repo, change.path);
     const scan = checked.get(change)!;

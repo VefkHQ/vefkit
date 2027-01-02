@@ -42,6 +42,16 @@ whole command, first run into an empty repository, on the same machine:
 | 50 files, 250 MB    |              32.8 s | 3.3 s |         661 |
 | 10,000 files, 39 MB |               5.7 s | 0.9 s |         153 |
 
+`archive` with session pages reads every session again on each run, because a
+page is compared with what it would be today. That work is spread over the same
+threads. 670 Claude Code sessions, 14 GB, with `"onSecret": "redact"`, measured
+on 2 Jan 2027:
+
+| run                      | before (one thread) |    now | peak MB before | peak MB now |
+| ------------------------ | ------------------: | -----: | -------------: | ----------: |
+| first, 750 files written |              32.9 s | 14.7 s |           1070 |        1612 |
+| nothing changed          |              28.8 s |  8.5 s |              - |        1436 |
+
 A smaller run, `scan --staged` and standard input stay on one thread. The report
 does not depend on the number of threads, and a thread that fails ends the run
 with an error and without a commit.

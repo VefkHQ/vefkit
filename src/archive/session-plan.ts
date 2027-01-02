@@ -1,21 +1,32 @@
 import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
-import type { ArchiveConfig } from "../config.js";
+import type { ArchiveConfig, ArchiveSource } from "../config.js";
 import { generatedMarkdown } from "./markdown.js";
-import {
-  MAX_SESSION_BYTES, renderIndex, renderSession, sessionEntry, sessionLines, typedInClaude, type SessionEntry,
-} from "./claude.js";
-import { renderGemini } from "./gemini.js";
+import { MAX_SESSION_BYTES, renderIndex, sessionEntry, typedInClaude, type SessionEntry } from "./claude.js";
 import { recordSession, sessionCoverage } from "./session-coverage.js";
-import { sessionHeaders, sessionRecords, SessionSkip } from "./session-page.js";
-import { readExport, renderAntigravity, renderCodex, renderMuse, renderOpenCode, typedInCodex } from "./transcripts.js";
+import { sessionHeaders, SessionSkip } from "./session-page.js";
+import { renderPage, type PageResult } from "./session-render.js";
+import { typedInCodex } from "./transcripts.js";
 import { maskSecrets, type SecretRule } from "./secrets.js";
 import type { SourcePlan } from "./sync.js";
+import type { PageJob } from "../scan-pool.js";
 
 export interface SessionInput {
   rel: string;
   abs: string;
   size: number;
+}
+
+/** The pages to make for a source, for the caller to spread over threads. */
+export function pageJobs(config: ArchiveConfig, source: ArchiveSource, inputs: readonly SessionInput[]): PageJob<SessionInput>[] {
+  return inputs.filter(({ size }) => size <= MAX_SESSION_BYTES).map((input) => ({
+    key: input,
+    size: input.size,
+    task: {
+      file: input.abs, size: input.size, format: source.sessionFormat ?? "claude-code", maxBytes: config.maxFileSize,
+      toolResultLines: source.toolResultLines, redact: source.onSecret === "redact", decodeDepth: config.decodeDepth,
+    },
+  }));
 }
 
 /** Plan only generated pages and indexes. Never mirror-delete unrelated files. */
@@ -26,23 +37,13 @@ export function planSessions(
   inputs: SessionInput[],
   existing: string[],
   rules?: readonly SecretRule[],
+  /** pages that are already made; one that is missing is made here */
+  pages?: Map<SessionInput, PageResult>,
 ): void {
   const { source } = plan;
   const headers = sessionHeaders(source.sessionFormat);
   const coverage = sessionCoverage(inputs.length);
   plan.coverage = coverage;
-  const render = ({ abs, size }: SessionInput) => {
-    const max = config.maxFileSize;
-    switch (source.sessionFormat) {
-      case "opencode": return renderOpenCode(readExport(abs, size), max);
-      case "muse": return renderMuse(readExport(abs, size), max);
-      case "antigravity": return renderAntigravity(sessionLines(abs), max);
-      case "codex": return renderCodex(sessionLines(abs), max);
-      case "gemini":
-        return renderGemini(abs.endsWith(".json") ? [readExport(abs, size)] : sessionRecords(sessionLines(abs)), max);
-      default: return renderSession(sessionLines(abs), max, source.toolResultLines);
-    }
-  };
   const typed = { "claude-code": typedInClaude, codex: typedInCodex }[source.sessionFormat as string];
   const projects = new Map<string, SessionEntry[]>();
   const pending = new Set(existing);
@@ -79,25 +80,26 @@ export function planSessions(
 
   // Every page is masked on every run, so that one archived before the setting, or
   // before a newer rule, is cleaned too. A page already masked comes out the same.
+  const redact = source.onSecret === "redact";
   const hide = (content: Buffer) => maskSecrets(content.toString("utf8"), rules, config.decodeDepth);
-  const mask = (rel: string, content: Buffer): Buffer => {
-    if (source.onSecret !== "redact") return content;
-    const { text, masked } = hide(content);
-    if (!Object.keys(masked).length) return content;
-    maskedPages.set(source.to + "/" + rel, masked);
-    return Buffer.from(text);
-  };
   const maskedPages = new Map<string, Record<string, number>>();
   const exposed = new Set<string>();
 
+  const jobs = new Map(pageJobs(config, source, inputs).map(({ key, task }) => [key, task]));
   for (const input of inputs) {
-    const { rel, size } = input;
+    const { rel } = input;
     const output = source.sessionFormat === "antigravity"
       ? rel.split("/")[0] + ".session.md"
       : rel.replace(/\.jsonl?$/, ".session.md");
     try {
-      if (size > MAX_SESSION_BYTES) throw new SessionSkip("session exceeds 1 GiB");
-      const content = mask(output, render(input));
+      const task = jobs.get(input);
+      if (!task) throw new SessionSkip("session exceeds 1 GiB");
+      const page = pages?.get(input) ?? renderPage(task, rules);
+      pages?.delete(input); // an unchanged page is not kept in memory
+      if ("skip" in page) throw new SessionSkip(page.skip, page.line);
+      // a page from a thread arrives as a plain Uint8Array
+      const content = Buffer.from(page.content.buffer, page.content.byteOffset, page.content.byteLength);
+      if (Object.keys(page.masked).length) maskedPages.set(source.to + "/" + output, page.masked);
       const previous = schedule(output, content, headers.page);
       let earlier = previous;
       if (previous && maskedPages.has(source.to + "/" + output)) {
@@ -132,7 +134,7 @@ export function planSessions(
     const old = generatedMarkdown(readFileSync(file), headers.page);
     if (!old) continue;
     // The page stays as it is, but its title must not bring a value into the index.
-    if (!config.mirror || retain.has(rel)) addEntry(rel, source.onSecret === "redact" ? Buffer.from(hide(old).text) : old);
+    if (!config.mirror || retain.has(rel)) addEntry(rel, redact ? Buffer.from(hide(old).text) : old);
     else plan.remove.push(source.to + "/" + rel);
     if (retain.has(rel)) coverage.retained++;
   }

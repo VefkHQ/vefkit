@@ -39,6 +39,9 @@ const CLEAN: Tree = {
   "notes/broken.gz": Buffer.from([0x1f, 0x8b, 8, 0, 0]),
   "notes/log.gz": gzipSync("a\nb\n"),
   "claude/garden/first.jsonl": session("Plant the tulips"),
+  // one that is cut off and one without a message: both are skipped with a reason
+  "claude/garden/cut.jsonl": session("Water them") + '{"type":"us',
+  "claude/garden/empty.jsonl": '{"type":"summary"}\n',
 };
 const DIRTY: Tree = {
   ...CLEAN,
@@ -112,7 +115,7 @@ test("an archive run on threads commits and reports the same as a plain one", as
     assert.equal((await run({ index, dryRun: true })).result.status, "dry-run");
     const first = await run({ index, verbose: true });
     assert.equal(first.result.status, "committed");
-    assert.equal(first.batches, 2, "files are checked before the copy and again from the git index");
+    assert.equal(first.batches, 3, "sessions are read, files are checked before the copy and again from the git index");
     assert.deepEqual(first.result.unscanned.map((u) => u.rel).sort(), ["notes/broken.gz", "notes/picture.bin"]);
     assert.deepEqual(first.result.allowed, ["notes/allowed/key.md"]);
     for (const { dir } of [plain, threads]) {
@@ -148,6 +151,18 @@ test("a blocked archive run on threads finds the same, whatever the config", asy
   assert.deepEqual([...found].sort(), ["notes/encoded.md", "notes/secret.gz", "notes/two.md", "sessions/garden/INDEX.md", "sessions/garden/second.session.md"]);
 });
 
+test("sessions are masked on threads as they are on one", async () => {
+  const { "notes/two.md": _two, "notes/encoded.md": _encoded, "notes/secret.gz": _secret, ...tree } = DIRTY;
+  const { run, plain, threads } = pair(tree);
+  for (const side of [plain, threads]) side.config.sources[1]!.onSecret = "redact";
+  const { result, report } = await run({ verbose: true });
+  assert.equal(result.status, "committed");
+  assert.deepEqual(result.plans[1]!.redacted, [{ rel: "sessions/garden/second.session.md", rules: { "github-token": 1 } }]);
+  assert.match(report, /invalid or incomplete session JSONL, line 2/);
+  assert.ok(!report.includes(OTHER));
+  assert.equal((await run()).result.status, "no-changes");
+});
+
 test("on threads too, the staged bytes are checked: a secret that arrives after the first check blocks the commit", async () => {
   const { run, threads } = pair(CLEAN);
   const { result } = await run({}, (dir) => put(dir, { "notes/d1/n1.md": `late ${TOKEN}\n` }));
@@ -157,7 +172,7 @@ test("on threads too, the staged bytes are checked: a secret that arrives after 
 });
 
 test("threads that fail end the archive run without a commit, and the next run is not locked out", async () => {
-  for (const failing of [1, 2]) {
+  for (const failing of [1, 2, 3]) {
     const { threads } = pair(CLEAN);
     let call = 0;
     const run = () =>

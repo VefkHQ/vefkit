@@ -15,10 +15,11 @@ import {
 import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { createExcludeMatcher, formatSize, isProtectedPath, type ExcludeMatcher } from "./exclude.js";
-import type { ScanJob } from "../scan-pool.js";
+import type { PageJob, ScanJob } from "../scan-pool.js";
 import { scanFile, scanText, SECRET_RULES, type FileScan, type SecretFinding, type SecretRule } from "./secrets.js";
 import type { SessionCoverage } from "./session-coverage.js";
-import { planSessions, type SessionInput } from "./session-plan.js";
+import { pageJobs, planSessions, type SessionInput } from "./session-plan.js";
+import type { PageResult } from "./session-render.js";
 
 /** An archive destination passes through a symlink. Not a ConfigError: the CLI maps it to exit code 3. */
 export class SymlinkError extends Error {
@@ -212,153 +213,172 @@ function listFiles(root: string): string[] {
 
 /** Works out what a run would copy and delete. Does not touch the disk. */
 export function planArchive(config: ArchiveConfig, secretRules?: readonly SecretRule[]): SourcePlan[] {
+  const steps = planSteps(config, secretRules);
+  let step = steps.next();
+  while (!step.done) step = steps.next(undefined);
+  return step.value;
+}
+
+/** `planArchive` that stops at every session source, so the caller can make its pages on threads. */
+export function* planSteps(
+  config: ArchiveConfig,
+  secretRules?: readonly SecretRule[],
+): Generator<{ pages: PageJob<SessionInput>[] }, SourcePlan[], { pages?: Map<SessionInput, PageResult> } | undefined> {
+  const plans: SourcePlan[] = [];
+  for (const source of config.sources) plans.push(yield* planSource(config, source, secretRules));
+  return plans;
+}
+
+function* planSource(
+  config: ArchiveConfig,
+  source: ArchiveSource,
+  secretRules?: readonly SecretRule[],
+): Generator<{ pages: PageJob<SessionInput>[] }, SourcePlan, { pages?: Map<SessionInput, PageResult> } | undefined> {
   const matcher = createExcludeMatcher(config.exclude);
-
-  return config.sources.map((source): SourcePlan => {
-    const plan: SourcePlan = {
-      source,
-      missing: false,
-      add: [],
-      modify: [],
-      remove: [],
-      unchanged: 0,
-      skipped: [],
-    };
-    if (!existsSync(source.from) || !lstatSync(source.from).isDirectory()) {
-      plan.missing = true;
-      return plan;
-    }
-    // Refuse a source whose path contains a git/SSH metadata folder at any
-    // depth, even if a config reached here without parseArchiveConfig's
-    // validation (the hard excludes only protect entries below the root).
-    if (isProtectedPath(source.from)) {
-      throw new ConfigError(`source must not contain a .git or .ssh folder: ${source.from}`);
-    }
-
-    const destRoot = path.join(config.repo, source.to);
-    if (isInside(destRoot, source.from) || isInside(source.from, destRoot)) {
-      throw new Error(
-        `source "${source.from}" and its archive target "${destRoot}" contain each other; ` +
-          `move the archive repo outside the source folder`,
-      );
-    }
-
-    if (source.sessions === "markdown") {
-      let target = config.repo;
-      for (const segment of source.to.split("/")) {
-        target = path.join(target, segment);
-        const stat = lstatSync(target, { throwIfNoEntry: false });
-        if (stat && !stat.isDirectory()) throw new Error("Expected a session directory at " + target);
-      }
-      let inputs: SessionInput[] = [];
-      // Opt in before applying user exclusions. Only the rendered size is
-      // subject to maxFileSize. The session reader bounds raw input separately.
-      const format = source.sessionFormat ?? "claude-code";
-      const exports = format === "muse" || format === "opencode";
-      const rules = createExcludeMatcher(exports ? config.exclude : ["!*.jsonl", ...config.exclude]);
-      // Prune everything except the fixed Antigravity log path. A brain
-      // folder also contains artifacts, media and nested agent transcripts.
-      const sessions: ExcludeMatcher = {
-        ...rules,
-        match(rel, directory, rootName) {
-          if (directory && format === "antigravity" &&
-              !/^[^/]+(?:\/\.system_generated(?:\/logs)?)?$/.test(rel)) return "outside the transcript path";
-          // ~/.gemini/tmp/<project> also holds tool output, checkpoints and shell history.
-          if (directory && format === "gemini" && !/^(?:[^/]+|[^/]+\/chats)$/.test(rel)) return "outside the chats folder";
-          if (directory && exports && rel.includes("/")) return "outside the export folder";
-          return rules.match(rel, directory, rootName);
-        },
-      };
-      walkSource(source.from, sessions, Infinity, (rel, abs, size) => {
-        if (format === "antigravity") {
-          if (/^[^/]+\/\.system_generated\/logs\/transcript\.jsonl$/.test(rel)) inputs.push({ rel, abs, size });
-          else plan.skipped.push({ rel, reason: "not an Antigravity transcript" });
-        } else if (format === "codex") {
-          if (/^\d{4}\/\d\d\/\d\d\/rollout-[^/]+\.jsonl$/.test(rel)) inputs.push({ rel, abs, size });
-          else if (rel.endsWith(".jsonl.zst")) plan.skipped.push({ rel, reason: "compressed Codex session (.zst)" });
-          else plan.skipped.push({ rel, reason: "not a Codex session" });
-        } else if (format === "gemini") {
-          // `from` can be the tmp folder, one project in it or its chats folder.
-          if (/^(?:(?:[^/]+\/)?chats\/)?session-[^/]+\.jsonl?$/.test(rel)) inputs.push({ rel, abs, size });
-          else plan.skipped.push({ rel, reason: "not a Gemini CLI session" });
-        } else if (exports) {
-          if (rel.endsWith(".json")) inputs.push({ rel, abs, size });
-          else plan.skipped.push({ rel, reason: "not a session export" });
-        } else if (rel.split("/").includes("subagents") || /^agent-[^/]+\.jsonl$/.test(path.posix.basename(rel))) {
-          plan.skipped.push({ rel, reason: rel.endsWith("/journal.jsonl") ? "workflow journal" : "subagent file" });
-        } else if (/^(?:[^/]+\/)?[^/]+\.jsonl$/.test(rel)) {
-          inputs.push({ rel, abs, size });
-        } else {
-          plan.skipped.push({ rel, reason: "not a top-level session" });
-        }
-      }, plan.skipped);
-      if (format === "gemini") {
-        // Resuming an old .json session copies it to a .jsonl file beside it.
-        const current = new Set(inputs.map(({ rel }) => rel));
-        inputs = inputs.filter(({ rel }) => {
-          const migrated = rel.endsWith(".json") && current.has(rel + "l");
-          if (migrated) plan.skipped.push({ rel, reason: "older copy of the .jsonl session" });
-          return !migrated;
-        });
-      }
-      planSessions(config, plan, destRoot, inputs, listFiles(destRoot), secretRules);
-      return plan;
-    }
-
-    const kept = new Set<string>();
-    const unchanged = new Map<string, PlannedFile>();
-    walkSource(
-      source.from,
-      matcher,
-      config.maxFileSize,
-      (rel, abs, size, mtimeMs) => {
-        kept.add(rel);
-        const dest = path.join(destRoot, rel);
-        const file: PlannedFile = { rel: `${source.to}/${rel}`, src: abs, dest, size };
-        const destStat = lstatIfAny(dest);
-        if (!destStat) {
-          plan.add.push(file);
-        } else if (!destStat.isFile()) {
-          plan.modify.push(file);
-        } else if (
-          destStat.size === size &&
-          (Math.abs(destStat.mtimeMs - mtimeMs) < 2 || sameContent(abs, dest))
-        ) {
-          unchanged.set(file.rel, file);
-        } else {
-          plan.modify.push(file);
-        }
-      },
-      plan.skipped,
-      undefined, // archive never tolerates an unreadable source folder: throw instead
-      // enforceProtected is left at its safe default: archive must never copy a
-      // protected file, whatever the config says.
-    );
-
-    if (config.mirror) {
-      const present = new Set(listFiles(destRoot));
-      const renames = new Map([...kept].filter((rel) => !present.has(rel)).map((rel) => [foldName(rel), rel]));
-      for (const old of present) {
-        if (kept.has(old)) continue;
-        plan.remove.push(`${source.to}/${old}`);
-        // Where the file system ignores case, a file renamed from `a.md` to
-        // `A.md` was found under its old name above. Deleting that name would
-        // delete the file, so it is copied again under the new one.
-        const rel = renames.get(foldName(old));
-        if (rel === undefined || !lstatIfAny(path.join(destRoot, rel))) continue;
-        const now = `${source.to}/${rel}`;
-        const file = unchanged.get(now) ?? plan.modify.find((f) => f.rel === now);
-        if (!file) continue;
-        unchanged.delete(now);
-        plan.modify = plan.modify.filter((f) => f !== file);
-        plan.add.push(file);
-        (plan.renamed ??= []).push(`${source.to}/${old}`);
-      }
-      plan.remove.sort();
-    }
-    plan.unchanged = unchanged.size;
+  const plan: SourcePlan = {
+    source,
+    missing: false,
+    add: [],
+    modify: [],
+    remove: [],
+    unchanged: 0,
+    skipped: [],
+  };
+  if (!existsSync(source.from) || !lstatSync(source.from).isDirectory()) {
+    plan.missing = true;
     return plan;
-  });
+  }
+  // Refuse a source whose path contains a git/SSH metadata folder at any
+  // depth, even if a config reached here without parseArchiveConfig's
+  // validation (the hard excludes only protect entries below the root).
+  if (isProtectedPath(source.from)) {
+    throw new ConfigError(`source must not contain a .git or .ssh folder: ${source.from}`);
+  }
+
+  const destRoot = path.join(config.repo, source.to);
+  if (isInside(destRoot, source.from) || isInside(source.from, destRoot)) {
+    throw new Error(
+      `source "${source.from}" and its archive target "${destRoot}" contain each other; ` +
+        `move the archive repo outside the source folder`,
+    );
+  }
+
+  if (source.sessions === "markdown") {
+    let target = config.repo;
+    for (const segment of source.to.split("/")) {
+      target = path.join(target, segment);
+      const stat = lstatSync(target, { throwIfNoEntry: false });
+      if (stat && !stat.isDirectory()) throw new Error("Expected a session directory at " + target);
+    }
+    let inputs: SessionInput[] = [];
+    // Opt in before applying user exclusions. Only the rendered size is
+    // subject to maxFileSize. The session reader bounds raw input separately.
+    const format = source.sessionFormat ?? "claude-code";
+    const exports = format === "muse" || format === "opencode";
+    const rules = createExcludeMatcher(exports ? config.exclude : ["!*.jsonl", ...config.exclude]);
+    // Prune everything except the fixed Antigravity log path. A brain
+    // folder also contains artifacts, media and nested agent transcripts.
+    const sessions: ExcludeMatcher = {
+      ...rules,
+      match(rel, directory, rootName) {
+        if (directory && format === "antigravity" &&
+            !/^[^/]+(?:\/\.system_generated(?:\/logs)?)?$/.test(rel)) return "outside the transcript path";
+        // ~/.gemini/tmp/<project> also holds tool output, checkpoints and shell history.
+        if (directory && format === "gemini" && !/^(?:[^/]+|[^/]+\/chats)$/.test(rel)) return "outside the chats folder";
+        if (directory && exports && rel.includes("/")) return "outside the export folder";
+        return rules.match(rel, directory, rootName);
+      },
+    };
+    walkSource(source.from, sessions, Infinity, (rel, abs, size) => {
+      if (format === "antigravity") {
+        if (/^[^/]+\/\.system_generated\/logs\/transcript\.jsonl$/.test(rel)) inputs.push({ rel, abs, size });
+        else plan.skipped.push({ rel, reason: "not an Antigravity transcript" });
+      } else if (format === "codex") {
+        if (/^\d{4}\/\d\d\/\d\d\/rollout-[^/]+\.jsonl$/.test(rel)) inputs.push({ rel, abs, size });
+        else if (rel.endsWith(".jsonl.zst")) plan.skipped.push({ rel, reason: "compressed Codex session (.zst)" });
+        else plan.skipped.push({ rel, reason: "not a Codex session" });
+      } else if (format === "gemini") {
+        // `from` can be the tmp folder, one project in it or its chats folder.
+        if (/^(?:(?:[^/]+\/)?chats\/)?session-[^/]+\.jsonl?$/.test(rel)) inputs.push({ rel, abs, size });
+        else plan.skipped.push({ rel, reason: "not a Gemini CLI session" });
+      } else if (exports) {
+        if (rel.endsWith(".json")) inputs.push({ rel, abs, size });
+        else plan.skipped.push({ rel, reason: "not a session export" });
+      } else if (rel.split("/").includes("subagents") || /^agent-[^/]+\.jsonl$/.test(path.posix.basename(rel))) {
+        plan.skipped.push({ rel, reason: rel.endsWith("/journal.jsonl") ? "workflow journal" : "subagent file" });
+      } else if (/^(?:[^/]+\/)?[^/]+\.jsonl$/.test(rel)) {
+        inputs.push({ rel, abs, size });
+      } else {
+        plan.skipped.push({ rel, reason: "not a top-level session" });
+      }
+    }, plan.skipped);
+    if (format === "gemini") {
+      // Resuming an old .json session copies it to a .jsonl file beside it.
+      const current = new Set(inputs.map(({ rel }) => rel));
+      inputs = inputs.filter(({ rel }) => {
+        const migrated = rel.endsWith(".json") && current.has(rel + "l");
+        if (migrated) plan.skipped.push({ rel, reason: "older copy of the .jsonl session" });
+        return !migrated;
+      });
+    }
+    const done = yield { pages: pageJobs(config, source, inputs) };
+    planSessions(config, plan, destRoot, inputs, listFiles(destRoot), secretRules, done?.pages);
+    return plan;
+  }
+
+  const kept = new Set<string>();
+  const unchanged = new Map<string, PlannedFile>();
+  walkSource(
+    source.from,
+    matcher,
+    config.maxFileSize,
+    (rel, abs, size, mtimeMs) => {
+      kept.add(rel);
+      const dest = path.join(destRoot, rel);
+      const file: PlannedFile = { rel: `${source.to}/${rel}`, src: abs, dest, size };
+      const destStat = lstatIfAny(dest);
+      if (!destStat) {
+        plan.add.push(file);
+      } else if (!destStat.isFile()) {
+        plan.modify.push(file);
+      } else if (
+        destStat.size === size &&
+        (Math.abs(destStat.mtimeMs - mtimeMs) < 2 || sameContent(abs, dest))
+      ) {
+        unchanged.set(file.rel, file);
+      } else {
+        plan.modify.push(file);
+      }
+    },
+    plan.skipped,
+    undefined, // archive never tolerates an unreadable source folder: throw instead
+    // enforceProtected is left at its safe default: archive must never copy a
+    // protected file, whatever the config says.
+  );
+
+  if (config.mirror) {
+    const present = new Set(listFiles(destRoot));
+    const renames = new Map([...kept].filter((rel) => !present.has(rel)).map((rel) => [foldName(rel), rel]));
+    for (const old of present) {
+      if (kept.has(old)) continue;
+      plan.remove.push(`${source.to}/${old}`);
+      // Where the file system ignores case, a file renamed from `a.md` to
+      // `A.md` was found under its old name above. Deleting that name would
+      // delete the file, so it is copied again under the new one.
+      const rel = renames.get(foldName(old));
+      if (rel === undefined || !lstatIfAny(path.join(destRoot, rel))) continue;
+      const now = `${source.to}/${rel}`;
+      const file = unchanged.get(now) ?? plan.modify.find((f) => f.rel === now);
+      if (!file) continue;
+      unchanged.delete(now);
+      plan.modify = plan.modify.filter((f) => f !== file);
+      plan.add.push(file);
+      (plan.renamed ??= []).push(`${source.to}/${old}`);
+    }
+    plan.remove.sort();
+  }
+  plan.unchanged = unchanged.size;
+  return plan;
 }
 
 export interface ScanResult {

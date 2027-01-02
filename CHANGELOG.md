@@ -115,6 +115,8 @@ release notes can credit its author.
 
 - `vefkit archive` says next to each file why it could not be fully checked for
   secrets, instead of one list of all possible reasons.
+- `vefkit archive` reads sessions on up to four threads when there are 8 MB or more.
+  A run over 670 Claude Code sessions (14 GB) without changes went from 29 s to 8.5 s.
 - The secret scan is faster. Lines that match no rule cost less, and
   `vefkit scan` checks the files on up to four threads when there are 8 MB or
   more of them: 250 MB in 50 files went from 33 to 3.3 seconds on an Apple M4

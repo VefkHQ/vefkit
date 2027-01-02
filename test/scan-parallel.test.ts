@@ -83,9 +83,9 @@ test("a thread that fails ends the run with an error instead of leaving files un
   };
   const scan = (url: URL) => scanInParallel(jobs, { maxBytes: 1 << 20 }, 2, url);
   const listen = 'import { parentPort } from "node:worker_threads"; parentPort.on("message", () => {';
-  await assert.rejects(scan(script("throws.mjs", `${listen} throw new Error("boom"); });`)), /a scan thread failed: boom/);
-  await assert.rejects(scan(script("exits.mjs", `${listen} process.exit(0); });`)), /a scan thread stopped early/);
-  await assert.rejects(scan(pathToFileURL(path.join(dir, "missing.mjs"))), /a scan thread failed/);
+  await assert.rejects(scan(script("throws.mjs", `${listen} throw new Error("boom"); });`)), /a worker thread failed: boom/);
+  await assert.rejects(scan(script("exits.mjs", `${listen} process.exit(0); });`)), /a worker thread stopped early/);
+  await assert.rejects(scan(pathToFileURL(path.join(dir, "missing.mjs"))), /a worker thread failed/);
 });
 
 test("scan: a folder large enough for threads reports the same as its files one by one", async () => {
