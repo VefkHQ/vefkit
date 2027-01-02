@@ -169,6 +169,12 @@ release notes can credit its author.
   write, and messages from subagents that run in the background, shortened like a tool
   result. A page that only gains messages is not reported as changed.
 - `env-secret` finds a value in a line that a diff removes (`-DB_PASSWORD=…`).
+- Fewer false alarms of the secret scan in Helm charts (`existingSecret: "db-root-password"`),
+  Terraform (`password_policy = "mysql-update-policy"`), Android (the test tags and actions
+  of a password field, Firebase download links), Go and .NET constants
+  (`FieldAWSSecretAccessKey = "aws_secret_access_key"`), GitHub workflows that list the
+  names of secrets, translations, `$(<file)`, and tokens of documentation that spell
+  the alphabet. A key under such a name is still found.
 - A file with more than about 5 MB of zeros in a row, such as a disk image, or a tar
   archive with such a gap, no longer ends `vefkit scan` and `vefkit archive` with
   "Maximum call stack size exceeded". One such file stopped the check of all others.

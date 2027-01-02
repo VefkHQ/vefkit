@@ -498,16 +498,17 @@ export const SECRET_RULES: readonly SecretRule[] = [
     // a password flag, or what echo is piped into
     gate: /mysql|mariadb|redis-cli|sshpass|docker\s+login|--password|aws\s+configure\s+set|--from-literal|--with-token|sudo\s+-/,
     group: 1,
-    accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value),
+    accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value) && !FILL_IN.test(value),
   },
   {
     // A key in the query string of a URL ends up in logs, histories and
     // transcripts. Only parameter names that say "this is a credential", and
-    // only inside an http(s) URL; the distance from the scheme is bounded.
+    // only inside an http(s) URL; the distance from the scheme is bounded. The link that
+    // Firebase makes for a file is how an app shows it, and opens that one file.
     id: "url-query-secret",
     description: "Secret in the query string of a URL",
     regex:
-      /\bhttps?:\/\/[^\s"'<>`\\]{1,300}?[?&](?:api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|token|secret|password|passwd)=([A-Za-z0-9._~+%-]{16,})/gi,
+      /\bhttps?:\/\/(?!firebasestorage\.googleapis\.com\/v0\/b\/[^\s"'<>`\\?]{1,300}\?alt=media&token=)[^\s"'<>`\\]{1,300}?[?&](?:api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|token|secret|password|passwd)=([A-Za-z0-9._~+%-]{16,})/gi,
     group: 1,
   },
   {
@@ -520,7 +521,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     gate: /:\/\/[^\s:/@'"]+:[^\s:/@'"]{6,}@/,
     group: 2,
     // the word itself, as documentation writes it: scheme://user:password@host
-    accept: (value) => !BARE_WORD.test(value) && !SHELL_VARIABLE.test(value) && !FILL_IN.test(value),
+    accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value) && !SHELL_VARIABLE.test(value) && !FILL_IN.test(value),
   },
   {
     // Backticks quote a template string in code but also any word in Markdown
@@ -572,16 +573,16 @@ export const SECRET_RULES: readonly SecretRule[] = [
 ];
 
 const PLACEHOLDER =
-  /^(?:x+|\*+|\.+|<.*>|\$\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|redacted|dummy|sample|process\.env|os\.environ|xxxx/i;
+  /^(?:x+|\*+|\.+|<.*>|\$\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|redacted|dummy|sample|abcdefghijklm|process\.env|os\.environ|xxxx/i;
 
 /**
  * Built-in filter for rules that match a token format on its own (no capture
  * group). Narrow on purpose: a real key must never contain these by chance, so
  * the words are upper case as in vendor documentation (`AKIAIOSFODNN7EXAMPLE`)
- * and a run of `x` needs eight characters. A key that was only altered at the
+ * and a run of `x` needs eight characters, the alphabet half of its letters. A key that was only altered at the
  * end of a documented sample is still a finding.
  */
-const SAMPLE_TOKEN = /EXAMPLE|PLACEHOLDER|YOUR[_-]|x{8}|X{8}/;
+const SAMPLE_TOKEN = /EXAMPLE|PLACEHOLDER|YOUR[_-]|x{8}|X{8}|abcdefghijklm/;
 
 /** Longest part of a value that an `allowPatterns` regex sees. It bounds the work; it does not make a nested quantifier such as `(a+)+$` safe. */
 export const ALLOW_INPUT_LIMIT = 512;
@@ -647,7 +648,7 @@ function looksLikePlaceholder(value: string): boolean {
 }
 
 /** Values that are cut short, masked or typed for an example: `whsec_k3J9...`, `sk-***`, `abc123def456`. */
-const TYPED_SAMPLE = /\.{3}|\u2026|\*{3}|xxx|abc123|123456|fake|mock|replace|insert|todo|[_-]here\b/i;
+const TYPED_SAMPLE = /\.{3}|\u2026|\*{3}|xxx|abc123|123456|abcdefgh|fake|mock|replace|insert|todo|[_-]here\b/i;
 /** Words, versions and small numbers joined by separators: `node-modules-v2`, `secrets/openai.key`, `gpt4_tokens_2026`. */
 const WORDS_VALUE = /^(?:[A-Z][a-z]*|[a-z]+)?\d{0,4}(?:[-_./:,@+](?:[A-Z][a-z]*|[a-z]+)?\d{0,4})+$/;
 
@@ -659,7 +660,13 @@ const WORDS_VALUE = /^(?:[A-Z][a-z]*|[a-z]+)?\d{0,4}(?:[-_./:,@+](?:[A-Z][a-z]*|
 function isEnvSecret(value: string): boolean {
   if (!/[A-Za-z]/.test(value) || !/\d/.test(value)) return false;
   if (/^(?:[${[]|%\w+%|arn:|[a-z][a-z0-9+.-]{0,31}:\/\/)/i.test(value)) return false;
-  return !TYPED_SAMPLE.test(value) && !WORDS_VALUE.test(value) && !looksLikeReference(value);
+  return !TYPED_SAMPLE.test(value) && !WORDS_VALUE.test(value) && !isMember(value) && !looksLikeReference(value);
+}
+
+/** A value that code reads from an object: `stripe3DSData.paymentIntent.clientSecret`. */
+function isMember(value: string): boolean {
+  const parts = value.split(".");
+  return parts.length > 1 && parts.every((part) => /^[a-z_]\w*$/.test(part) && part.replace(/\D/g, "").length < 3) && /[a-z]{4}/.test(parts.at(-1)!);
 }
 
 const VARIABLE = /\$\{[^}]*\}|\$[A-Za-z_]\w*/g;
@@ -674,7 +681,11 @@ function looksLikeReference(value: string): boolean {
   if (/^(?:\/|~\/|\.\.?\/|[A-Za-z]:[\\/])/.test(value)) return true;
   // a password inside a URL is still reported by the url-credentials rule
   if (/^https?:\/\/[^\s@]+$/i.test(value)) return true;
-  if (/^[A-Z][A-Z0-9_]*$/.test(value)) return true;
+  if (/^[A-Z][A-Z0-9_]*(?:,[A-Z][A-Z0-9_]*)*$/.test(value)) return true;
+  // names in a vault, one or a list: `UPLOAD-KEYSTORE-PASSWORD,SLACK-WEBHOOK-TEAM`; a licence key does not say what it is
+  if (/^[A-Z]+(?:[-_,][A-Z]+)+$/.test(value) && /KEY|TOKEN|SECRET|PASSWORD|WEBHOOK/.test(value)) return true;
+  // what a command prints, as in `$(<"$PASSWORD_FILE")`, or another text of a translation: `[%key:common::password%]`
+  if (/^\$\(.*\)$|^\[%.*%\]$/.test(value)) return true;
   if (/^(?:env|file|op|vault):\/\//i.test(value)) return true;
   // the name of a resource, a digest of something, or a string that code puts together (`#{user.token}` in Ruby)
   if (/^(?:urn|arn):|^sha(?:256|384|512):[0-9a-f]{64,128}$|#\{[a-z_][\w.:]{3,}/i.test(value)) return true;
@@ -700,10 +711,16 @@ const DIGEST_VALUE = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{128}|[
  * header, of a variable, of a stored secret, or a path to it. As with digests
  * the word must end the name (`secret_name`, not `NAME_SECRET`).
  */
-const POINTER_WORDS = "name|header|label|field|param|path|file|env|var|ref|type|prefix|attr";
+const POINTER_WORDS = "name|header|label|field|param|path|file|env|var|ref|type|prefix|attr|policy|audience|action|button|tag";
 const POINTER_NAME = new RegExp(`(?:[_.-](?:${POINTER_WORDS}|${POINTER_WORDS.toUpperCase()})|${POINTER_WORDS.replace(/\b[a-z]/g, (c) => c.toUpperCase())})$`);
 /** Words of letters only, joined by separators: `x-secret-key-name`, `prod/db/primary-credentials`. No digit anywhere. */
 const POINTER_VALUE = /^[./]{0,2}[A-Za-z]+(?:[-_/.:][A-Za-z]+)+$/;
+/** Words written as one, as the test tag or the action of a screen is: `MasterPasswordField`. */
+const CAMEL_VALUE = /^_{0,2}[A-Z]?[a-z]+(?:[A-Z][a-z]+)+$/;
+/** True for words of four letters or more on average; random letters change their case far more often. */
+const isCamelWords = (value: string): boolean => CAMEL_VALUE.test(value) && value.length >= 4 * (value.match(/[A-Z]/g)?.length ?? 0);
+/** Helm charts name the Kubernetes secret to read that way: `auth.existingSecret: "etcd-root-password"`. */
+const EXISTING_NAME = /(?:^|[._-])existing[A-Za-z]*$/;
 const UUID_VALUE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -715,7 +732,8 @@ const UUID_VALUE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 function looksLikeDigestOrId(match: string, value: string): boolean {
   const name = /^[A-Za-z0-9_.-]*/.exec(match)?.[0] ?? "";
   if (DIGEST_NAME.test(name) && DIGEST_VALUE.test(value)) return true;
-  if (POINTER_NAME.test(name) && POINTER_VALUE.test(value)) return true;
+  if (POINTER_NAME.test(name) && (POINTER_VALUE.test(value) || isCamelWords(value))) return true;
+  if (EXISTING_NAME.test(name) && POINTER_VALUE.test(value)) return true;
   return /(?:_id|Id)$/.test(name) && UUID_VALUE.test(value);
 }
 
@@ -726,6 +744,8 @@ const LETTERS_VALUE = /^[A-Za-z_.:/-]+$/;
 const wordsOf = (text: string): string[] =>
   text
     .replace(/([a-z\d])([A-Z])/g, "$1 $2")
+    // `FieldAWSSecretKey`: the last capital of a run starts the next word, but not in `IDs` or `OAuth`
+    .replace(/(?<=[A-Z])([A-Z])(?=[A-Z](?!s(?![a-z]))[a-z])/g, "$1 ")
     .toLowerCase()
     .split(/[^a-z\d]+/)
     .filter(Boolean)
@@ -751,7 +771,9 @@ function repeatsName(name: string, value: string): boolean {
  * script that is written without spaces (translations of "Wrong password"), a
  * value that repeats its name, or the setting of a tokenizer.
  */
-function looksLikeText(match: string, value: string): boolean {
+function looksLikeText(match: string, value: string, before: string): boolean {
+  // a translation: `"Encryption password": "Krypteringspassord"`, one capitalised word under a key that is a phrase
+  if (/["'][^"'=:;,(){}]+ $/.test(before) && /^\p{Lu}[\p{Ll}-]+$/u.test(value)) return true;
   if (/[^\0-\u024f]{3}/.test(value) && !/[!-~]{12}/.test(value)) return true;
   // a pattern for a token and not one: `gh[a-z]_[A-Za-z0-9]{36}`
   if (/\[[^\]\s]*[a-z\d]-[a-z\d][^\]\s]*\][{+*]/i.test(value)) return true;
@@ -984,7 +1006,7 @@ function scanLines(
           if (rule.accept && !rule.accept(secret)) continue;
           // only the catch-all rule reads a path or a variable name as "not a secret";
           // a value matched by its own format (an AWS secret key may start with "/") is one
-          if (rule.id === "generic-secret" && (looksLikeReference(secret) || looksLikeDigestOrId(m[0], secret) || looksLikeText(m[0], secret))) continue;
+          if (rule.id === "generic-secret" && (looksLikeReference(secret) || looksLikeDigestOrId(m[0], secret) || looksLikeText(m[0], secret, text.slice(Math.max(0, m.index! - 60), m.index)))) continue;
           if (isSuppressed(rule, secret)) {
             // the decoded spelling of a dropped value is not a second one
             if (!dropped.has(secret) && !dropped.has(plainForm(secret))) suppressed++;

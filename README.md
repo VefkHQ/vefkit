@@ -673,15 +673,18 @@ start of a line, after `;`, `|`, `&`, a quote, `run:` or `RUN`, with `sudo`,
 
 `generic-secret` leaves out a value that only points at a secret: under a name
 that ends in `name`, `header`, `label`, `field`, `param`, `path`, `file`, `env`,
-`var`, `ref`, `type`, `prefix` or `attr`, a value made of plain words joined by `-`, `_`, `/`, `.` or `:`
-(`SECRET_KEY_HEADER = "x-secret-key-name"`, `secret_name = "prod/db/primary"`).
+`var`, `ref`, `type`, `prefix`, `attr`, `policy`, `audience`, `action`, `button` or `tag`, a value made of
+plain words joined by `-`, `_`, `/`, `.` or `:`, or written as one (`MasterPasswordField`)
+(`SECRET_KEY_HEADER = "x-secret-key-name"`, `secret_name = "prod/db/primary"`). The
+same holds for the `existingSecret` of a Helm chart.
 A value with a digit, or the same value under another name, is still reported.
 It also leaves out a value without digits that repeats its name
 (`changePassword: "label.change-password"`, `refresh_token: "test-refresh-token"`),
 a sentence in a script written without spaces (a Japanese or Thai translation of
 "wrong password"), and the name of a resource or a digest (`arn:…`, `urn:…`,
-`op://…`, `sha256:…`, `example.com/rac/ssh-token`) or a template with named
-fields (`session:{user_id}:token`).
+`op://…`, `sha256:…`, `example.com/rac/ssh-token`), a template with named
+fields (`session:{user_id}:token`), a list of names in capitals
+(`DB_PASSWORD,API_TOKEN`) and what a command prints (`$(</run/secrets/db)`).
 `aws-access-key` leaves out the key ID in a presigned S3 link
 (`X-Amz-Credential=…`): every such link carries it, and the ID alone gives no
 access. The link itself works until it expires.
@@ -705,7 +708,8 @@ password made only of letters, or of words and a number, is therefore missed.
 
 `url-query-secret` finds a credential in the query string of an `http(s)` URL
 (`?api_key=…`, `access_token`, `auth_token`, `client_secret`, `token`,
-`secret`, `password`), 16 characters or more. Other parameter names
+`secret`, `password`), 16 characters or more. The download link that Firebase makes
+for a file (`?alt=media&token=…`) is not one. Other parameter names
 (`page_token`, `code_challenge`, `state`) are not read. `bearer-token` also
 reads the `Token` scheme (`Authorization: Token …`).
 
