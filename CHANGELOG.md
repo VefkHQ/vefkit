@@ -145,6 +145,9 @@ release notes can credit its author.
 
 ### Fixed
 
+- A section of the config with a typo (`"secret"` for `"secrets"`) or an option outside
+  its section (`"mirror": false` next to `"archive"`) is an error that names the right
+  place. Both did nothing before, without a message.
 - `vefkit index` no longer takes a heading inside an HTML comment as the title of a
   page, and shortens a title of more than 160 characters.
 - `vefkit archive --pull` works on the second of two machines that cloned the same

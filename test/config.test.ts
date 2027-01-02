@@ -248,3 +248,23 @@ test("a config file that cannot be opened is reported as unreadable, not as inva
     return true;
   });
 });
+
+test("a misspelled section or an option outside its section is an error, an unknown section is not", () => {
+  const sources = [{ from: "/a", to: "a" }];
+  const cases: [unknown, RegExp][] = [
+    [{ archive: { sources }, secret: { rules: [] } }, /^"secret" is not a section of the config \(did you mean "secrets"\?\)$/],
+    [{ achrive: { sources } }, /did you mean "archive"/],
+    [{ Lint: {} }, /did you mean "lint"/],
+    [{ archive: { sources }, mirror: false }, /^"mirror" is not a section of the config: it belongs in "archive"$/],
+    [{ sources }, /it belongs in "archive"$/],
+    [{ archive: { sources }, allowPatterns: ["x"] }, /it belongs in "secrets"$/],
+    [{ archive: { sources, onSecret: "redact" } }, /^archive\.onSecret is not a known option here: it belongs in an entry of "archive\.sources"$/],
+    [{ archive: { sources: [{ ...sources[0], mirror: false }] } }, /^archive\.sources\[0\]\.mirror is not a known option here: it belongs in "archive"$/],
+  ];
+  for (const [config, message] of cases) {
+    assert.throws(() => parseConfig(config, "/x/vefkit.config.json"), (err: Error) => err instanceof ConfigError && message.test(err.message), JSON.stringify(config));
+  }
+  for (const name of ["_comment", "fleet", "init", "mytool"]) {
+    assert.ok(parseConfig({ archive: { sources }, [name]: {} }, "/x/vefkit.config.json").archive, name);
+  }
+});

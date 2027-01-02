@@ -112,9 +112,9 @@ function rejectUnknownKeys(raw: Record<string, unknown>, known: readonly string[
   for (const key of Object.keys(raw)) {
     if (known.includes(key)) continue;
     const suggestion = closestKey(key, known);
-    throw new ConfigError(
-      `${where}.${key} is not a known option${suggestion ? ` (did you mean "${suggestion}"?)` : ""}`,
-    );
+    const place = placeOf(key);
+    const hint = place ? ` here: it belongs in ${place}` : suggestion ? ` (did you mean "${suggestion}"?)` : "";
+    throw new ConfigError(`${where}.${key} is not a known option${hint}`);
   }
 }
 
@@ -139,6 +139,34 @@ const SOURCE_KEYS = Object.keys({
   toolResultLines: true,
   onSecret: true,
 } satisfies Record<keyof ArchiveSource, true>);
+
+/** Where an option belongs, for one that was written in another place of the config. */
+function placeOf(key: string): string | undefined {
+  if (ARCHIVE_KEYS.includes(key)) return '"archive"';
+  if (SOURCE_KEYS.includes(key)) return 'an entry of "archive.sources"';
+  if (key === "disabledRules" || key === "allowPatterns") return '"secrets"';
+  return undefined;
+}
+
+const SECTIONS = ["$schema", "archive", "lint", "secrets"];
+
+/**
+ * A section that vefkit does not know is left alone, unless it is a known one
+ * with a typo or an option outside its section: `"secret": { "rules": … }` or a
+ * `"mirror": false` at the top would otherwise do nothing, without a word.
+ */
+function rejectMisplaced(raw: Record<string, unknown>): void {
+  for (const key of Object.keys(raw)) {
+    if (SECTIONS.includes(key)) continue;
+    const place = placeOf(key);
+    if (place) throw new ConfigError(`"${key}" is not a section of the config: it belongs in ${place}`);
+    const section = closestKey(key, SECTIONS);
+    // two changes make another word out of "lint"
+    if (section && editDistance(key.toLowerCase(), section) <= (section.length > 4 ? 2 : 1)) {
+      throw new ConfigError(`"${key}" is not a section of the config (did you mean "${section}"?)`);
+    }
+  }
+}
 
 function normalizeTarget(to: string, where: string): string {
   const cleaned = to.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
@@ -447,6 +475,7 @@ export function parseConfig(raw: unknown, file: string, home?: string, env: Node
   // custom rules from this config too.
   if (raw.secrets !== undefined) config.secrets = parseSecretsConfig(raw.secrets);
   setRedactionRules(buildSecretRules(config.secrets));
+  rejectMisplaced(raw);
   if (raw.archive !== undefined) {
     config.archive = parseArchiveConfig(raw.archive, path.dirname(file), home, env);
   }
