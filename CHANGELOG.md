@@ -185,6 +185,7 @@ release notes can credit its author.
   the folder `review` once, with the name to write, instead of as two errors.
 - A mistyped command prints the likely name and a pointer to `--help` instead of the
   whole help, and `--json` or `--sarif` prints `Did you mean "--format json"?`.
+- `vefkit doctor --sessions` lists the sessions it found before the tools it did not find.
 - `vefkit init` says what to do next in order, and how to let it fill in your folder.
   An error about an empty `sources` shows an example, and an unknown rule id no longer
   prints the names of all rules.

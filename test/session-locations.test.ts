@@ -92,6 +92,7 @@ test("doctor --sessions --home never reports the live database as part of a back
   });
   assert.match(output, /✓ Muse Code/);
   assert.match(output, /! OpenCode.*no match/);
+  assert.ok(output.indexOf("✓ Muse Code") < output.indexOf("! "), "what was found comes first");
   assert.doesNotMatch(output, /preview\.db/);
 });
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -222,4 +222,17 @@ test("the fish script completes in a real fish: paths only where positionals are
   assert.ok(probe("vefkit completion ").includes("fish"));
   assert.ok(probe("vefkit scan --").includes("--format"));
   assert.ok(probe("vefkit archive --config al").includes("alpha.txt"));
+});
+
+test("docs/commands.md lists every option of every command", () => {
+  const page = readFileSync("docs/commands.md", "utf8");
+  const block = /```text\n([^]*?)```/.exec(page)![1]!;
+  for (const command of commands) {
+    // a command may have more than one usage paragraph, each starting at the left margin
+    const text = block.split(/\n(?=vefkit )/).filter((part) => part.startsWith(`vefkit ${command.name}`)).join("\n");
+    assert.ok(text, `docs/commands.md has no "vefkit ${command.name}"`);
+    for (const option of Object.keys(command.options)) {
+      if (option !== "help") assert.match(text, new RegExp(`--${option}(?![\\w-])`), `${command.name} --${option}`);
+    }
+  }
 });

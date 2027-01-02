@@ -37,11 +37,13 @@ vefkit lint [path...] [options]
       --fix                 repair the findings that have exactly one correct fix
   -n, --dry-run             with --fix: print the changes as a diff, write nothing
   -c, --config <path>       config file (default: ./vefkit.config.json, if present)
+      --explain <rule>      print why a rule exists and the document it enforces
 
 vefkit rules [options]
       --format <text|json>  aligned text (default), or JSON with each rule's pattern
                             and rotate link (null if unavailable)
-  -h, --help                show this help
+      --lint                list the lint rules instead, with the document each one
+                            enforces and the day it was last compared with it
 
 vefkit scan [path...] [options]
   -e, --exclude <pattern>  skip matching files or folders; can be repeated

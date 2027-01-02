@@ -89,5 +89,6 @@ export function sessionLocations(home: string, env: NodeJS.ProcessEnv): SessionL
   const gemini = env.GEMINI_CLI_HOME || home;
   check("Gemini CLI", gemini, ".gemini/tmp/*/chats/session-*.jsonl");
   check("Gemini CLI", gemini, ".gemini/tmp/*/chats/session-*.json");
-  return results;
+  // what is there first: a list of tools you do not use must not hide it
+  return [...results.filter((r) => r.status === "found"), ...results.filter((r) => r.status !== "found")];
 }

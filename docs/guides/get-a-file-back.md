@@ -57,7 +57,7 @@ Or name a commit: `git archive --format=zip -o ../notes-old.zip 3f2a1bc notes/pl
 
 ## What cannot come back
 
-- What vefkit never copied: [protected files](../../README.md#what-is-never-copied)
+- What vefkit never copied: [protected files](../configuration.md#protected-files)
   such as `.env`, files over `maxFileSize`, and everything in `archive.exclude`.
 - Versions between two runs. Only the state at each run is saved.
 - A session from its Markdown page. To be able to use the original again,

@@ -32,10 +32,11 @@ skills/x/SKILL.md
 `npx @vefkhq/vefkit lint --explain <rule>` shows why a rule exists and the
 document it is based on.
 
-In CI, the exit code is `1` on an error; `--format json` and
+All rules are in the [README](../../README.md#lint-agent-files); [lint.md](../lint.md)
+says how to switch one off. In CI, the exit code is `1` on an error; `--format json` and
 [SARIF](../output-formats.md#sarif-output) are available.
 
 It does not judge whether your instructions are good, and it does not read
-Cursor or Copilot rule files. If you need those, or an editor plugin, look at
+Cursor rule files (`.cursor/rules`). If you need those, or an editor plugin, look at
 [agnix](https://github.com/agent-sh/agnix) or
 [ctxlint](https://github.com/YawLabs/ctxlint).
