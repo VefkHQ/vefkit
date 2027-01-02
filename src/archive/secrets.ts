@@ -608,6 +608,8 @@ export const SECRET_RULES: readonly SecretRule[] = [
       "(?:(?<![\\w$.?&%{-])|(?<=^-))" +
         // tokens of a page, a form or a cache, and keys that are not secret
         "(?![\\w.-]{0,64}(?:public|publishable|csrf|xsrf|next|page|sort|cache|continuation|idempotency)[_.-]?)" +
+        // the middle of an ARN and not a name: `arn:aws:secretsmanager:…:secret:app/db-AbC1dE`
+        "(?!(?<=[\\d*}]:)secret:\\S)" +
         "[\\w.-]{0,64}" + CONFIG_VALUE,
       "gim",
     ),
@@ -619,7 +621,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
 ];
 
 const PLACEHOLDER =
-  /^(?:x+|\*+|\.+|<.*>|\$\$?\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|replace[_-]?(?:me|with)|deadbeef|redacted|dummy|sample|abcdefghijklm|process\.env|os\.environ|xxxx/i;
+  /^(?:x+|\*+|\.+|<.*>|\$\$?\{.*\}|\{\{.*\}\}|%.*%)$|your[_-]|example|placeholder|changeme|change[_-]me|replace[_-]?(?:me|with)|change[_-]this|deadbeef|a{8}-b{4}|0123456789abcdef|redacted|dummy|sample|abcdefghijklm|process\.env|os\.environ|xxxx/i;
 
 /**
  * Built-in filter for rules that match a token format on its own (no capture
@@ -793,7 +795,7 @@ const DIGEST_VALUE = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{128}|[
  * header, of a variable, of a stored secret, or a path to it. As with digests
  * the word must end the name (`secret_name`, not `NAME_SECRET`).
  */
-const POINTER_WORDS = "name|header|label|field|param|path|file|env|var|ref|type|prefix|attr|policy|audience|action|button|tag|store|backend|provider|method|variable";
+const POINTER_WORDS = "name|header|label|field|param|path|file|env|var|ref|type|prefix|attr|policy|audience|action|button|tag|store|backend|provider|method|variable|image|repository";
 const POINTER_NAME = new RegExp(`(?:[_.-](?:${POINTER_WORDS}|${POINTER_WORDS.toUpperCase()})|${POINTER_WORDS.replace(/\b[a-z]/g, (c) => c.toUpperCase())})$`);
 /** Words of letters only, joined by separators: `x-secret-key-name`, `prod/db/primary-credentials`. No digit anywhere. */
 const POINTER_VALUE = /^[./]{0,2}[A-Za-z]+(?:[-_/.:][A-Za-z]+)+$/;
@@ -1058,6 +1060,28 @@ interface LineScan {
   pieces: boolean;
 }
 
+/** Base64 characters in the shortest private key there is: an Ed25519 key in PKCS#8 has 64. */
+const SHORTEST_KEY = 60;
+const KEY_BLOCK_PART = /-----(BEGIN|END) |\\+[nrt]|[A-Za-z0-9+/]/g;
+
+/**
+ * True for the sample of documentation, a key block that is closed and has no room for a key:
+ * `-----BEGIN PRIVATE KEY-----`, `...`, `-----END PRIVATE KEY-----`. A block without its end is
+ * never one, since the text may have been cut there. Each walk stops at the next marker, so
+ * many headers cost no more than one.
+ */
+function isEmptyKeyBlock(text: string, from: number, lines: readonly string[], i: number): boolean {
+  let count = 0;
+  for (let k = i; k < lines.length && k <= i + SHORTEST_KEY; k++) {
+    KEY_BLOCK_PART.lastIndex = k === i ? from : 0;
+    for (let m; (m = KEY_BLOCK_PART.exec(k === i ? text : lines[k]!)); ) {
+      if (m[1]) return m[1] === "END";
+      if (!m[0].startsWith("\\") && ++count >= SHORTEST_KEY) return false;
+    }
+  }
+  return false;
+}
+
 /** `scanText` that also counts the findings dropped by the built-in sample filter or `allowPatterns`. */
 function scanLines(
   text: string,
@@ -1101,6 +1125,7 @@ function scanLines(
           const secret = m[rule.group ?? 0] ?? m[0];
           if (rule.group !== undefined && (looksLikePlaceholder(secret) || isPublishedKey(secret) || ENCRYPTED_VALUE.test(secret))) continue;
           if (rule.accept && !rule.accept(secret, m[0])) continue;
+          if (rule.id === "private-key" && isEmptyKeyBlock(text, m.index! + m[0].length, lines, i)) continue;
           // only the catch-all rule reads a path or a variable name as "not a secret";
           // a value matched by its own format (an AWS secret key may start with "/") is one
           if (rule.id === "generic-secret" && (looksLikeReference(secret) || looksLikeDigestOrId(m[0], secret) || looksLikeText(m[0], secret, text.slice(Math.max(0, m.index! - 60), m.index)))) continue;

@@ -648,7 +648,7 @@ tokens, PyPI API tokens, crates.io API tokens, Doppler tokens, RubyGems.org API 
 URLs, passwords in `curl -u user:password` commands, `Authorization: Bearer`
 headers, GitLab tokens (access, deploy, runner, job, trigger, feed, agent and the other documented prefixes), Grafana service account and Cloud access policy tokens, DigitalOcean tokens, Sentry auth tokens, age secret keys, Azure Storage account keys in connection strings, Supabase secret keys, Shopify access tokens, HashiCorp Vault tokens, Tailscale keys, and hard-coded
 `api_key = "…"` and `DB_PASSWORD=…` style assignments. Obvious placeholders (`your_api_key`,
-`<token>`, `xxxx…`) are ignored, and so are vendor sample keys such as
+`<token>`, `xxxx…`) and closed private key blocks without a key in them are ignored, and so are vendor sample keys such as
 `AKIAIOSFODNN7EXAMPLE` (see [Allow patterns](#allow-patterns-and-the-sample-filter)). So are values of such assignments that point
 at a secret instead of being one: a file path, a URL without credentials, a
 `${VAR}` reference or an upper-case variable name such as `ANTHROPIC_API_KEY`.

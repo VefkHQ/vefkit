@@ -88,6 +88,9 @@ release notes can credit its author.
 - Secret scan: fewer false alarms in NixOS, Grafana, Jenkins and OAuth settings
   (`$__file{…}`, `#jwtsecret#`, `passwordVariable: '…'`, `client_secret_basic`), for
   the `publicKeyToken` of a .NET assembly and for the key of a stored setting.
+- Secret scan: a private key block in documentation that is closed and has no key in it
+  (`...` between the two markers) is no longer a finding, nor is the ARN of a secret in
+  AWS Secrets Manager. A block without its end is still one.
 - Secret scan: `env-secret` also reads `setenv X …`, `set -gx X …` and `ENV X …`,
   `command-password` reads `gh secret set X --body …` and `machine … login … password …`,
   and `url-query-secret` the address of a JDBC database.

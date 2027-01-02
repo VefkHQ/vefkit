@@ -829,6 +829,9 @@ test("a setting that names a secret, its store or its place is not a finding", (
     `usernamePassword(credentialsId: 'hub', passwordVariable: 'dockerHubPassword')`,
     `smtpPasswordHashed = "replace-with-a-real-password"`,
     `access_token: "github_pat_deadbeef"`,
+    `SECRET_KEY="change_this_to_a_secure_random_string"`,
+    `SERVER_TOKEN="aaaaaaaa-bbbb-cccc-dddd-eeeeeeffffff"`,
+    `ecs_secrets_sidecar_image = "amazon/aws-cli:latest"`,
     `<assemblyIdentity name="X" publicKeyToken="${"31bf3856" + "ad364e35"}" culture="neutral" />`,
     `;secret_key = ${"SW2YcwTIb9" + "zpOOhoPsMm"}`,
     `KEY_GITHUB_TOKEN = "copilot_github_token"`,
@@ -848,6 +851,50 @@ test("a setting that names a secret, its store or its place is not a finding", (
     `client_secret = "client_secret_k7Qp2mX9vL4t"`,
   ];
   for (const line of secrets) assert.equal(scanText(line).length, 1, line);
+});
+
+test("a closed key block without a key in it is a sample, every other key block is a finding", () => {
+  for (const kind of ["", "RSA ", "ENCRYPTED ", "OPENSSH "]) {
+    const begin = `-----BEGIN ${kind}PRIVATE KEY-----`;
+    const end = `-----END ${kind}PRIVATE KEY-----`;
+    const samples = [
+      `${begin}\n...\n${end}`,
+      `  ## key: |\n  ##   ${begin}\n  ##   ...\n  ##   ${end}`,
+      `${begin}\r\nMIIEpAIBAAKC...\r\n${end}`,
+      `"key": "${begin}\\n<your key>\\n${end}\\n"`,
+      `${begin}${end}`,
+    ];
+    for (const text of samples) assert.deepEqual(scanText(text), [], text);
+    // an Ed25519 key is the shortest one, 64 characters
+    const body = "MC4CAQAwBQYDK2VwBCIEI" + "aB3dE5gH7jK9mN1pQ2rS4tU6vW8xY0zA1bC3dE5fG7h";
+    const keys = [
+      `${begin}\n${body}\n${end}`,
+      `${begin}\n${body.slice(0, 32)}\n${body.slice(32)}\n${end}`,
+      `"key": "${begin}\\n${body}\\n${end}\\n"`,
+      `"${begin}\\n" +\n  "${body}\\n" +\n  "${end}"`,
+      // cut off, or not closed before the next one
+      begin,
+      `${begin}\n...`,
+      `${begin}\n${body.slice(0, 20)}`,
+    ];
+    for (const text of keys) assert.deepEqual(scanText(text).map((f) => f.rule), ["private-key"], text);
+    assert.deepEqual(scanText(`${begin}\n${begin}\n${body}\n${end}`).map((f) => f.line), [1, 2]);
+  }
+  const started = performance.now();
+  const begin = "-----BEGIN " + "PRIVATE KEY-----";
+  scanText(begin.repeat(20_000));
+  scanText(`${begin}\n${"...\n".repeat(50)}`.repeat(2_000));
+  scanText(begin + ("\n" + ".".repeat(50_000)).repeat(20));
+  assert.ok(performance.now() - started < 3_000);
+});
+
+test("the ARN of a stored secret is not a finding, a secret next to it is", () => {
+  const arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:app/llm/key-" + "AbC1dE";
+  for (const line of [`x_secret_arn = "${arn}"`, `X_SECRET_ARN=${arn}`, `Resource: ${arn}`, `Resource: !Sub arn:aws:secretsmanager:${"$"}{AWS::Region}:${"$"}{AWS::AccountId}:secret:app/db-AbC1dE`, `valueFrom: ${arn}:password::`, `"Resource": "arn:aws:secretsmanager:*:*:secret:prod/db-AbC1dE"`]) {
+    assert.deepEqual(scanText(line), [], line);
+  }
+  assert.equal(scanText(`arn: ${arn}\nsecret: ${"kq7Zt2mPw9" + "LrXv4B"}`).length, 1);
+  assert.equal(scanText(`app:secret:${"kq7Zt2mPw9" + "LrXv4B"}`).length, 1);
 });
 
 test("generic-secret reads the ways that program code gives a name its value", () => {
