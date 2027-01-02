@@ -16,3 +16,6 @@ A skill can carry files of three kinds:
 - Reference files, e.g. `references/policies.md`, are read only when needed.
 
 A run writes one file per thread; see the `scripts/results/thread-N.md` files.
+
+The build writes [the payload](references/payload.md) and `references/payload.md` from a template.
+Paths use forward slashes only (`scripts/foo.py`).

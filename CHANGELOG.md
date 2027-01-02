@@ -196,6 +196,10 @@ release notes can credit its author.
   `memory/dead-command` stops at a `cd` on an earlier line of the same code
   block, and `security/pipe-to-shell` no longer reports a sentence that only
   names the habit (``never run `curl ... | bash` ``, ``no `curl | bash` ``).
+- `vefkit lint`: `skill/broken-link` accepts a file that a build step writes
+  from a template next to it (`references/x.md` with `references/x.md.j2`,
+  `.jinja`, `.jinja2` or `.tmpl` in the folder), and leaves out
+  `scripts/foo.py`, a name that stands for any file.
 - Secret scan: a place for the value is no longer taken for one. `url-credentials`
   leaves out variables (`{config.password}`, `$${DATABASE_PASSWORD}`),
   `curl-user-password` leaves out `[PASSWORD]` and `<user:password>`, and

@@ -250,6 +250,13 @@ const PLACEHOLDER_TARGET = /^(?:url|uri|link|href)$/i;
 /** "Example: `scripts/rotate_pdf.py`" names a file to show the idea, as a skill about writing skills does. */
 const EXAMPLE_LABEL = /\bexamples?:|\be\.g\./i;
 
+/** `scripts/foo.py`: a name that programmers use for "any file". */
+const ANY_FILE = /(?:^|\/)(?:foo|bar|baz|qux)\.[A-Za-z0-9]+$/;
+
+/** A build step writes `references/x.md` from `references/x.md.j2`; the file is there once the skill is built. */
+const TEMPLATE_SUFFIXES = [".j2", ".jinja", ".jinja2", ".tmpl"] as const;
+const withTemplates = (exists: (abs: string) => boolean) => (abs: string) => exists(abs) || TEMPLATE_SUFFIXES.some((s) => exists(abs + s));
+
 /** `results/thread-N.md`: N stands for a number, so the name is one of several files that a run writes. */
 const NUMBERED = /[-_.]N\.[A-Za-z0-9]+$/;
 
@@ -284,9 +291,10 @@ export const brokenLink: LintRule = {
   check(file, ctx) {
     const lines = markdownLines(file.lines);
     const findings: RuleFinding[] = [];
+    const exists = withTemplates((abs) => ctx.exists(abs));
     for (const link of relativeLinks(lines)) {
       if (PLACEHOLDER_TARGET.test(link.target)) continue;
-      if (!ctx.exists(resolveFrom(file, inSkill(link.path)))) {
+      if (!exists(resolveFrom(file, inSkill(link.path)))) {
         findings.push({ line: link.line, column: link.column, message: `link target ${link.target} does not exist` });
       }
     }
@@ -295,14 +303,14 @@ export const brokenLink: LintRule = {
       for (const span of codeSpans(entry.text)) {
         if (span.text.startsWith(SKILL_DIR)) {
           const named = inSkill(span.text);
-          if (NAMED_FILE.test(named) && !ctx.exists(resolveFrom(file, named))) {
+          if (NAMED_FILE.test(named) && !exists(resolveFrom(file, named))) {
             findings.push({ line: entry.line, column: span.column, message: `bundled file ${span.text} does not exist in the skill folder` });
           }
           continue;
         }
         if (EXAMPLE_LABEL.test(entry.text.slice(0, span.column - 1))) continue;
-        if (NUMBERED.test(span.text)) continue;
-        if (BUNDLED.test(span.text) && !existsAtOrAbove(file, span.text, (abs) => ctx.exists(abs))) {
+        if (NUMBERED.test(span.text) || ANY_FILE.test(span.text)) continue;
+        if (BUNDLED.test(span.text) && !existsAtOrAbove(file, span.text, exists)) {
           findings.push({ line: entry.line, column: span.column, message: `bundled file ${span.text} does not exist in the skill folder or the project` });
         }
       }
