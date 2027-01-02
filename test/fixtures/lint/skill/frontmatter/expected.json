@@ -15,9 +15,19 @@
     "column": 1
   },
   {
+    "file": "skills/claude-helper/SKILL.md",
+    "line": 2,
+    "column": 7
+  },
+  {
     "file": "skills/missing/SKILL.md",
     "line": 1,
     "column": 1
+  },
+  {
+    "file": "skills/my-anthropic-tools/SKILL.md",
+    "line": 2,
+    "column": 7
   },
   {
     "file": "skills/none/SKILL.md",
@@ -28,5 +38,15 @@
     "file": "skills/open/SKILL.md",
     "line": 1,
     "column": 1
+  },
+  {
+    "file": "skills/xml-description/SKILL.md",
+    "line": 3,
+    "column": 14
+  },
+  {
+    "file": "skills/xml-name/SKILL.md",
+    "line": 2,
+    "column": 7
   }
 ]
