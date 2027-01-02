@@ -150,6 +150,11 @@ function printPlans(log: Logger, report: Logger, plans: readonly SourcePlan[], v
       report(`! ${printablePath(redactText(plan.source.from))} is empty, so nothing was deleted from ${to}/ (${plural(plan.keptForEmptySource, "file")}). ` +
         `Is a disk not connected, or a folder not synced? If the files are gone for good, delete ${to}/ in the archive repo yourself.`);
     }
+    const gone = plan.source.sessions ? plan.remove.filter((rel) => rel.endsWith(".session.md")).length : 0;
+    if (gone) {
+      report(`! ${plural(gone, "session page")} in ${printablePath(redactText(plan.source.to))}/ ${gone === 1 ? "has" : "have"} no transcript any more, ` +
+        `so mirror mode deletes ${gone === 1 ? "it" : "them"}. To keep such pages, set "mirror": false in "archive". Git history has the deleted ones.`);
+    }
     if (plan.keptUncommitted) {
       const [one, to] = [plan.keptUncommitted.length === 1, printablePath(redactText(plan.source.to))];
       report(`! ${plural(plan.keptUncommitted.length, "file")} in ${to}/ ${one ? "is" : "are"} not in the source and not in Git. ` +

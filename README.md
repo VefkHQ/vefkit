@@ -330,7 +330,8 @@ the run before any files are copied.
 
 A source can name a tool instead of a path (or be added directly with
 `vefkit init --preset claude-code`). vefkit then looks up the tool's
-own session folder on this machine:
+own session folder on this machine. `init` also sets `"mirror": false` then, because
+the tools delete old sessions and the archive should not follow:
 
 ```json
 {

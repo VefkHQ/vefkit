@@ -165,6 +165,10 @@ release notes can credit its author.
   committed, such as your own file in a folder you chose as `"to"`, or one you had just
   brought back from an old commit. It is now committed first, the run names it, and the
   next run deletes it. In JSON output `keptUncommitted` counts these files.
+- `vefkit init --preset claude-code` writes `"mirror": false`. With `true`, the archive
+  deleted a page as soon as Claude Code had deleted the transcript, after 30 days by
+  default. In a config that has `true`, the run now says how many session pages it
+  deletes for that reason and how to keep them.
 - `vefkit archive` also stops while a `git revert` or `git am` is in progress. Its commit
   ended the revert and left the conflict behind. A dry run now says that the real run
   would stop.

@@ -53,6 +53,16 @@ test("a source without any file deletes nothing, one with a file left does", (t)
   assert.doesNotMatch(archive().out, /is empty/);
 });
 
+test("a run says that session pages leave with their transcripts, and how to keep them", (t) => {
+  const { src, archive } = setup(t, { sessions: "markdown" });
+  const row = JSON.stringify({ type: "user", message: { role: "user", content: "Rename the file" } });
+  for (const name of ["a.jsonl", "b.jsonl"]) writeFileSync(path.join(src, "sub", name), row);
+  assert.doesNotMatch(archive().out, /transcript/);
+  rmSync(path.join(src, "sub/a.jsonl"));
+  assert.match(archive().out, /^! 1 session page in notes\/ has no transcript any more, so mirror mode deletes it\. .*"mirror": false/m);
+  assert.doesNotMatch(archive().out, /transcript/);
+});
+
 test("session pages stay when the session folder is empty", (t) => {
   const { repo, src, archive } = setup(t, { sessions: "markdown" });
   const row = (type: string, text: string) => JSON.stringify({ type, timestamp: "2026-12-01T10:00:00Z", message: { role: type, content: text } });
