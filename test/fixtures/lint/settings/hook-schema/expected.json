@@ -95,6 +95,21 @@
     "column": 38
   },
   {
+    "file": "onfailure/.claude/settings.json",
+    "line": 5,
+    "column": 80
+  },
+  {
+    "file": "onfailure/.claude/settings.json",
+    "line": 6,
+    "column": 62
+  },
+  {
+    "file": "onfailure/.claude/settings.json",
+    "line": 7,
+    "column": 62
+  },
+  {
     "file": "plugin/hooks/hooks.json",
     "line": 1,
     "column": 1

@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [
+        { "type": "mcp_tool", "server": "guard", "tool": "check", "onFailure": "block" },
+        { "type": "mcp_tool", "server": "guard", "tool": "check", "onFailure": "continue", "input": { "onFailure": "abort" } },
+        { "type": "command", "command": "node", "onFailure": "continue" },
+        { "type": "command", "command": "node" },
+        { "type": "http", "url": "https://example.com/hook", "onFailure": "block", "timeout": 5 }
+      ] }
+    ],
+    "Stop": [{ "hooks": [{ "type": "prompt", "prompt": "Done?", "statusMessage": "onFailure: abort" }] }]
+  }
+}
