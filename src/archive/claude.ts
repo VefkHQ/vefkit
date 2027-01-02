@@ -1,4 +1,4 @@
-import { isRecord, type PageHeading, SessionPage, sessionHeaders, sessionRecords, SessionSkip } from "./session-page.js";
+import { IMAGES_ONLY, isRecord, type PageHeading, SessionPage, sessionHeaders, sessionRecords, SessionSkip } from "./session-page.js";
 import { closeSync, openSync, readFileSync, readSync } from "node:fs";
 import { markdownLabel, relativeLink } from "./markdown.js";
 import { canUnpackZstd, unpack } from "./unpack.js";
@@ -186,7 +186,7 @@ function harnessRecord(text: string): HarnessRecord[] | null {
 }
 
 /** The text of a user turn on a page, or "" when Claude Code or another session wrote it. */
-export const typedInClaude = (text: string) => (harnessRecord(text) ? "" : text);
+export const typedInClaude = (text: string) => (harnessRecord(text) || IMAGES_ONLY.test(text.trim()) ? "" : text);
 
 /** Pure conversion. Only explicitly supported content blocks enter the document. */
 export function renderSession(lines: Iterable<string>, maxBytes: number, toolResultLines = 20): Buffer {
@@ -243,6 +243,7 @@ export function renderSession(lines: Iterable<string>, maxBytes: number, toolRes
         page.append("Tool result", ...excerpt(resultText(block.content).replace(/\r\n?/g, "\n").replace(/\n$/, "")));
       }
     }
+    if (role === "User" && !meta) page.images((content as unknown[]).filter((block) => isRecord(block) && block.type === "image").length);
   }
   return page.finish();
 }

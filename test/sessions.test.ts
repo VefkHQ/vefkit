@@ -146,9 +146,20 @@ test("what is typed while Claude is working is on the page, in its place", () =>
     queued(undefined),
     reply("Green it is."),
   ], 4096).toString();
-  assert.match(page, /Starting\.\n\n## User\n\n    Use green paint\n\n## User\n\n    Like this\n/);
+  assert.match(page, /Starting\.\n\n## User\n\n    Use green paint\n\n## User\n\n    Like this\n\n## User\n\n    \[Image\]\n/);
   assert.match(page, /## Assistant\n\n    Green it is\.\n$/);
   assert.doesNotMatch(page, /hidden|pixels/);
+});
+
+test("an image the person attached is named on the page, one from a tool is not", () => {
+  const image = { type: "image", source: { data: "pixels" } };
+  const page = renderSession([
+    JSON.stringify({ type: "user", message: { content: [image, image] } }),
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Two cats." }] } }),
+    JSON.stringify({ type: "user", isMeta: true, message: { content: [image] } }),
+    JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", content: [image] }] } }),
+  ], 4096).toString();
+  assert.equal(page.split("\n").slice(5).join("\n"), "## User\n\n    [2 images]\n\n## Assistant\n\n    Two cats.\n");
 });
 
 test("a page and its index entry carry the title of the session", () => {

@@ -56,6 +56,8 @@ release notes can credit its author.
 - Claude Code pages and the index of a project show the title of the session, the one
   you gave it or the one Claude Code made. The index listed first prompts only, which
   look alike when sessions start from the same text.
+- Claude Code and Codex pages say `[Image]` where you attached an image. The image itself
+  stays out; until now a prompt with nothing but an image left no trace, only its reply.
 - New guide: [get a deleted file or an older version back](docs/guides/get-a-file-back.md)
   from the archive.
 - A run blocked by findings in session pages ends with the `archive.exclude` lines

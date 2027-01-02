@@ -38,6 +38,9 @@ export function* sessionRecords(lines: Iterable<string>): Generator<unknown> {
   }
 }
 
+/** The text of a turn that `SessionPage.images` wrote. */
+export const IMAGES_ONLY = /^\[(?:Image|\d+ images)\]$/;
+
 export type PageHeading =
   "User" | "Assistant" | "Tool" | "Tool result" | "Command" | "Scheduled task" | "Message from another session" |
   "Message from a subagent";
@@ -73,6 +76,11 @@ export class SessionPage {
     this.bytes += Buffer.byteLength(section);
     if (this.bytes > this.maxBytes) throw new SessionSkip("session Markdown exceeds maxFileSize");
     this.sections.push(section);
+  }
+
+  /** Says that the person attached images; the images themselves stay out of the page. */
+  images(count: number): void {
+    if (count) this.append("User", count === 1 ? "[Image]" : `[${count} images]`);
   }
 
   finish(): Buffer {

@@ -285,7 +285,8 @@ session or a subagent have their own headings, because nobody typed them there. 
 subagent's message, `toolResultLines` lines are kept. It skips local
 command output, background task notices, editor notes, setup messages, injected
 `<system-reminder>` blocks, compaction summaries, reasoning, tool inputs,
-images, the sessions of subagents and workflow journals.
+the sessions of subagents and workflow journals. Images stay out of the page;
+where you attached one it says `[Image]`.
 
 The secret scan checks the generated pages and indexes before any copy.
 A finding blocks the run and points to the Markdown line. `allowSecrets`
