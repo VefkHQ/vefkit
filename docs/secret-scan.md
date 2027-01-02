@@ -245,7 +245,7 @@ covers both:
 ```
 
 - `disabledRules` lists built-in rule ids to switch off (`vefkit rules` prints
-  them). An unknown id is a config error that lists the valid ids.
+  them). An unknown id is a config error.
 - `rules` adds your own. `id` is kebab-case and must not be the id of a
   built-in rule. `pattern` is a JavaScript regular expression source; in JSON
   every backslash is written twice. `flags` is optional and can only be `"i"`.

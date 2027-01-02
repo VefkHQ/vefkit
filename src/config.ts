@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -209,7 +209,10 @@ export function parseArchiveConfig(
   const repo = resolve(raw.repo ?? ".");
 
   if (!Array.isArray(raw.sources) || raw.sources.length === 0) {
-    throw new ConfigError(`archive.sources must be a non-empty array of { from, to }`);
+    throw new ConfigError(
+      `archive.sources must list at least one folder, for example:\n` +
+        `    "sources": [{ "from": "~/Documents/notes", "to": "notes" }]`,
+    );
   }
   const sources = raw.sources.map((s, i): ArchiveSource => {
     const where = `archive.sources[${i}]`;
@@ -322,7 +325,7 @@ export function parseArchiveConfig(
   const reinclude = findProtectedReinclude(exclude);
   if (reinclude !== null) {
     throw new ConfigError(
-      `archive.exclude: "${reinclude}" cannot re-include a protected file (protected files can't be re-included; see README: protected files)`,
+      `archive.exclude: "${reinclude}" cannot re-include a protected file (it can hold a credential)\n  the list: https://github.com/VefkHQ/vefkit/blob/main/docs/configuration.md#protected-files`,
     );
   }
 
@@ -377,7 +380,7 @@ export function parseSecretsConfig(raw: unknown): SecretsConfig {
       if (!builtIn.includes(id)) {
         const suggestion = closestKey(id, builtIn);
         throw new ConfigError(
-          `secrets.disabledRules: "${id}" is not a built-in rule${suggestion ? ` (did you mean "${suggestion}"?)` : ""}\n  rules: ${builtIn.join(", ")}`,
+          `secrets.disabledRules: "${id}" is not a built-in rule${suggestion ? ` (did you mean "${suggestion}"?)` : ""}\n  "vefkit rules" lists them`,
         );
       }
       if (!disabledRules.includes(id)) disabledRules.push(id);
@@ -453,7 +456,7 @@ export function parseLintConfig(raw: unknown): LintConfig {
     if (!known.includes(id)) {
       const suggestion = closestKey(id, known);
       throw new ConfigError(
-        `lint.rules: "${id}" is not a lint rule${suggestion ? ` (did you mean "${suggestion}"?)` : ""}\n  rules: ${known.join(", ")}`,
+        `lint.rules: "${id}" is not a lint rule${suggestion ? ` (did you mean "${suggestion}"?)` : ""}\n  "vefkit rules --lint" lists them`,
       );
     }
     const [severity, options] = Array.isArray(value) ? [value[0], value[1] ?? {}] : [value, {}];
@@ -531,6 +534,8 @@ export async function loadConfig(cwd: string, explicit?: string): Promise<Vefkit
       throw new ConfigError(`${file} is not valid JSON: ${(err as Error).message}`);
     }
   } else {
+    if (statSync(file).isDirectory()) throw new ConfigError(`${file} is a folder; --config takes the config file in it`);
+    if (/\.(ya?ml|toml)$/i.test(file)) throw new ConfigError(`${file}: the config is a .json file, or JavaScript (.mjs, .js)`);
     const mod = (await import(pathToFileURL(file).href)) as { default?: unknown };
     raw = mod.default;
   }

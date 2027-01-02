@@ -34,6 +34,12 @@ test("closest finds a real command for a close typo", () => {
   assert.equal(closest("doctr", names), "doctor");
 });
 
+test("closest completes a name that was cut short, unless two candidates fit", () => {
+  assert.equal(closest("claude", ["claude-code", "codex", "gemini"]), "claude-code");
+  assert.equal(closest("comp", names), "completion");
+  assert.equal(closest("memory", ["memory/too-long", "memory/dead-command"]), undefined);
+});
+
 test("closest returns undefined when nothing is close", () => {
   assert.equal(closest("zzz", names), undefined);
   assert.equal(closest("totally-unrelated", names), undefined);
@@ -46,18 +52,30 @@ test("closest only ever names a command that exists", () => {
   }
 });
 
-test("a close typo prints the suggestion on its own line before the help and exits 2", async () => {
+test("a close typo prints the suggestion instead of the whole help and exits 2", async () => {
   const code = await main(["archvie"]);
   assert.equal(code, 2);
   assert.equal(errors.length, 1);
-  const output = errors[0]!;
-  const lines = output.split("\n");
-  assert.equal(lines[0], 'vefkit: unknown command "archvie"');
-  assert.equal(lines[1], 'Did you mean "archive"?');
-  assert.equal(lines[2], "");
-  assert.match(lines[3]!, /^vefkit \d+\.\d+\.\d+/);
-  assert.equal(output.match(/Did you mean/g)?.length, 1);
-  assert.match(output, /Commands:/);
+  assert.equal(errors[0], 'vefkit: unknown command "archvie"\nDid you mean "archive"?\n\nFor all commands, run: vefkit --help');
+});
+
+test("a mistyped option before any command is called an option", async () => {
+  assert.equal(await main(["--hepl"]), 2);
+  assert.match(errors[0]!, /^vefkit: unknown option "--hepl"\nDid you mean "--help"\?\n/);
+  errors.length = 0;
+  assert.equal(await main(["--zzzzzz"]), 2);
+  assert.match(errors[0]!, /^vefkit: unknown option "--zzzzzz"\n\nvefkit \d/);
+});
+
+test("--json and --sarif point at --format where a command has it", async () => {
+  assert.equal(await main(["scan", "--json"]), 2);
+  assert.equal(errors[1], 'Did you mean "--format json"?');
+  errors.length = 0;
+  assert.equal(await main(["lint", "--sarif"]), 2);
+  assert.equal(errors[1], 'Did you mean "--format sarif"?');
+  errors.length = 0;
+  assert.equal(await main(["doctor", "--json"]), 2);
+  assert.ok(!errors.join("\n").includes("--format"));
 });
 
 test("an unrelated typo prints no suggestion and still exits 2", async () => {

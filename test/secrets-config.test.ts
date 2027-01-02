@@ -67,7 +67,7 @@ test("every invalid secrets config is a ConfigError that names the field", () =>
     [[], /"secrets" must be an object/],
     [{ disabled: [] }, /secrets\.disabled is not a known option/],
     [{ disabledRules: "jwt" }, /secrets\.disabledRules must be an array/],
-    [{ disabledRules: ["jwtt"] }, /"jwtt" is not a built-in rule \(did you mean "jwt"\?\)\n {2}rules: .*github-token/],
+    [{ disabledRules: ["jwtt"] }, /"jwtt" is not a built-in rule \(did you mean "jwt"\?\)\n {2}"vefkit rules" lists them/],
     [{ rules: {} }, /secrets\.rules must be an array/],
     [{ rules: ["x"] }, /secrets\.rules\[0\] must be an object/],
     [rule({ id: undefined }), /secrets\.rules\[0\]\.id is required/],

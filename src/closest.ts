@@ -17,7 +17,8 @@ function editDistance(a: string, b: string): number {
  * The candidate closest to `input` by edit distance, or undefined when nothing
  * is close enough to be worth a hint. "Close" means at most two edits, or at
  * most a third of the typed length for longer inputs; `maxEdits` sets another
- * limit. Ties keep the first
+ * limit. When none is, a name cut short ("claude" for "claude-code") gives the
+ * only candidate that starts with it. Ties keep the first
  * candidate, and the result is always one of the given candidates.
  */
 export function closest(
@@ -35,5 +36,7 @@ export function closest(
     }
   }
   if (best === undefined) return undefined;
-  return bestDistance <= maxEdits ? best : undefined;
+  if (bestDistance <= maxEdits) return best;
+  const longer = input.length >= 3 ? candidates.filter((candidate) => candidate.startsWith(input)) : [];
+  return longer.length === 1 ? longer[0] : undefined;
 }

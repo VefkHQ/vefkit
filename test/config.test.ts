@@ -104,7 +104,7 @@ test("rejects any exclude pattern that re-includes a protected file", () => {
       (err: Error) =>
         err instanceof ConfigError &&
         err.message.startsWith(`archive.exclude: "${pattern}" cannot re-include a protected file`) &&
-        err.message.includes("protected files can't be re-included; see README: protected files"),
+        err.message.includes("docs/configuration.md#protected-files"),
       pattern,
     );
   }
@@ -267,4 +267,13 @@ test("a misspelled section or an option outside its section is an error, an unkn
   for (const name of ["_comment", "fleet", "init", "mytool"]) {
     assert.ok(parseConfig({ archive: { sources }, [name]: {} }, "/x/vefkit.config.json").archive, name);
   }
+});
+
+test("--config on a folder or a YAML file is a config error that says why", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-config-kind-"));
+  writeFileSync(path.join(dir, "a.yaml"), "archive:\n");
+  const fails = (name: string, message: RegExp) =>
+    assert.rejects(loadConfig(dir, name), (err: Error) => err instanceof ConfigError && message.test(err.message));
+  await fails(".", /is a folder; --config takes the config file/);
+  await fails("a.yaml", /the config is a \.json file, or JavaScript/);
 });

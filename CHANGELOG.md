@@ -183,6 +183,11 @@ release notes can credit its author.
   such a document looked the same as a clean one.
 - `vefkit lint`: `skill/name-mismatch` reports a name such as `team:review` in
   the folder `review` once, with the name to write, instead of as two errors.
+- A mistyped command prints the likely name and a pointer to `--help` instead of the
+  whole help, and `--json` or `--sarif` prints `Did you mean "--format json"?`.
+- `vefkit init` says what to do next in order, and how to let it fill in your folder.
+  An error about an empty `sources` shows an example, and an unknown rule id no longer
+  prints the names of all rules.
 - A mistyped option prints the message, the usage line and a pointer to `--help`.
   The whole help used to follow and push the message off the screen.
 - `vefkit archive` reads sessions on up to four threads when there are 8 MB or more.

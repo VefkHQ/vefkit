@@ -50,7 +50,13 @@ test("init without arguments still writes the starter config", async () => {
   const { $schema, ...rest } = JSON.parse(readFileSync(configFile(repo), "utf8"));
   assert.deepEqual(rest, STARTER_CONFIG);
   assert.equal($schema, CONFIG_SCHEMA_URL);
-  assert.ok(lines.some((l) => l.includes('edit "archive.sources"')));
+  // what to do next, in order: the folders, the repo, the first run
+  assert.deepEqual(lines.slice(1), [
+    '  it has two placeholder folders: put your own in "archive.sources",',
+    "  or let vefkit do it: vefkit init --force <folder>",
+    "  this folder is not a git repo yet; run: git init",
+    "  then: vefkit archive --dry-run",
+  ]);
 });
 
 test("a relative folder is kept as typed and resolves from the config folder", async () => {

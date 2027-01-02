@@ -194,17 +194,19 @@ Options:
     const file = path.join(cwd, CONFIG_FILENAMES[0]);
     writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { flag: existing ? "w" : "wx" });
     log(`✓ ${existing ? "overwrote" : "created"} ${file}`);
-    if (!isGitRepo(cwd)) log("  this folder is not a git repo yet; run: git init");
+    const repo = isGitRepo(cwd);
     if (sources.length) {
       for (const source of sources) {
         const label = "preset" in source ? `preset:${source.preset}` : source.from;
         log(`    ${label} → ${source.to}/`);
       }
       if (keepsDeleted) log(`  "mirror": false keeps archived pages after the tool deletes its old sessions`);
-      log(`  next: vefkit archive --dry-run`);
     } else {
-      log(`  edit "archive.sources", then run: vefkit archive --dry-run`);
+      log(`  it has two placeholder folders: put your own in "archive.sources",`);
+      log(`  or let vefkit do it: vefkit init --force <folder>`);
     }
+    if (!repo) log("  this folder is not a git repo yet; run: git init");
+    log(`  ${sources.length ? "next" : "then"}: vefkit archive --dry-run`);
     return 0;
   },
 };

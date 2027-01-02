@@ -88,7 +88,7 @@ skipped file and the pattern that skipped it.
 Some names are **protected** and can never be archived, whatever `exclude`
 says. They are applied after your patterns and cannot be negated — a `!` pattern
 that tries to re-include one is a config error, e.g.
-`archive.exclude: "!*.pem" cannot re-include a protected file (protected files can't be re-included; see README: protected files)`.
+`archive.exclude: "!*.pem" cannot re-include a protected file (it can hold a credential)`.
 There is no switch to override this; open an issue if you have a real use case.
 Protected files are listed as `protected` in the verbose output so you can tell
 them apart from ordinary excludes.

@@ -12,6 +12,9 @@ import { version } from "./version.js";
 /** "Did you mean" for a mistyped long option of a command, or undefined when nothing is close. */
 function optionHint(message: string, command: Command): string | undefined {
   const typed = /Unknown option '([^']+)'/.exec(message)?.[1];
+  // what other tools call it; here one option covers every output format
+  const format = /^--(json|sarif)$/.exec(typed ?? "")?.[1];
+  if (format && "format" in command.options) return `Did you mean "--format ${format}"?`;
   if (!typed?.startsWith("--")) return undefined;
   const candidates = ["--help", ...Object.keys(command.options).map((option) => `--${option}`)];
   const suggestion = closest(typed, candidates);
@@ -49,12 +52,12 @@ export async function main(argv: string[]): Promise<number> {
   }
   const command = commands.find((c) => c.name === name);
   if (!command) {
-    const suggestion = closest(
-      name,
-      commands.map((c) => c.name),
-    );
-    const hint = suggestion ? `\nDid you mean "${suggestion}"?` : "";
-    console.error(redactText(`vefkit: unknown command "${name}"${hint}\n\n${help()}`));
+    const option = name.startsWith("-");
+    const suggestion = closest(name, option ? ["--help", "--version"] : commands.map((c) => c.name));
+    const message = `vefkit: unknown ${option ? "option" : "command"} "${name}"`;
+    // with a likely answer, the whole help would only push it off the screen
+    const more = suggestion ? `Did you mean "${suggestion}"?\n\nFor all commands, run: vefkit --help` : `\n${help()}`;
+    console.error(redactText(`${message}\n${more}`));
     return 2;
   }
   if (commandHelp) {
