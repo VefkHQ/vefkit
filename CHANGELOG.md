@@ -124,7 +124,7 @@ release notes can credit its author.
   (closes #294). By @rajatkolhapure in #308.
 - Secret scan: new rule `databricks-token` detects Databricks personal access
   tokens (`dapi` followed by 32 lowercase hex characters and an optional `-<digit>`)
-  (closes #311). By @vanshoberoi-dev in #PR.
+  (closes #311). By @vanshoberoi-dev in #315.
 
 ### Changed
 
