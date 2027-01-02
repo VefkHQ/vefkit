@@ -104,8 +104,17 @@ const QUOTED_SECRET =
   String.raw`|${CODE_ASSIGN}\s*["'](?=[^"'\s]{16,}["'])(?=[^"'\d]*\d[^"'\d]*\d)(?!\d{4}-\d\d-\d\d))` +
   String.raw`([^"'\s]{16,})["'\x60]`;
 
-/** The end of a name and a value without quotes, up to a space, a quote or the end of the line; code goes on with `,`, `;` or `(`, a query string with `&`. */
-const CONFIG_VALUE = String.raw`(?:passwords?|passwd|secret|token|api[_-]?key|private[_-]?key|secret[_-]?key|access[_-]?key)["']?[ \t]*[:=][ \t]*([\w+/=.~!@#%^*-]{16,512})(?=[\s"'\x60<]|$)`;
+/** What a value without quotes is made of; code goes on with `,`, `;` or `(`, a query string with `&`. */
+const PLAIN = String.raw`[\w+/=.~!@#%^*-]`;
+/**
+ * The end of a name and its value, up to a space, a quote or the end of the line. 16 characters, or 12 under
+ * a name that ends with "password": people type those, and there the value may also be in quotes, where
+ * `generic-secret` starts at 16.
+ */
+const CONFIG_VALUE =
+  String.raw`(?:(?:passwords?|passwd|passphrase)["']?[ \t]*(?::=|=>|[:=])[ \t]*(?:["'](?=${PLAIN}{12,15}["']))?` +
+  String.raw`|(?:secret|token|api[_-]?key|private[_-]?key|secret[_-]?key|access[_-]?key)["']?[ \t]*[:=][ \t]*(?=${PLAIN}{16}))` +
+  String.raw`(${PLAIN}{12,512})(?=[\s"'\x60<]|$)`;
 
 /** What may follow the word in the name of an environment variable: which copy of the secret, or how it is written. */
 const ENV_NAME_ENDINGS = "PROD|PRODUCTION|STAGING|DEV|TEST|LIVE|OLD|NEW|BASE|BASE64|B64|\\d{1,3}";
@@ -583,7 +592,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
         `(?=[A-Z0-9_]{0,64}(?:(?:API|_)KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?[= ])` +
         "(?![A-Z0-9_]{0,64}(?:PUBLIC|PUB|PUBLISHABLE|SITE|CACHE|SORT|PRIMARY|FOREIGN|PARTITION|IDEMPOTENCY)_)" +
         // csh, fish and a Dockerfile put a space between the two: `setenv X …`, `set -gx X …`, `ENV X …`
-        "[A-Z][A-Z0-9_]{0,96}(?:=(?!=)|(?<=\\b(?:setenv|set -[A-Za-z]{1,4}|ENV) [A-Z0-9_]{1,97}) {1,4}[\"']?)(?=([^\\s\"'`\\\\<>;|()]{12,}))\\1(?!\\()",
+        "[A-Z][A-Z0-9_]{0,96}(?:=(?!=)(?:[\"'](?=[^\\s\"']{12,15}[\"']))?|(?<=\\b(?:setenv|set -[A-Za-z]{1,4}|ENV) [A-Z0-9_]{1,97}) {1,4}[\"']?)(?=([^\\s\"'`\\\\<>;|()]{12,}))\\1(?!\\()",
       "gm",
     ),
     gate: new RegExp(`(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=|set(?:env| -[A-Za-z]{1,4}) [A-Z]|ENV [A-Z]`),

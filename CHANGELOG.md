@@ -81,6 +81,8 @@ release notes can credit its author.
   `<string name="api_key">…</string>`.
 - Secret scan: new rule `connection-password` finds the password in a connection string
   (`Server=…;User Id=sa;Password=…;`), also `Pwd=…` and the `SharedAccessKey=…` of Azure.
+- Secret scan: a password of 12 to 15 characters is found in a config line or in quotes
+  (`password: …`, `DB_PASSWORD="…"`), no longer only in `DB_PASSWORD=…`.
 - Secret scan: `env-secret` also reads `setenv X …`, `set -gx X …` and `ENV X …`,
   `command-password` reads `gh secret set X --body …` and `machine … login … password …`,
   and `url-query-secret` the address of a JDBC database.

@@ -697,7 +697,8 @@ is its own password on this computer (`postgres:postgres@localhost`).
 
 `config-secret` finds a value without quotes in YAML, INI or a properties file
 (`password: …`, `client_secret = …`). The value needs 16 characters, a letter and a
-digit, and words with a number are not one.
+digit, and words with a number are not one. Under a name that ends in `password`,
+`passwd` or `passphrase` 12 characters are enough, with quotes or without.
 
 `named-secret` finds a value that stands apart from its name: `name: DB_PASSWORD`
 with `value: …` next to it or on the line below (a Kubernetes manifest, the
