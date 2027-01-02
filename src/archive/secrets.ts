@@ -469,6 +469,15 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://tailscale.com/kb/1277/key-prefixes",
   },
   {
+    // Notion internal integration tokens made since 25 September 2024 start with `ntn_`.
+    // Notion's changelog gives no length; gitleaks expects 11 digits then 35 alphanumeric chars.
+    id: "notion-token",
+    description: "Notion token",
+    regex: /\bntn_[0-9]{11}[A-Za-z0-9]{35}\b/g,
+    previewPrefix: "ntn_",
+    rotate: "https://www.notion.so/profile/integrations",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.

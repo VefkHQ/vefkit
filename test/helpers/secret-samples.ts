@@ -171,6 +171,19 @@ export const RULE_SAMPLES: Record<string, RuleSamples> = {
     match: ["npm" + "_" + rep(MIXED, 36)],
     noMatch: ["npm" + "_" + rep(MIXED, 35), "pypi-" + rep(MIXED, 36), UUID],
   },
+  "notion-token": {
+    match: [
+      "ntn" + "_" + rep("0123456789", 11) + rep(MIXED, 35),
+      '{"token":"' + "ntn" + "_" + rep("0123456789", 11) + rep(MIXED, 35) + '"}',
+      "NOTION_TOKEN=" + "ntn" + "_" + rep("0123456789", 11) + rep(MIXED, 35),
+      "Token is " + "ntn" + "_" + rep("0123456789", 11) + rep(MIXED, 35) + ".",
+    ],
+    noMatch: [
+      "ntn" + "_" + rep("0123456789", 11),
+      "ntn_token_for_the_local_workspace",
+      UUID,
+    ],
+  },
   "vault-token": {
     match: [
       "hv" + "s." + rep(MIXED, 24),
