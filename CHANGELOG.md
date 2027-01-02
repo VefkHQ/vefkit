@@ -122,6 +122,9 @@ release notes can credit its author.
 - Secret scan: new rule `tailscale-key` detects Tailscale `api`, `auth`,
   `client`, `scim`, and `webhook` keys (`tskey-<type>-<id>-<secret>`)
   (closes #294). By @rajatkolhapure in #308.
+- Secret scan: new rule `databricks-token` detects Databricks personal access
+  tokens (`dapi` followed by 32 lowercase hex characters and an optional `-<digit>`)
+  (closes #311). By @vanshoberoi-dev in #PR.
 
 ### Changed
 

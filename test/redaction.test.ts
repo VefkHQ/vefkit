@@ -60,6 +60,7 @@ function buildSamples(): Record<string, RuleSample> {
     "webhook-secret": whole("whs" + "ec_" + rep(MIXED, 32)),
     "cloudflare-token": whole("cfut_" + rep(MIXED, 40)),
     "npm-token": whole("npm" + "_" + rep(MIXED, 36)),
+    "databricks-token": whole("da" + "pi" + rep("0123456789abcdef", 32)),
     "vault-token": whole("hv" + "s." + rep(MIXED, 24)),
     "tailscale-key": whole("tskey-" + "auth-" + rep("k123456CNTRL", 12) + "-" + rep(MIXED, 20)),
     "supabase-secret-key": whole("sb_" + "secret_" + rep(MIXED + "_-", 24)),
