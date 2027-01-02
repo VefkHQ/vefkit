@@ -81,6 +81,8 @@ export function splitLauncher(command: string, args: readonly string[]): { launc
 
 /** A package named by path, URL, git reference or variable is not something a version pins. */
 const NOT_A_REGISTRY_NAME = /^[./~\\]|^[A-Za-z]:[\\/]|^[a-z][a-z0-9+.-]*:|\$\{|\.(?:tgz|tar\.gz|whl|js|mjs|cjs|py)$/i;
+/** Longer than any package name with a version: npm allows 214 characters. */
+const MAX_SPEC = 1000;
 const EXACT_VERSION = /^v?\d+\.\d+(?:\.\d+)?(?:[-+.][0-9A-Za-z.+-]+)?$/;
 
 /**
@@ -161,7 +163,7 @@ export const unpinnedPackage: LintRule = {
       if (!allArgs || !argsNode) continue;
       const { launcher, args } = splitLauncher(program, allArgs);
       for (const spec of launchedPackages(launcher, args)) {
-        if (!spec.trim() || NOT_A_REGISTRY_NAME.test(spec) || isPinned(spec)) continue;
+        if (!spec.trim() || spec.length > MAX_SPEC || NOT_A_REGISTRY_NAME.test(spec) || isPinned(spec)) continue;
         const name = spec.replace(/(?!^)@[^@/]*$/, "").replace(/\s*[=<>~!^].*$/, "");
         const example = /^(?:uvx|uv tool run|pipx run)$/.test(launcher) ? `${name}==<version>` : `${name}@<version>`;
         findings.push(at(file, argsNode.start, `server "${server.key}": ${launcher} runs "${spec}" without an exact version; pin it (${example}) so a new release is not run unread`));

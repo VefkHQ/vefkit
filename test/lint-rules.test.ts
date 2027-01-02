@@ -622,6 +622,33 @@ test("agent/frontmatter tells a tool list from other values", () => {
   }
 });
 
+test("agent/frontmatter names a misspelled tool on its line, in every way to write a list", () => {
+  const warn = (key: string, name: string, tool: string, line = 4) => ["warning", line, `"${key}" names "${name}", which is not a tool; did you mean "${tool}"?`];
+  for (const [name, tool] of [["Wrte", "Write"], ["Raed", "Read"], ["bash", "Bash"], ["Web Fetch", "WebFetch"], ["web-search", "WebSearch"], ["Websearch", "WebSearch"], ["NotebokEdit", "NotebookEdit"]] as const) {
+    assert.deepEqual(agentFindings(agent(`tools: Read, ${name}, Grep`)), [warn("tools", name, tool)], name);
+  }
+  assert.deepEqual(agentFindings(agent('disallowedTools: ["Wrte", Edit]')), [warn("disallowedTools", "Wrte", "Write")]);
+  assert.deepEqual(agentFindings(agent("tools:", "  - Read # fine", "", "  - 'Gerp'", "- Bahs(git diff, git log)", "maxTurns: 5")), [warn("tools", "Gerp", "Grep", 7), warn("tools", "Bahs", "Bash", 8)]);
+  // tools appear often, MCP tools have any name, and some old names are still around
+  for (const value of ["Read, Bash(raed the file, wrte it)", "Agent(reader, wrter)", "mcp__github__raed, mcp__raed", "Raed*", "Task, LS, MultiEdit", "Teleport", "Agent(a), Lsp2", "# Raed"]) {
+    assert.deepEqual(agentFindings(agent(`tools: ${value}`)), [], value);
+  }
+  assert.deepEqual(agentFindings(agent("tools:", "  - Read", "color: red", "# Raed", "skills:", "  - Raed")), []);
+});
+
+test("agent/frontmatter compares the values of fields that have a fixed set", () => {
+  for (const line of ["memory: project", "effort: xhigh", "isolation: worktree", "color: cyan", "color: Yellow", "color:", "memory: null", "model: opus", 'model: "sonnet"', "model: inherit", "model: opus[1m]", "model: opusplan", "model: claude-opus-5-5", "model: gpt-5"]) {
+    assert.deepEqual(agentFindings(agent(line)), [], line);
+  }
+  assert.deepEqual(agentFindings(agent("memory: global", "effort: maximum", "isolation: docker", "color: indigo", "model: opuss")), [
+    ["warning", 4, '"memory" is not a documented value (user, project, local)'],
+    ["warning", 5, '"effort" is not a documented value (low, medium, high, xhigh, max)'],
+    ["warning", 6, '"isolation" is not a documented value (worktree)'],
+    ["warning", 7, '"color" is not a documented value (red, blue, green, yellow, purple, orange, pink, cyan)'],
+    ["warning", 8, '"model" is not a known model; did you mean "opus"?'],
+  ]);
+});
+
 test("agent/frontmatter checks the mode and the names Claude Code skips", () => {
   for (const mode of ["default", "acceptEdits", "auto", "dontAsk", "bypassPermissions", "plan", "manual"]) assert.deepEqual(agentFindings(agent(`permissionMode: ${mode}`)), []);
   for (const mode of ["readOnly", "[plan]"]) assert.match(agentFindings(agent(`permissionMode: ${mode}`))[0]![2], /^"permissionMode" is not a documented mode \(default, /);

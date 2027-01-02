@@ -62,7 +62,7 @@ function textBelow(block: readonly string[]): string | null {
   if (lines.length === 0) return "";
   if (/^["']/.test(lines[0]!)) return unquote(lines.join(" "))?.value ?? null;
   if (/^(?:[[{|>&*!%@`?]|-(?:\s|$))/.test(lines[0]!) || lines.some((line) => /:(?:\s|$)/.test(line))) return null;
-  return lines.map((line) => line.replace(/\s+#.*$/, "")).join(" ");
+  return lines.map((line) => line.replace(/\s#.*$/, "").trimEnd()).join(" ");
 }
 
 /** Reads the frontmatter of a Markdown file, or returns null when the file does not start with `---`. */
@@ -119,7 +119,8 @@ export function parseFrontmatter(text: string): Frontmatter | null {
       }
     });
     while (block.length && block[block.length - 1]!.trim() === "") block.pop();
-    let rest = nested ? "" : (match[2] ?? "").replace(/\s+#.*$/, (comment) => (/^["']/.test(match[2]!) ? comment : "")).trimEnd();
+    // one \s and not \s+: with many spaces in a row that would take quadratic time
+    let rest = nested ? "" : (match[2] ?? "").replace(/\s#.*$/, (comment) => (/^["']/.test(match[2]!) ? comment : "")).trimEnd();
 
     if (/^[|>][+-]?\d?$/.test(rest)) {
       const indent = Math.min(...block.filter((entry) => entry.trim()).map((entry) => /^ */.exec(entry)![0].length));

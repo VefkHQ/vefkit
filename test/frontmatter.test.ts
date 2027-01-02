@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { discover, MAX_LINT_FILE_BYTES } from "../src/lint/discover.js";
+import { relativeLinks } from "../src/lint/markdown.js";
 import { parseFrontmatter } from "../src/lint/frontmatter.js";
 
 test("quoted descriptions decode escapes without changing the key line", () => {
@@ -95,4 +96,24 @@ test("discovery skips only files larger than the byte limit", t => {
   const result = discover(["CLAUDE.md", "AGENTS.md"], root);
   assert.deepEqual(result.skipped, [{ rel: "CLAUDE.md", reason: "larger than 1 MB" }]);
   assert.deepEqual(result.files.map(file => file.rel), ["AGENTS.md"]);
+});
+
+test("a long run of spaces is read in linear time", () => {
+  const gap = " ".repeat(500_000);
+  for (const text of [`---\nname: a${gap}b\n---\n`, `---\nname:\n  a${gap}b\n---\n`]) {
+    const started = performance.now();
+    assert.equal(parseFrontmatter(text)!.entries[0]!.value, `a${gap}b`);
+    // quadratic work takes minutes here
+    assert.ok(performance.now() - started < 5_000);
+  }
+});
+
+test("links are found in linear time, and the column is the one of the target", () => {
+  const links = (text: string) => relativeLinks([{ line: 1, text, fenced: false, language: "" }]).map(({ column, target }) => [column, target]);
+  assert.deepEqual(links("See [a.md](a.md) and ![x [y](<b c.md> 'title')."), [[12, "a.md"], [30, "b c.md"]]);
+  assert.deepEqual(links(String.raw`[a\](no.md) [b\\](yes.md) [c] (no.md) [d](no.md "x`), [[19, "yes.md"]]);
+  const started = performance.now();
+  for (const unit of ["[", "[a](", "[a](<", "`a` ", "[a](b.md \""]) links(unit.repeat(Math.floor(400_000 / unit.length)) + " x)");
+  // quadratic work takes minutes here
+  assert.ok(performance.now() - started < 10_000);
 });

@@ -72,11 +72,13 @@ function spanRanges(text: string): { start: number; end: number; ticks: number }
 
 /** Replaces inline code spans with spaces of the same length, so columns stay valid. */
 export function withoutCodeSpans(text: string): string {
-  let out = text;
+  const parts: string[] = [];
+  let at = 0;
   for (const span of spanRanges(text)) {
-    out = out.slice(0, span.start) + " ".repeat(span.end - span.start) + out.slice(span.end);
+    parts.push(text.slice(at, span.start), " ".repeat(span.end - span.start));
+    at = span.end;
   }
-  return out;
+  return parts.join("") + text.slice(at);
 }
 
 /** The text of every inline code span on a line, with the 1-based column of its first character. */
@@ -114,7 +116,33 @@ export interface LinkTarget {
   path: string;
 }
 
-const LINK = /!?\[(?:[^\]\\]|\\.)*\]\(\s*(<[^>\n]*>|[^\s)]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
+/**
+ * What follows the `]` of an inline link. The lengths are limited, because a
+ * line can hold thousands of these that are never closed.
+ */
+const DESTINATION = /\(\s{0,99}(<[^>\n]{0,999}>|[^\s)]{1,999})(?:\s{1,99}(?:"[^"]{0,999}"|'[^']{0,999}'))?\s{0,99}\)/y;
+
+/** Every `[text](target` on a line, with the offset of the target. One pass: a text that is never closed is read once. */
+function inlineLinks(text: string): { target: string; index: number }[] {
+  const out: { target: string; index: number }[] = [];
+  let open = false;
+  for (let i = 0; i < text.length; i++) {
+    if (!open) {
+      i = text.indexOf("[", i);
+      if (i < 0) break;
+      open = true;
+    } else if (text[i] === "\\") i++;
+    else if (text[i] === "]") {
+      open = false;
+      DESTINATION.lastIndex = i + 1;
+      const match = DESTINATION.exec(text);
+      if (!match) continue;
+      out.push({ target: match[1]!, index: match.index + match[0].indexOf(match[1]!) });
+      i = match.index + match[0].length - 1;
+    }
+  }
+  return out;
+}
 
 /** What Claude Code replaces with the folder of the skill, in the text of a SKILL.md. */
 export const SKILL_DIR = "${CLAUDE_SKILL_DIR}/";
@@ -125,8 +153,8 @@ export function relativeLinks(lines: readonly MarkdownLine[]): LinkTarget[] {
   for (const entry of lines) {
     if (entry.fenced) continue;
     const text = withoutCodeSpans(entry.text);
-    for (const match of text.matchAll(LINK)) {
-      let target = match[1]!;
+    for (const link of inlineLinks(text)) {
+      let { target } = link;
       if (target.startsWith("<")) target = target.slice(1, -1);
       // a scheme (https:, mailto:), a protocol-relative URL, an anchor, an absolute or home path: not ours to check
       if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target) || /^(?:\/|#|~|\?)/.test(target)) continue;
@@ -139,7 +167,7 @@ export function relativeLinks(lines: readonly MarkdownLine[]): LinkTarget[] {
       } catch {
         // keep the raw text when it is not valid percent-encoding
       }
-      out.push({ line: entry.line, column: match.index + match[0].indexOf(match[1]!) + 1, target, path: file });
+      out.push({ line: entry.line, column: link.index + 1, target, path: file });
     }
   }
   return out;

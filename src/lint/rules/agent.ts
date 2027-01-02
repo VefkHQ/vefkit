@@ -1,6 +1,7 @@
 import { redactText } from "../../archive/secrets.js";
 import { closest } from "../../closest.js";
 import { parseFrontmatter, type Frontmatter, type FrontmatterEntry } from "../frontmatter.js";
+import { misspelledTool } from "../tools.js";
 import type { LintFile, LintRule, RuleFinding } from "../types.js";
 import { PERMISSION_MODES } from "./settings.js";
 
@@ -9,7 +10,7 @@ import { PERMISSION_MODES } from "./settings.js";
  *
  * The fields, their types and the reasons why Claude Code skips a file come from
  * https://code.claude.com/docs/en/sub-agents ("Frontmatter reference" and
- * "Subagent files Claude Code skips"), checked on 2026-12-26.
+ * "Subagent files Claude Code skips"), checked on 2027-01-02.
  */
 export const AGENT_NAME_MAX = 256;
 
@@ -38,6 +39,14 @@ export const AGENT_FIELDS: readonly string[] = [
 
 const REQUIRED = ["name", "description"] as const;
 const TOOL_LISTS = ["tools", "disallowedTools"] as const;
+/** Fields with a fixed set of values. `model` also takes full model ids, so only a typo of a short name is reported. */
+const VALUES: Readonly<Record<string, readonly string[]>> = {
+  memory: ["user", "project", "local"],
+  effort: ["low", "medium", "high", "xhigh", "max"],
+  isolation: ["worktree"],
+  color: ["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"],
+};
+const MODELS: readonly string[] = ["sonnet", "opus", "haiku", "fable", "inherit"];
 
 const find = (fm: Frontmatter, key: string) => fm.entries.find((entry) => entry.key === key);
 
@@ -63,6 +72,21 @@ function wrongToolsType(file: LintFile, entry: FrontmatterEntry): string | null 
   return /^(?:true|false)$/i.test(entry.value) ? "true or false" : null;
 }
 
+/** The names in a tool list with their lines, without what is in parentheses: `Bash(git *)` is `Bash`. */
+function toolNames(file: LintFile, entry: FrontmatterEntry, end: number): { name: string; line: number }[] {
+  const names: { name: string; line: number }[] = [];
+  for (let line = entry.line; line < end; line++) {
+    let text = file.lines[line - 1]!;
+    if (line === entry.line) text = text.slice(text.indexOf(":") + 1);
+    else if (!/^(?:\s|-(?:\s|$)|$)/.test(text)) break;
+    for (const part of text.replace(/(?:^|\s)#.*$/, "").replace(/\([^()]*\)/g, "").split(",")) {
+      const name = part.replace(/[[\]"']/g, "").trim().replace(/^-\s+/, "");
+      if (name.length <= 40 && /^[A-Za-z][\w* -]*$/.test(name)) names.push({ name, line });
+    }
+  }
+  return names;
+}
+
 export const agentFrontmatter: LintRule = {
   id: "agent/frontmatter",
   severity: "error",
@@ -70,7 +94,7 @@ export const agentFrontmatter: LintRule = {
   rationale:
     "Claude Code skips a subagent file without a name or a description and ignores a field it does not recognise, in both cases without an error in the session.",
   source: "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields",
-  checkedAt: "2026-12-26",
+  checkedAt: "2027-01-02",
   kinds: ["agent"],
   check(file) {
     const fm = parseFrontmatter(file.text);
@@ -123,6 +147,23 @@ export const agentFrontmatter: LintRule = {
       const entry = find(fm, key);
       const wrong = entry && wrongToolsType(file, entry);
       if (wrong) findings.push({ line: entry.line, message: `"${key}" must be a comma-separated text or a list, not ${wrong}` });
+      if (!entry || wrong) continue;
+      const meantTool = new Map<string, string | undefined>();
+      for (const { name, line } of toolNames(file, entry, fm.endLine)) {
+        if (!meantTool.has(name)) meantTool.set(name, misspelledTool(name));
+        const tool = meantTool.get(name);
+        if (tool) findings.push({ line, message: `"${key}" names "${redactText(name)}", which is not a tool; did you mean "${tool}"?`, atMost: "warning" });
+      }
+    }
+    for (const [key, values] of Object.entries(VALUES)) {
+      const entry = find(fm, key);
+      if (!entry?.value || values.includes(entry.value.toLowerCase()) || /^(?:~|null)$/.test(entry.value)) continue;
+      findings.push({ line: entry.line, message: `"${key}" is not a documented value (${values.join(", ")})`, atMost: "warning" });
+    }
+    const model = find(fm, "model");
+    if (model?.value && /^[a-z]{4,}$/.test(model.value) && !MODELS.includes(model.value)) {
+      const meantModel = closest(model.value, MODELS, 1);
+      if (meantModel) findings.push({ line: model.line, message: `"model" is not a known model; did you mean "${meantModel}"?`, atMost: "warning" });
     }
     const mode = find(fm, "permissionMode");
     if (mode && mode.value !== "" && !(PERMISSION_MODES as readonly (string | null)[]).includes(mode.value)) {

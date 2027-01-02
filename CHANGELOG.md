@@ -34,6 +34,9 @@ release notes can credit its author.
   names the file inside (`word/document.xml line 2`; `member` in JSON). A
   container that is encrypted, corrupt or over the size limit is listed as not
   fully checked (closes #217).
+- `vefkit lint`: `agent/frontmatter` warns about a misspelled tool in `tools` or
+  `disallowedTools` (`Wrte`), a misspelled model, and a value of `memory`, `effort`,
+  `isolation` or `color` that Claude Code does not document.
 - `vefkit lint` checks Cursor's `.cursor/mcp.json` with the `mcp/` rules that hold
   there: broken JSON, wrong fields, hard-coded credentials, packages without a
   version, plain `http://` servers, a home folder given to a filesystem server.
@@ -130,6 +133,10 @@ release notes can credit its author.
 
 ### Fixed
 
+- `vefkit lint` no longer takes minutes on a crafted line: a very long run of spaces
+  in a frontmatter or a package name, or thousands of `[` or code spans in Markdown.
+- `vefkit lint`: the column of a broken link whose text is the same as its target,
+  such as `[a.md](a.md)`, points at the target.
 - Config schema: `toolResultLines` next to `preset` is no longer marked as an error
   in the editor; vefkit always accepted it.
 - Secret scan: a shell variable in the password of a URL
