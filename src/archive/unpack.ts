@@ -16,6 +16,40 @@ const FORMATS = {
   deflate: inflateRawSync,
   zstd: zstdDecompressSync as unknown as typeof gunzipSync,
 };
+/**
+ * Where the last whole zstd frame ends (RFC 8878, section 3.1). Node 22 takes
+ * bytes after it for read, Node 24 does not, so neither is asked.
+ */
+function zstdEnd(packed: Uint8Array): number {
+  const view = new DataView(packed.buffer, packed.byteOffset, packed.byteLength);
+  let end = 0;
+  for (;;) {
+    let at = end;
+    if (at + 8 > packed.length) return end;
+    const magic = view.getUint32(at, true);
+    if (magic >>> 4 === 0x184d2a5) {
+      at += 8 + view.getUint32(at + 4, true);
+    } else if (magic === 0xfd2fb528) {
+      const flags = packed[at + 4]!;
+      const single = (flags >> 5) & 1;
+      const sizeBytes = flags >> 6 ? 1 << (flags >> 6) : single;
+      at += 5 + (1 - single) + [0, 1, 2, 4][flags & 3]! + sizeBytes;
+      for (let last = false; !last; ) {
+        if (at + 3 > packed.length) return end;
+        const block = packed[at]! | (packed[at + 1]! << 8) | (packed[at + 2]! << 16);
+        last = (block & 1) === 1;
+        // a run-length block holds one byte, whatever its size says
+        at += 3 + (((block >> 1) & 3) === 1 ? 1 : block >> 3);
+      }
+      if (flags & 4) at += 4; // checksum
+    } else {
+      return end;
+    }
+    if (at > packed.length) return end;
+    end = at;
+  }
+}
+
 /** The end of a part is dropped back to a space or a line break, looked for this far. */
 const MAX_TAIL = 4096;
 
@@ -45,7 +79,7 @@ export function unpack(format: keyof typeof FORMATS, packed: Uint8Array, limit: 
     };
     if (buffer.length > limit) problem = "too large";
     // bytes after the end of the compressed stream would go unseen
-    else if (engine.bytesWritten === packed.length || format === "gzip") return { data: buffer };
+    else if (format === "gzip" || (format === "zstd" ? zstdEnd(packed) : engine.bytesWritten) === packed.length) return { data: buffer };
     else return { data: buffer, problem: "corrupt" };
   } catch (err) {
     problem = (err as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE" ? "too large" : "corrupt";
