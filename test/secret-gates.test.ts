@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SECRET_RULES } from "../src/archive/secrets.js";
+import { JOINED_RULES, SECRET_RULES } from "../src/archive/secrets.js";
+import { RULE_SAMPLES as SAMPLES } from "./helpers/secret-samples.js";
 
 // A gate that says no where its rule matches would hide a secret without a word.
 // Pieces of what each rule looks for, put together at random.
@@ -30,6 +31,7 @@ test("a gate never says no to a text its rule matches", () => {
   for (const { id, regex, gate } of gated) {
     const gates = [gate!].flat() as RegExp[];
     assert.ok(!gates.some((one) => one.global || one.sticky), `${id}: the gate must not keep a position`);
+    const joined = JOINED_RULES.find(({ members }) => members.some((rule) => rule.id === id))?.any;
     const pieces = [...PIECES[id]!, ...VALUES, ...MARKS];
     let matches = 0;
     for (let i = 0; i < 200_000; i++) {
@@ -39,8 +41,29 @@ test("a gate never says no to a text its rule matches", () => {
       if (!regex.test(text)) continue;
       matches++;
       assert.ok(gates.some((one) => one.test(text)), `${id}: ${JSON.stringify(text)}`);
+      if (joined) assert.ok(joined.test(text), `${id}, joined: ${JSON.stringify(text)}`);
     }
     regex.lastIndex = 0;
     assert.ok(matches > 10, `${id}: only ${matches} texts matched, the test proves nothing`);
+  }
+});
+
+test("the joined search says yes to every text that one of its rules matches", () => {
+  const ids = JOINED_RULES.flatMap(({ members }) => members.map((rule) => rule.id));
+  assert.ok(ids.length > 30, `only ${ids.length} rules are joined`);
+  for (const id of ["github-token", "openai-key", "jwt", "command-password", "bearer-token"]) assert.ok(ids.includes(id), id);
+  // its gate has a part that does not start at the edge of a word
+  assert.ok(!ids.includes("named-secret"));
+  for (const { any, members } of JOINED_RULES) {
+    assert.ok(!any.global && !any.sticky);
+    for (const { id, regex } of members) {
+      for (const sample of SAMPLES[id]!.match) {
+        for (const text of [sample, `"${sample}"`, `x ${sample} y`, `x\n${sample}\ny`, `x${sample}`, `\\n${sample}`]) {
+          regex.lastIndex = 0;
+          if (regex.test(text)) assert.ok(any.test(text), id);
+          regex.lastIndex = 0;
+        }
+      }
+    }
   }
 });

@@ -217,7 +217,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
   {
     id: "openai-key",
     description: "OpenAI API key",
-    regex: /\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{24,}|\bsk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}\b/g,
+    regex: /\bsk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{24,}|[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}\b)/g,
     previewPrefix: "sk-",
     rotate: "https://platform.openai.com/api-keys",
   },
@@ -545,7 +545,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
       "gm",
     ),
     // a password flag, or what echo is piped into
-    gate: /mysql|mariadb|redis-cli|sshpass|docker\s+login|--password|aws\s+configure\s+set|--from-literal|--with-token|sudo\s+-|gh\s+secret\s+set|machine\s+\S{1,200}\s+login|(?:PASSWORD|password)\s+\\?["']|(?:IDENTIFIED|identified)\s(?:\S{1,60}\s{1,20}){0,3}(?:BY|by)\s+\\?["']/,
+    gate: /\b(?:mysql|mariadb|redis-cli|sshpass|docker\s+login|aws\s+configure\s+set|(?<=--)(?:password|from-literal|with-token)|sudo\s+-|gh\s+secret\s+set|machine\s+\S{1,200}\s+login|(?:PASSWORD|password)\s+\\?["']|(?:IDENTIFIED|identified)\s(?:\S{1,60}\s{1,20}){0,3}(?:BY|by)\s+\\?["'])/,
     group: 1,
     accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value) && !FILL_IN.test(value),
   },
@@ -1085,6 +1085,46 @@ function mayMatch(regex: RegExp, text: string): boolean {
   return found;
 }
 
+/**
+ * True when the `\b` at the start of a regex holds for all of it, so that it can be taken off and put before
+ * several: no `|` outside of a group (`\ba|b`), and no reference to a group by its number.
+ */
+function startsAtEdge(source: string): boolean {
+  let rest = source.replace(/\\[^1-9]/g, "").replace(/\[[^\]]*\]/g, "");
+  for (let before = ""; before !== rest; ) {
+    before = rest;
+    rest = rest.replace(/\([^()]*\)/g, "");
+  }
+  return source.startsWith("\\b") && !rest.includes("|") && !/\\[1-9]/.test(source);
+}
+
+/**
+ * The built-in rules that start at the edge of a word, nearly all of them a token with its own prefix, and for
+ * each set of flags one regex that matches where any of them does; of a rule with a gate, where its gate does.
+ * Most lines hold no token, and one search for thirty rules takes a fourth of the time of thirty. A new rule
+ * is in by itself.
+ */
+export const JOINED_RULES: readonly { any: RegExp; members: readonly SecretRule[] }[] = ["", "i"].map((flags) => {
+  const start = ({ gate, regex }: SecretRule) => (gate instanceof RegExp ? gate : gate ? undefined : regex);
+  const members = SECRET_RULES.filter((rule) => startsAtEdge(start(rule)?.source ?? "") && start(rule)!.flags.replace("g", "") === flags);
+  return { any: new RegExp(`\\b(?:${members.map((rule) => start(rule)!.source.slice(2)).join("|")})`, flags), members };
+});
+const JOINED_REGEXES = JOINED_RULES.map(({ any, members }) => ({ any, regexes: new Set(members.map((rule) => rule.regex)) }));
+
+/** The rules that can match in the text; the order stays. */
+function rulesFor(text: string, rules: readonly SecretRule[]): readonly SecretRule[] {
+  let left = rules;
+  for (const { any, regexes } of JOINED_REGEXES) {
+    try {
+      if (!any.test(text)) left = left.filter((rule) => !regexes.has(rule.regex));
+    } catch (err) {
+      // a run of millions of characters: `matchesOf` reads it in pieces
+      if (!(err instanceof RangeError)) throw err;
+    }
+  }
+  return left;
+}
+
 /** Characters of one piece when a line is read in pieces, and how far a piece reaches into the next one. */
 const PIECE = 1 << 20;
 const PIECE_OVERLAP = 1 << 16;
@@ -1178,7 +1218,7 @@ function scanLines(
       });
     };
     const scan = (text: string, note = "", end?: number, only = rules) => {
-      for (const rule of only) {
+      for (const rule of rulesFor(text, only)) {
         for (const m of matchesOf(rule, text, () => (pieces = true))) {
           const secret = m[rule.group ?? 0] ?? m[0];
           if (rule.group !== undefined && (looksLikePlaceholder(secret) || isPublishedKey(secret) || ENCRYPTED_VALUE.test(secret))) continue;
