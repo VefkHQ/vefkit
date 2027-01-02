@@ -21,9 +21,10 @@ export interface SecretRule {
   regex: RegExp;
   /**
    * Matches every text that `regex` matches in, and is much cheaper to look for. Without the `g` flag.
-   * For a rule that starts at a common word and so tries nearly every one.
+   * For a rule that starts at a common word and so tries nearly every one. Of a list, one has to match.
+   * Cheapest is a gate that starts at a rare character and looks back from there: `=(?<=TOKEN=)`.
    */
-  gate?: RegExp;
+  gate?: RegExp | readonly RegExp[];
   /** capture group that holds the secret itself (default: whole match) */
   group?: number;
   /** fixed, public prefix that may be shown in a redacted preview; nothing else is ever shown */
@@ -544,7 +545,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
       "gm",
     ),
     // a password flag, or what echo is piped into
-    gate: /mysql|mariadb|redis-cli|sshpass|docker\s+login|--password|aws\s+configure\s+set|--from-literal|--with-token|sudo\s+-|gh\s+secret\s+set|machine\s+\S{1,200}\s+login|(?:PASSWORD|password|BY|by)\s+\\?["']/,
+    gate: /mysql|mariadb|redis-cli|sshpass|docker\s+login|--password|aws\s+configure\s+set|--from-literal|--with-token|sudo\s+-|gh\s+secret\s+set|machine\s+\S{1,200}\s+login|(?:PASSWORD|password)\s+\\?["']|(?:IDENTIFIED|identified)\s(?:\S{1,60}\s{1,20}){0,3}(?:BY|by)\s+\\?["']/,
     group: 1,
     accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value) && !FILL_IN.test(value),
   },
@@ -578,7 +579,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     description: "Password in a connection string",
     regex:
       /(?:;\s{0,4}(?:password|pwd|sharedaccesskey)|(?<![\w;.$-])(?:password|pwd)(?=\s?=[^;\n"'`]{8,128};\s?[a-z][a-z ]{1,30}=))\s?=\s?([^\s"'`;<>{}\\]{8,128})(?=[\s"'`;\\]|$)/gi,
-    gate: /(?:password|pwd|sharedaccesskey)\s?=/i,
+    gate: /=(?<=(?:password|pwd|sharedaccesskey)\s?=)/i,
     group: 1,
     // `password=decrypt(input);` is code
     accept: (value) => isEnvSecret(value) && !FILL_IN.test(value) && !/^[a-z_][\w.]*\([^()]*\)$/i.test(value),
@@ -621,7 +622,10 @@ export const SECRET_RULES: readonly SecretRule[] = [
         "[A-Z][A-Z0-9_]{0,96}(?:=(?!=)(?:[\"'](?=[^\\s\"']{12,15}[\"']))?|(?<=\\b(?:setenv|set -[A-Za-z]{1,4}|ENV) [A-Z0-9_]{1,97}) {1,4}[\"']?)(?=([^\\s\"'`\\\\<>;|()]{12,}))\\1(?!\\()",
       "gm",
     ),
-    gate: new RegExp(`(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=|set(?:env| -[A-Za-z]{1,4}) [A-Z]|ENV [A-Z]`),
+    gate: [
+      new RegExp(`=(?<=(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=)`),
+      / (?<=(?:setenv|set -[A-Za-z]{1,4}|ENV) )[A-Z]/,
+    ],
     group: 1,
     accept: isEnvSecret,
   },
@@ -639,7 +643,11 @@ export const SECRET_RULES: readonly SecretRule[] = [
         "[\\w.-]{0,64}" + CONFIG_VALUE,
       "gim",
     ),
-    gate: new RegExp(CONFIG_VALUE, "im"),
+    gate: new RegExp(
+      "[:=>](?<=(?:passwords?|passwd|passphrase|secret|token|api[_-]?key|private[_-]?key|secret[_-]?key|access[_-]?key)" +
+        `["']?[ \\t]*(?::=|=>|[:=]))[ \\t]*["']?${PLAIN}{12}`,
+      "i",
+    ),
     group: 1,
     // `config.API_KEY_2`, a name that code reads the value from
     accept: (value) => isEnvSecret(value) && !/^[a-z_]\w*(?:\.\w+)*\.[A-Z][A-Z0-9_]*$/.test(value),
@@ -1068,8 +1076,9 @@ const PIECE_OVERLAP = 1 << 16;
  * nothing is, so `onPieces` lets the caller say that it was not fully checked.
  */
 function matchesOf({ regex, gate }: SecretRule, text: string, onPieces?: () => void): Iterable<RegExpMatchArray> {
+  const open = () => !gate || (gate instanceof RegExp ? gate.test(text) : gate.some((one) => one.test(text)));
   try {
-    return (!gate || gate.test(text)) && mayMatch(regex, text) ? [...text.matchAll(regex)] : [];
+    return open() && mayMatch(regex, text) ? [...text.matchAll(regex)] : [];
   } catch (err) {
     if (!(err instanceof RangeError)) throw err;
   }

@@ -11,7 +11,7 @@ const PIECES: Record<string, string[]> = {
   "url-credentials": ["http", "postgres", "://", "://", "://user:", "user", ":", "@", "@", "host.com"],
   "command-password": ["WITH PASSWORD ", "role app password ", "IDENTIFIED BY ", "mysql -u root", "mysqldump", "mariadb", " -p", " -a ", "redis-cli", "sshpass", "docker login", "aws configure set aws_secret_access_key ",
     "kubectl create secret generic x", " --from-literal=token=", " --password=", "gh secret set X", " --body ", " -b ", "machine h login u password ", "echo ", " | sudo -S ls", " | gh auth login --with-token", " | docker login --password-stdin", "wget"],
-  "config-secret": ["password", "secret", "token", "api_key", "access-key", "db_", "- ", ": ", ": ", " = ", "\n", "\n", "12→", "+", " # note"],
+  "config-secret": ["password", "secret", "token", "api_key", "access-key", "passphrase", "db_", " := ", "=>", "- ", ": ", ": ", " = ", "\n", "\n", "12→", "+", " # note"],
   "named-secret": ["- name: DB_PASSWORD", "<password>a1B2c3D4e5F6g7H8</x>", "<string name=\"api_key\">a1B2c3D4e5F6g7H8</x>", "name: ", "key=\"", "name=\"", "<", ">", "</", "DB_", "password", "TOKEN", "api_key", "_PROD", "\n  ", "value: ", "value=\"", "${DB_PASSWORD:", "${api_key:-", "}", " translatable=\"false\">", "\"value\":", "13\u2192"],
   "connection-password": ["Server=db;", "; ", "Password=", "Pwd = ", "password=", "SharedAccessKey=", ";User Id=sa", ";Encrypt=True", "{x}"],
   "env-secret": ["setenv ", "set -gx ", "ENV ", "export ", "API", "DB_", "KEY", "SECRET", "TOKEN", "PASSWORD", "PASSPHRASE", "_PWD", "_PROD", "_BASE64", "_2", "=", "="],
@@ -28,7 +28,8 @@ test("a gate never says no to a text its rule matches", () => {
     return seed % n;
   };
   for (const { id, regex, gate } of gated) {
-    assert.equal(gate!.global || gate!.sticky, false, `${id}: the gate must not keep a position`);
+    const gates = [gate!].flat() as RegExp[];
+    assert.ok(!gates.some((one) => one.global || one.sticky), `${id}: the gate must not keep a position`);
     const pieces = [...PIECES[id]!, ...VALUES, ...MARKS];
     let matches = 0;
     for (let i = 0; i < 200_000; i++) {
@@ -37,7 +38,7 @@ test("a gate never says no to a text its rule matches", () => {
       regex.lastIndex = 0;
       if (!regex.test(text)) continue;
       matches++;
-      assert.ok(gate!.test(text), `${id}: ${JSON.stringify(text)}`);
+      assert.ok(gates.some((one) => one.test(text)), `${id}: ${JSON.stringify(text)}`);
     }
     regex.lastIndex = 0;
     assert.ok(matches > 10, `${id}: only ${matches} texts matched, the test proves nothing`);

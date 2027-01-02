@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { TextDecoder } from "node:util";
 
 /**
@@ -18,19 +19,41 @@ export const MAX_DECODED_BYTES = 8 * 1024 * 1024;
 // The payload of an image, audio or video data: URL is a file, not text.
 const MEDIA_DATA_URL_HEAD = /data:(?:image|audio|video)\/[\w.+-]+(?:;[\w.=+-]+)*;base64,/gi;
 
-// Standard and URL-safe alphabets. `{24,}` over a multi-megabyte run overflows the
-// regex engine's stack while `+` does not, so runs are found with `+` and measured.
-const RUN = /[A-Za-z0-9+/_-]+/g;
+// Standard and URL-safe alphabets.
+const IN_ALPHABET = new Uint8Array(128);
+for (const char of "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/_-") IN_ALPHABET[char.charCodeAt(0)] = 1;
+
+/**
+ * Where each run of at least MIN_BASE64_LENGTH characters starts and ends. Such a run
+ * covers one of every MIN_BASE64_LENGTH places, so only those are looked at: most of a
+ * text is short words, and a regex would stop at each of them.
+ */
+function* runs(text: string): Generator<[start: number, end: number]> {
+  const inRun = (i: number) => IN_ALPHABET[text.charCodeAt(i)] === 1;
+  let from = 0; // no run that is still to be found starts before this
+  let at = MIN_BASE64_LENGTH - 1;
+  while (at < text.length) {
+    let end = at;
+    if (inRun(at)) {
+      let start = at;
+      while (start > from && inRun(start - 1)) start--;
+      while (end < text.length && inRun(end)) end++;
+      if (end - start >= MIN_BASE64_LENGTH) yield [start, end];
+    }
+    from = end + 1;
+    at = end + MIN_BASE64_LENGTH;
+  }
+}
 
 /** Runs of base64 characters of at least MIN_BASE64_LENGTH, with their `=` padding; media data: payloads are skipped. */
 function* tokens(line: string): Generator<string> {
   const media = new Set<number>(); // where the payload of each image, audio or video data: URL starts
   if (line.includes("base64,")) for (const m of line.matchAll(MEDIA_DATA_URL_HEAD)) media.add(m.index + m[0].length);
-  for (const m of line.matchAll(RUN)) {
-    if (m[0].length < MIN_BASE64_LENGTH || media.has(m.index)) continue;
-    let end = m.index + m[0].length;
+  for (const [start, runEnd] of runs(line)) {
+    if (media.has(start)) continue;
+    let end = runEnd;
     for (let pad = 0; pad < 2 && line.charCodeAt(end) === 61; pad++) end++; // `=` padding
-    yield line.slice(m.index, end);
+    yield line.slice(start, end);
   }
 }
 
@@ -56,12 +79,8 @@ function decodeToken(token: string): string | null {
   const bare = token.replace(/=+$/, "");
   if (bare.length % 4 === 1) return null;
   const bytes = Buffer.from(bare, "base64");
-  let text: string;
-  try {
-    text = UTF8.decode(bytes);
-  } catch {
-    return null; // not UTF-8: an image, an archive, a hash
-  }
+  if (!isUtf8(bytes)) return null; // an image, an archive, a hash, or just a long name
+  const text = UTF8.decode(bytes);
   return CONTROL.test(text) ? null : text;
 }
 

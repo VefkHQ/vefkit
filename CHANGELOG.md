@@ -165,9 +165,9 @@ release notes can credit its author.
 
 - A run that the secret scan blocks prints the files the way `archive.exclude` and
   `archive.allowSecrets` want them, ready to copy.
-- The secret scan is about a quarter faster on session transcripts: four rules now
-  look for a cheap part of what they match before the whole pattern runs. The
-  findings are the same.
+- The secret scan is about a quarter faster on session transcripts: the
+  slowest rules look for a cheap part of what they match before the whole pattern
+  runs, and a long name is no longer decoded as base64 to the end.
 - `vefkit archive` says next to each file why it could not be fully checked for
   secrets, instead of one list of all possible reasons.
 - `vefkit lint`: `skill/name-mismatch` reports a name such as `team:review` in
