@@ -174,10 +174,10 @@ test("the JSON report has a pinned shape and is the only output", async () => {
     errors: 1,
     warnings: 0,
   });
-  // the README documents exactly these keys
-  const readme = readFileSync("README.md", "utf8");
+  // docs/lint.md documents exactly these keys
+  const readme = readFileSync("docs/lint.md", "utf8");
   for (const key of ["version", "files", "findings", "severity", "fixable", "skipped", "errors", "warnings"]) {
-    assert.ok(readme.includes(`"${key}"`), `README does not document "${key}"`);
+    assert.ok(readme.includes(`"${key}"`), `docs/lint.md does not document "${key}"`);
   }
 });
 
