@@ -199,11 +199,12 @@ const rep = (part: string, n: number) => part.repeat(n);
 // assembled at runtime, like every token-shaped value in the tests
 const SAMPLE_AWS = "AKIA" + "IOSFODNN7" + "EXAMPLE";
 const REAL_AWS = "AKIA" + rep("Q7ZX2M4N", 2);
-const ENC_VALUE = "ENC[" + "AES256_GCM,data:" + rep("a1B2c3", 6) + "]";
+// a marker of a team's own tool, which the built-in rules do not know
+const ENC_VALUE = "SEALED[" + "v2,data:" + rep("a1B2c3", 6) + "]";
 
 test("allowPatterns: a match drops the finding, no match keeps it, an empty list changes nothing", () => {
   const text = `api_key = "${ENC_VALUE}"\napi_key = "${"Zq8Kp3" + "Wx9Lm2" + "Vb7Nc4" + "Td5Yh6"}"`;
-  const rules = buildSecretRules({ disabledRules: [], allowPatterns: ["^ENC\\["], rules: [] });
+  const rules = buildSecretRules({ disabledRules: [], allowPatterns: ["^SEALED\\["], rules: [] });
   assert.deepEqual(scanText(text, rules).map((f) => f.line), [2]);
   assert.deepEqual(scanText(text, buildSecretRules({ disabledRules: [], allowPatterns: [], rules: [] })).map((f) => f.line), [1, 2]);
   assert.deepEqual(scanText(text).map((f) => f.line), [1, 2]);
@@ -248,7 +249,7 @@ test("sample filter: a documented sample is let through, a lookalike is still a 
 test("sample filter and allowPatterns are counted; scan and archive print and report the count", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "vefkit-allow-scan-"));
   write(path.join(dir, "notes/a.md"), `aws ${SAMPLE_AWS}\nenc api_key = "${ENC_VALUE}"\nreal ${REAL_AWS}\n`);
-  write(path.join(dir, "vefkit.config.json"), JSON.stringify({ secrets: { allowPatterns: ["^ENC\\["] } }));
+  write(path.join(dir, "vefkit.config.json"), JSON.stringify({ secrets: { allowPatterns: ["^SEALED\\["] } }));
 
   const plain = await run(scanCommand, dir, ["notes"]);
   assert.equal(plain.code, 1);
@@ -269,7 +270,7 @@ test("sample filter and allowPatterns are counted; scan and archive print and re
   assert.equal(clean.code, 0);
   assert.match(clean.out, /clean/);
 
-  const { repo } = archive({ allowPatterns: ["^ENC\\["] }, { "a.md": `aws ${SAMPLE_AWS}\nenc api_key = "${ENC_VALUE}"\n` });
+  const { repo } = archive({ allowPatterns: ["^SEALED\\["] }, { "a.md": `aws ${SAMPLE_AWS}\nenc api_key = "${ENC_VALUE}"\n` });
   const archived = await run(archiveCommand, repo);
   assert.equal(archived.code, 0);
   assert.match(archived.out, /2 findings let through by the built-in sample filter or secrets\.allowPatterns/);

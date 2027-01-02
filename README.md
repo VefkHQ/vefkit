@@ -688,6 +688,9 @@ a sentence in a script written without spaces (a Japanese or Thai translation of
 `op://…`, `sha256:…`, `example.com/rac/ssh-token`), a template with named
 fields (`session:{user_id}:token`), a list of names in capitals
 (`DB_PASSWORD,API_TOKEN`) and what a command prints (`$(</run/secrets/db)`).
+A value that a tool encrypted so that it can be committed is not a finding for these
+rules either: SOPS and hiera-eyaml (`ENC[…]`), Jasypt (`ENC(…)`), Spring Cloud Config
+(`{cipher}…`), dotenvx (`encrypted:…`) and Sealed Secrets.
 `aws-access-key` leaves out the key ID in a presigned S3 link
 (`X-Amz-Credential=…`): every such link carries it, and the ID alone gives no
 access. The link itself works until it expires.
@@ -840,7 +843,7 @@ covers both:
 {
   "secrets": {
     "disabledRules": ["jwt"],
-    "allowPatterns": ["^ENC\\["],
+    "allowPatterns": ["^SEALED\\["],
     "rules": [
       { "id": "acme-key", "description": "ACME internal key", "pattern": "\\bacme_[a-z0-9]{32}\\b" }
     ]
@@ -874,8 +877,9 @@ Two things drop a finding by its value, and both are counted:
   flags, at most 200 characters each). A finding whose value matches one is
   dropped. The value is the secret itself: the whole token for a token format,
   the quoted value for `api_key = "…"` style rules, and it is cut to its first
-  512 characters before the match. In the example above, `^ENC\[` lets
-  encrypted `ENC[AES256_GCM,…]` values through. A pattern that does not
+  512 characters before the match. In the example above, `^SEALED\[` lets
+  the `SEALED[…]` values of a team's own encryption tool through; the formats of
+  SOPS and similar tools are known already. A pattern that does not
   compile, that is too long or that matches the empty string is a config error
   (exit code `2`) that names the entry. Keep patterns anchored and simple: a wide
   one such as `.` hides every secret in the run, and the length limits bound

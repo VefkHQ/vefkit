@@ -83,6 +83,8 @@ release notes can credit its author.
   (`Server=…;User Id=sa;Password=…;`), also `Pwd=…` and the `SharedAccessKey=…` of Azure.
 - Secret scan: a password of 12 to 15 characters is found in a config line or in quotes
   (`password: …`, `DB_PASSWORD="…"`), no longer only in `DB_PASSWORD=…`.
+- Secret scan: a value that SOPS, hiera-eyaml, Jasypt, Spring Cloud Config, dotenvx or
+  Sealed Secrets encrypted to be committed is no longer a finding.
 - Secret scan: `env-secret` also reads `setenv X …`, `set -gx X …` and `ENV X …`,
   `command-password` reads `gh secret set X --body …` and `machine … login … password …`,
   and `url-query-secret` the address of a JDBC database.

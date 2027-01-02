@@ -692,6 +692,16 @@ function isBasicCredential(value: string): boolean {
   return !PLACEHOLDER.test(password);
 }
 
+/**
+ * Values that a tool encrypted so that they can be committed: SOPS and hiera-eyaml
+ * (`ENC[AES256_GCM,data:…`, `ENC[PKCS7,MII…`), Jasypt (`ENC(…)`), Spring Cloud Config
+ * (`{cipher}…`), dotenvx (`encrypted:B…`) and Sealed Secrets, where the value starts with the
+ * length of an RSA block of 512 bytes. Each needs its marker and ciphertext after it, so a
+ * password that only begins with the same word is still a finding.
+ */
+const ENCRYPTED_VALUE =
+  /^(?:ENC\[(?:AES256_GCM,data:|PKCS7,MII)|ENC\([A-Za-z0-9+/]{22,}={0,2}\)?$|\{cipher\}(?:\{[\w.-]{1,32}:[\w.-]{1,64}\}){0,2}[A-Za-z0-9+/]{32}|encrypted:B[A-Za-z0-9+/]{80}|Ag[A-D][A-Za-z0-9+/]{600})/;
+
 function looksLikePlaceholder(value: string): boolean {
   if (PLACEHOLDER.test(value)) return true;
   // a single repeated character or a plain word is not a secret
@@ -1077,7 +1087,7 @@ function scanLines(
       for (const rule of only) {
         for (const m of matchesOf(rule, text, () => (pieces = true))) {
           const secret = m[rule.group ?? 0] ?? m[0];
-          if (rule.group !== undefined && (looksLikePlaceholder(secret) || isAzureEmulatorKey(secret))) continue;
+          if (rule.group !== undefined && (looksLikePlaceholder(secret) || isAzureEmulatorKey(secret) || ENCRYPTED_VALUE.test(secret))) continue;
           if (rule.accept && !rule.accept(secret, m[0])) continue;
           // only the catch-all rule reads a path or a variable name as "not a secret";
           // a value matched by its own format (an AWS secret key may start with "/") is one

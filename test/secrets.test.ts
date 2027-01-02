@@ -793,6 +793,28 @@ test("many long lines without a break are read in linear time", () => {
   assert.ok(performance.now() - start < 3000);
 });
 
+test("a value encrypted to be committed is not a finding, one that only starts like it is", () => {
+  const cipher = "aB3dE5gH7jK9mN1pQ+r/St0u".repeat(40);
+  const values = [
+    `ENC[AES256_GCM,data:${cipher.slice(0, 24)},iv:${cipher.slice(0, 43)}=,tag:${cipher.slice(0, 22)}==,type:str]`,
+    `ENC[PKCS7,MII${cipher.slice(0, 300)}]`,
+    `ENC(${cipher.slice(0, 43)}=)`,
+    `{cipher}${"9f8e7d6c5b4a".repeat(8)}`,
+    `{cipher}{key:prod-1}${cipher.slice(0, 120)}`,
+    `encrypted:B${cipher.slice(0, 160)}`,
+    `AgB${cipher.slice(0, 700)}`,
+  ];
+  const lines = (value: string) => [`password: "${value}"`, `  password: ${value}`, `DB_PASSWORD=${value}`, `DB_PASSWORD='${value}'`, `{"api_key": "${value}"}`];
+  for (const value of values) {
+    for (const line of lines(value)) assert.deepEqual(scanText(line), [], line.slice(0, 60));
+  }
+  const near = ["encrypted:", "AgB", "{cipher}", "ENC(", "ENC["].map((start) => `${start}${cipher.slice(0, 20)}`);
+  for (const value of near) assert.equal(scanText(`password = "${value}"`).length, 1, value.slice(0, 10));
+  // a token in its own format is found wherever it stands
+  const token = "ghp_" + "aB3dE5gH7jK9mN1pQ2rS4tU6vW8xY0zA1bC3";
+  assert.ok(scanText(`password: "ENC(${token})"`).some((f) => f.rule === "github-token"));
+});
+
 test("generic-secret reads the ways that program code gives a name its value", () => {
   const value = "kQ7wR2tY9u" + "I4oP6sZx";
   const lines = [
