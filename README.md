@@ -16,26 +16,6 @@ Archive your AI sessions into git, and block any secret before a single file is 
 npm install -g @vefkhq/vefkit
 ```
 
-## What do you want to do?
-
-| I want to | Command |
-| --- | --- |
-| Copy session exports and notes into a git repo, with a secret scan first | `npx @vefkhq/vefkit archive --dry-run` ([quickstart](#30-second-quickstart)) |
-| Keep Claude Code sessions as Markdown pages | [guide](docs/guides/keep-claude-code-sessions.md) |
-| Keep Codex sessions as Markdown pages | [guide](docs/guides/keep-codex-sessions.md) |
-| Get a deleted file or an older version back from the archive | [guide](docs/guides/get-a-file-back.md) |
-| Check a folder, or old transcripts, for API keys and tokens | `npx @vefkhq/vefkit scan .` ([guide](docs/guides/scan-ai-transcripts-for-api-keys.md)) |
-| Check `CLAUDE.md`, `AGENTS.md`, skills and `.mcp.json` | `npx @vefkhq/vefkit lint` ([guide](docs/guides/lint-claude-md-and-agents-md.md)) |
-| Find mistakes in a project's `.mcp.json` | [guide](docs/guides/check-mcp-json.md) |
-| Find where your agents store sessions | `npx @vefkhq/vefkit doctor --sessions` |
-| Block a commit that holds a secret | [pre-commit hook](#block-secrets-at-commit-time) |
-
-Coming from 0.1.0? Read [Upgrading from 0.1.0](CHANGELOG.md#upgrading-from-010)
-first. This README follows `main`; what is not on npm yet is listed under
-*Unreleased* in the [CHANGELOG](CHANGELOG.md).
-
-[30-second quickstart ↓](#30-second-quickstart)
-
 **`vefkit archive`** copies your AI session exports, agent outputs and project
 notes into a git repo, **scans them for secrets before anything is written**,
 and commits with a tidy `<area>: <what>` message. **`vefkit scan`** runs the
@@ -46,6 +26,21 @@ and project directories. A git archive makes it searchable, diffable and backed
 up. The catch is that session logs are exactly where API keys get pasted.
 `vefkit archive` is the copy-and-commit step with a seatbelt.
 
+## What do you want to do?
+
+| I want to | Command |
+| --- | --- |
+| Copy session exports and notes into a git repo, with a secret scan first | `vefkit init`, then `vefkit archive` ([quickstart](#30-second-quickstart)) |
+| Keep Claude Code sessions as Markdown pages | [guide](docs/guides/keep-claude-code-sessions.md) |
+| Keep Codex sessions as Markdown pages | [guide](docs/guides/keep-codex-sessions.md) |
+| Keep sessions of Gemini CLI, Antigravity, OpenCode or Muse Code | [details](#archive-your-ai-sessions) |
+| Get a deleted file or an older version back from the archive | [guide](docs/guides/get-a-file-back.md) |
+| Check a folder, or old transcripts, for API keys and tokens | `npx @vefkhq/vefkit scan .` ([guide](docs/guides/scan-ai-transcripts-for-api-keys.md)) |
+| Check `CLAUDE.md`, `AGENTS.md`, skills and `.mcp.json` | `npx @vefkhq/vefkit lint` ([guide](docs/guides/lint-claude-md-and-agents-md.md)) |
+| Find mistakes in a project's `.mcp.json` | [guide](docs/guides/check-mcp-json.md) |
+| Find where your agents store sessions | `npx @vefkhq/vefkit doctor --sessions` |
+| Block a commit that holds a secret | [pre-commit hook](#block-secrets-at-commit-time) |
+
 - Zero runtime dependencies: runs wherever Node 20+ runs. An
   [install test](https://github.com/VefkHQ/vefkit/actions/workflows/install-smoke.yml)
   installs the packed tarball on Debian 12, Ubuntu 22.04, Alpine and macOS and
@@ -54,12 +49,48 @@ up. The catch is that session logs are exactly where API keys get pasted.
 - Sources are read-only: vefkit never modifies or deletes anything in them
 - A secret blocks the whole run before a single file is copied, and each
   finding links to the provider page where you rotate the key
-- [Antigravity, OpenCode and Muse Code](docs/sessions.md#archive-antigravity-opencode-and-muse-code-sessions)
-  and [Gemini CLI](docs/sessions.md#archive-gemini-cli-sessions)
-  can each have their own Markdown archive
-- Claude Code transcripts can be archived as readable Markdown pages with a
-  project index ([how](docs/sessions.md#archive-claude-code-sessions-as-markdown))
-- [Browse the whole archive](docs/index-page.md) from one Markdown page
+
+Coming from 0.1.0? Read [Upgrading from 0.1.0](CHANGELOG.md#upgrading-from-010)
+first. This README follows `main`; what is not on npm yet is listed under
+*Unreleased* in the [CHANGELOG](CHANGELOG.md).
+
+## 30-second quickstart
+
+```bash
+npm install -g @vefkhq/vefkit
+
+mkdir my-archive && cd my-archive && git init
+vefkit init ~/Documents/claude-exports   # the folder you want to archive
+vefkit archive --dry-run                 # see what would happen
+vefkit archive                           # copy, scan, commit
+```
+
+```text
+✓ /Users/you/Documents/claude-exports → claude-exports/  +12 ~0 -0, 0 unchanged, 3 excluded, 0 symlinks skipped
+    + claude-exports/2026-12-01-logo-brief.md
+    …
+✓ commit 3f9a2c1  claude-exports: sync 12 files (+12 ~0 -0)
+```
+
+`+12 ~0 -0` counts the new, changed and deleted files. If a file holds a secret,
+the run stops before anything is copied and prints the file, the line and
+[what you can do](#the-secret-scan).
+
+- `vefkit init` takes any number of folders. For saved agent sessions use a preset:
+  `vefkit init --preset claude-code` ([all agents](#archive-your-ai-sessions)). Without
+  either, it writes two placeholder folders for you to edit in `vefkit.config.json`.
+- vefkit commits only the archived files. Commit `vefkit.config.json` yourself to keep
+  it with the archive.
+- Before the first push, [make the remote private](#keep-your-archive-private). Then
+  `vefkit archive --push` pushes after the commit. If the push fails, for example
+  because there is no remote, vefkit prints the command to run; the commit stays local.
+- To run it every day, copy a cron, launchd or systemd recipe from
+  [docs/recipes.md](docs/recipes.md). The same page has a hook that
+  [runs it after every Claude Code session](docs/recipes.md#run-after-every-claude-code-session).
+- Something does not work? `vefkit doctor` checks the setup and says what to fix.
+
+Without installing, write `npx @vefkhq/vefkit` in place of `vefkit`. Just want to check
+a folder for secrets? `npx @vefkhq/vefkit scan .` needs no setup.
 
 ## Archive your AI sessions
 
@@ -85,43 +116,6 @@ opening them ([all locations](docs/sessions.md#find-saved-sessions)).
 A page with a secret in it blocks the run like any other file. To keep the page
 and mask the secret, see
 [`onSecret`](docs/sessions.md#archive-claude-code-sessions-as-markdown).
-
-## 30-second quickstart
-
-```bash
-npm install -g @vefkhq/vefkit
-
-mkdir my-archive && cd my-archive && git init
-# before the first push, make the remote private: see "Keep your archive private" below
-vefkit init                 # writes vefkit.config.json
-# edit "sources" in vefkit.config.json: point "from" at your folders
-vefkit archive --dry-run    # see what would happen
-vefkit archive              # copy, scan, commit
-```
-
-```text
-✓ /Users/you/Documents/claude-exports → claude-exports/  +12 ~0 -0, 0 unchanged, 3 excluded
-    + claude-exports/2026-12-01-logo-brief.md
-    …
-✓ commit 3f9a2c1  claude-exports: sync 12 files (+12 ~0 -0)
-```
-
-The starter file has two placeholder sources for you to edit.
-`vefkit init ~/Documents/claude-exports` writes the config with that folder
-already in it; it takes any number of folders. Pass `--preset claude-code`,
-`--preset codex` or `--preset gemini` (repeatable, and mixable with folders) to
-add a session preset source without editing the file by hand.
-
-To locate existing sessions before choosing a source, run
-[`vefkit doctor --sessions`](docs/sessions.md#find-saved-sessions).
-
-Just want to check a folder for secrets? `npx @vefkhq/vefkit scan .` needs no setup.
-
-To run it every day without thinking about it, copy a cron, launchd or systemd
-recipe from [docs/recipes.md](docs/recipes.md). The same page has a hook that
-[runs it after every Claude Code session](docs/recipes.md#run-after-every-claude-code-session).
-
-Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first (see [Two machines](#two-machines)). If the push fails, for example because there is no remote or the branch has no upstream, vefkit prints the `git remote add` or `git push -u` line to run; the commit stays local. Without installing: `npx @vefkhq/vefkit archive --dry-run`.
 
 ## Configuration
 
@@ -419,6 +413,20 @@ With the default `"mirror": true`, a file that exists only on the other machine 
 be deleted from the archive. Set `"mirror": false`, or give each machine its own
 `"to"` folder, such as `notes/laptop` and `notes/desktop`. What happens on a conflict
 is in [docs/two-machines.md](docs/two-machines.md).
+
+## Documentation
+
+| Page | What is in it |
+| --- | --- |
+| [Configuration](docs/configuration.md) | every key, what is never copied, protected files |
+| [AI sessions](docs/sessions.md) | where each agent saves sessions, and how they become pages |
+| [Secret scan](docs/secret-scan.md) | what each rule reads, your own rules, baselines |
+| [Lint](docs/lint.md) | files, rule settings, `--fix` |
+| [Commands](docs/commands.md) | all options, exit codes, shell completion |
+| [JSON and SARIF](docs/output-formats.md) | the output for scripts and code scanning |
+| [Recipes](docs/recipes.md) | run it on a schedule or after a session |
+| [Archive index](docs/index-page.md) | one page that links to every file |
+| [Threat model](docs/threat-model.md) | what vefkit protects against, and what it does not |
 
 ## FAQ
 

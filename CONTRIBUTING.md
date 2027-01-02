@@ -66,7 +66,7 @@ node /path/to/vefkit/dist/cli.js scan ~/Documents/some-notes   # the scan on its
 | `src/archive/sync.ts` | plan and apply the copy |
 | `src/archive/run.ts` | the archive flow: plan, scan, copy, commit |
 | `test/` | `node:test` suites, one per module |
-| `docs/` | the README demo: `demo.tape` and `demo-setup.sh` re-record `demo.gif` |
+| `docs/` | the reference pages and guides; `demo.tape` and `demo-setup.sh` re-record the README `demo.gif` |
 | `scripts/` | helpers for CI and releases; not part of the published package |
 | `docs/releasing.md` | how a version is published (maintainer) |
 
@@ -80,7 +80,7 @@ node /path/to/vefkit/dist/cli.js scan ~/Documents/some-notes   # the scan on its
   tokens at runtime from pieces (see `RULE_SAMPLES` in
   `test/helpers/secret-samples.ts`).
 - **Every behaviour change comes with a test** and, if users can see it, a line
-  in `CHANGELOG.md` under "Unreleased" and an update to the README. End the
+  in `CHANGELOG.md` under "Unreleased" and an update to the README or its page in `docs/`. End the
   CHANGELOG line with your handle and the pull request, for example
   `By @you in #123.`, so the release notes can credit you. CI fails a pull
   request that changes `src/` without touching `CHANGELOG.md`
