@@ -30,7 +30,20 @@ import {
 } from "../archive/secrets.js";
 import { scanLargeText } from "../archive/scan-large.js";
 import { walkSource, type SkippedEntry } from "../archive/sync.js";
-import { applyBaseline, baselineEntries, BASELINE_FILE, mergeBaseline, readBaseline, writeBaseline, type BaselineApplied } from "../baseline.js";
+import {
+  applyBaseline,
+  baselineBase,
+  baselineEntries,
+  baselineFingerprint,
+  baselineName,
+  BASELINE_FILE,
+  mergeBaseline,
+  readBaseline,
+  STDIN_NAME,
+  writeBaseline,
+  type BaselineApplied,
+  type BaselineEntry,
+} from "../baseline.js";
 import { ConfigError, expandHome, loadConfig } from "../config.js";
 import { parseFormat, scanReport, toJson } from "../output.js";
 import { portable, printable, printablePath } from "../printable.js";
@@ -591,7 +604,9 @@ Options:
 
 A baseline hides the findings it lists until the secret is changed or removed;
 it does not make them safe. Rotate them. Entries nothing matches any more are
-listed as resolved, with a hint to rewrite the baseline.
+listed as resolved, with a hint to rewrite the baseline. A finding stays hidden
+when its file is renamed. Paths in a baseline are relative to the folder scan
+runs in, or to the folder of the baseline when that is further up.
 
 Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
 
@@ -639,6 +654,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     }
     const maxSize = values["max-size"] === undefined ? MAX_FILE_SIZE : sizeOption(values["max-size"]);
     const baselinePath = path.resolve(cwd, values.baseline ?? BASELINE_FILE);
+    const base = baselineBase(baselinePath, cwd);
     const baselineShown = values.baseline ?? BASELINE_FILE;
     let scanned: ScanResult;
     if (values.staged) {
@@ -671,22 +687,36 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     }
     if (readsStdin && input) {
       const buf = await readStdinBounded(input, MAX_FILE_SIZE);
-      record(scanned, "(stdin)", scanBytes(buf, MAX_FILE_SIZE, true, rules, loaded?.archive?.decodeDepth));
+      record(scanned, STDIN_NAME, scanBytes(buf, MAX_FILE_SIZE, true, rules, loaded?.archive?.decodeDepth));
     }
     if (writing) {
-      let entries = baselineEntries(scanned.secrets);
+      let entries = baselineEntries(scanned.secrets.map((s) => ({ ...s, file: baselineName(s.file, cwd, base) })));
+      let old: BaselineEntry[] | undefined;
       // a partial run keeps the entries for files it did not check
       if (statSync(baselinePath, { throwIfNoEntry: false })?.isFile()) {
-        entries = mergeBaseline(readBaseline(baselinePath), entries, roots, scanned.skipped, cwd);
+        old = readBaseline(baselinePath);
+        // entries an older version wrote from this subfolder are replaced by the ones with the full path
+        const renamed = new Set(
+          base === cwd ? [] : scanned.secrets.flatMap((s) => s.findings.map((f) => baselineFingerprint(f.rule, s.file, f.digest ?? ""))),
+        );
+        entries = mergeBaseline(old.filter((e) => !renamed.has(e.fingerprint)), entries, roots, scanned.skipped, cwd, base);
       }
+      // what is accepted here for the first time; a renamed file or a renamed rule is not
+      const added = old && applyBaseline(scanned.secrets, old, roots, scanned.skipped, cwd, base).secrets;
       writeBaseline(baselinePath, entries);
       log(`Wrote ${entries.length} ${entries.length === 1 ? "entry" : "entries"} to ${printablePath(mask(baselineShown))}. It hides these findings until the secret changes or is removed: rotate them.`);
+      if (added?.length) {
+        log(`! New in the baseline, not accepted before (${added.reduce((n, s) => n + s.findings.length, 0)}):`);
+        for (const { file, findings } of added) {
+          for (const f of findings) log(`    ${printablePath(mask(file))}  ${findingPlace(f)}  [${f.rule}]`);
+        }
+      }
       if (scanned.unscanned.length) log(`! ${plural(scanned.unscanned.length, "path")} not checked, so not in the baseline.`);
       return 0;
     }
     let applied: BaselineApplied | undefined;
     if (!values["no-baseline"] && (values.baseline !== undefined || statSync(baselinePath, { throwIfNoEntry: false })?.isFile())) {
-      applied = applyBaseline(scanned.secrets, readBaseline(baselinePath), roots, scanned.skipped, cwd);
+      applied = applyBaseline(scanned.secrets, readBaseline(baselinePath), roots, scanned.skipped, cwd, base);
     }
     const result: ScanResult = applied ? { ...scanned, secrets: applied.secrets } : scanned;
     if (format === "sarif") {
@@ -698,7 +728,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       log(
         toJson(
           applied
-            ? { ...report, baseline: { file: portable(mask(baselineShown)), suppressed: applied.suppressed, resolved: applied.resolved.map((e) => ({ rule: e.rule, file: mask(e.path) })) } }
+            ? { ...report, baseline: { file: portable(mask(baselineShown)), suppressed: applied.suppressed, resolved: applied.resolved.map((e) => ({ rule: e.rule, file: mask(e.path) })), moved: applied.moved.map((e) => ({ rule: e.rule, file: mask(e.file), from: mask(e.from) })) } }
             : report,
         ),
       );
@@ -746,7 +776,16 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       if (applied.resolved.length) {
         log(`  Resolved, no longer found (${applied.resolved.length}):`);
         for (const e of applied.resolved) log(`    ${printablePath(mask(e.path))}  [${e.rule}]`);
-        log("  Run vefkit scan --write-baseline to rewrite the baseline without them.");
+      }
+      if (applied.moved.length) {
+        log(`  In a renamed file, still suppressed (${applied.moved.length}):`);
+        for (const e of applied.moved) log(`    ${printablePath(mask(e.from))} -> ${printablePath(mask(e.file))}  [${e.rule}]`);
+      }
+      if (applied.resolved.length || applied.moved.length) {
+        const how = !applied.moved.length ? "without them" : !applied.resolved.length ? "with the new names" : "without the resolved ones, with the new names";
+        const option = values.baseline === undefined ? "" : ` --baseline ${printablePath(mask(values.baseline))}`;
+        log(`  Run vefkit scan --write-baseline${option} to rewrite the baseline ${how}.`);
+        if (result.secrets.length) log("  Fix the findings above first: rewriting the baseline accepts them too.");
       }
     }
     if (result.unscanned.length) {

@@ -376,13 +376,18 @@ The fingerprint is a SHA-256 of rule id, path and the matched text, so a finding
 that moves to another line stays suppressed and a changed secret is new. No
 secret value, preview or line number is stored, and writing the baseline twice
 gives the same bytes. Commit it. `scan` reads `.vefkit-baseline.json` in the
-folder it runs from when it exists; `--baseline <path>` reads another file (and
+folder it runs from when it exists. From a subfolder, name the one further up:
+`vefkit scan --baseline ../.vefkit-baseline.json`. `--baseline <path>` reads another file (and
 fails if it is missing or not a baseline) and `--no-baseline` ignores it.
 `--write-baseline` writes every current finding. Entries for files that run did
 not check (outside the paths given, excluded, skipped) are kept, so a partial
-run never drops them. The same secret repeated in one file is one entry. Entries
+run never drops them. Rewriting a baseline lists every finding it did not have
+before, so nothing new is accepted unseen. A finding stays suppressed when its
+file is renamed, or when an update of vefkit gives it a more exact rule; a second
+copy of the secret in another file is new. The same secret repeated in one file is one entry. Entries
 for files that were not checked are never listed as resolved. With `--format json` the document
-gains `"baseline": { "file", "suppressed", "resolved" }`.
+gains `"baseline": { "file", "suppressed", "resolved", "moved" }`: `resolved` is a
+list of `{ "rule", "file" }`, `moved` of `{ "rule", "file", "from" }`.
 
 **A baseline hides real secrets.** Everything in it is still in the repository
 until someone rotates it. Treat the baseline as a to-do list, not as approval,

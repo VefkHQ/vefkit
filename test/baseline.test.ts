@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { baselineFingerprint } from "../src/baseline.js";
 import { scanCommand } from "../src/commands/scan.js";
 
 // assembled at runtime so no token-shaped string sits in the repository
@@ -173,4 +175,74 @@ test("a deleted file is still resolved", async () => {
   await run(dir, ["--write-baseline"]);
   rmSync(path.join(dir, "notes", "a.md"));
   assert.match((await run(dir)).out, /Resolved, no longer found \(1\):\n\s+notes\/a\.md/);
+});
+
+test("a finding in a renamed file stays suppressed, and a second copy of it is new", async () => {
+  const dir = repo();
+  await run(dir, ["--write-baseline"]);
+  renameSync(path.join(dir, "notes", "b.md"), path.join(dir, "notes", "c.md"));
+  const { code, out } = await run(dir);
+  assert.equal(code, 0, out);
+  assert.match(out, /2 findings suppressed/);
+  assert.match(out, /In a renamed file, still suppressed \(1\):\n\s+notes\/b\.md -> notes\/c\.md  \[github-token\]/);
+  assert.ok(!out.includes("Resolved"), out);
+  const doc = JSON.parse((await run(dir, ["--format", "json"])).out) as { baseline: { moved: unknown[] } };
+  assert.deepEqual(doc.baseline.moved, [{ rule: "github-token", file: "notes/c.md", from: "notes/b.md" }]);
+
+  writeFileSync(path.join(dir, "notes", "d.md"), `token: ${TOKEN_B}\n`);
+  const copied = await run(dir);
+  assert.equal(copied.code, 1);
+  assert.match(copied.out, /1 finding in 1 file/);
+  rmSync(path.join(dir, "notes", "d.md"));
+
+  // the original is still there: the copy is new
+  writeFileSync(path.join(dir, "copy.md"), `token: ${TOKEN_A}\n`);
+  const copy = await run(dir);
+  assert.equal(copy.code, 1);
+  assert.match(copy.out, /^ {2}copy\.md$/m);
+});
+
+test("a finding that another rule reports after an update stays suppressed", async () => {
+  const dir = repo();
+  const digest = createHash("sha256").update(TOKEN_A).digest("hex");
+  const entry = { fingerprint: baselineFingerprint("generic-secret", "notes/a.md", digest), rule: "generic-secret", path: "notes/a.md" };
+  writeFileSync(file(dir), JSON.stringify({ version: 1, findings: [entry] }));
+  const { code, out } = await run(dir, ["notes/a.md"]);
+  assert.equal(code, 0, out);
+  assert.ok(!/Resolved|renamed/.test(out), out);
+  // the same value in another rule's entry for another file that exists says nothing about this one
+  writeFileSync(path.join(dir, "notes", "c.md"), `token: ${TOKEN_A}\n`);
+  assert.equal((await run(dir, ["notes/c.md"])).code, 1);
+});
+
+test("a baseline further up is read and written with the paths of its own folder", async () => {
+  const dir = repo();
+  await run(dir, ["--write-baseline"]);
+  const before = readFileSync(file(dir), "utf8");
+  const sub = path.join(dir, "notes");
+  const up = ["--baseline", "../.vefkit-baseline.json"];
+  const { code, out } = await run(sub, up);
+  assert.equal(code, 0, out);
+  assert.match(out, /2 findings suppressed/);
+  await run(sub, ["--write-baseline", ...up]);
+  assert.equal(readFileSync(file(dir), "utf8"), before);
+
+  // written from the subfolder by an older version: still read, and replaced by a rewrite
+  const digest = createHash("sha256").update(TOKEN_A).digest("hex");
+  const old = { fingerprint: baselineFingerprint("github-token", "a.md", digest), rule: "github-token", path: "a.md" };
+  writeFileSync(file(dir), JSON.stringify({ version: 1, findings: [old] }));
+  assert.match((await run(sub, up)).out, /1 finding in 1 file[^]*1 finding suppressed/);
+  await run(sub, ["--write-baseline", ...up]);
+  assert.equal(readFileSync(file(dir), "utf8"), before);
+});
+
+test("rewriting a baseline names what it accepts for the first time, and the hint names the baseline in use", async () => {
+  const dir = repo();
+  const named = ["--baseline", "ci.json"];
+  assert.ok(!(await run(dir, ["--write-baseline", ...named])).out.includes("New in the baseline"));
+  writeFileSync(path.join(dir, "notes", "b.md"), `token: ${TOKEN_C}\n`);
+  const { out } = await run(dir, named);
+  assert.match(out, /Run vefkit scan --write-baseline --baseline ci\.json to rewrite the baseline without them\.\n\s+Fix the findings above first/);
+  const again = await run(dir, ["--write-baseline", ...named]);
+  assert.match(again.out, /New in the baseline, not accepted before \(1\):\n\s+notes\/b\.md  line 1  \[github-token\]/);
 });

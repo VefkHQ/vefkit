@@ -273,6 +273,12 @@ release notes can credit its author.
 - `vefkit doctor`: the last line counts every note on screen. With a session
   folder open to others and a repo without a remote it said `1 note to look at`
   under two lines marked `!`.
+- A [baseline](docs/secret-scan.md#adopt-it-in-a-repo-that-already-has-findings) keeps working
+  while the repo changes. A finding stays suppressed when its file is renamed, or when
+  an update of vefkit reports it under a more exact rule; both came back as new before.
+  From a subfolder, `--baseline ../.vefkit-baseline.json` matched nothing and called
+  entries of other files resolved. `--write-baseline` now names every finding it accepts
+  for the first time, and the hint to rewrite a baseline names the file in use.
 - Claude Code sessions: the prompt of a scheduled task and a message from another
   session are shown under their own headings, `!command` under `## Command`, and
   editor notes, side-session events and "Request interrupted" are left out. They
