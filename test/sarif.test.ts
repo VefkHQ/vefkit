@@ -204,8 +204,8 @@ test("scan --format sarif distinguishes two permissions.allow entries by key pat
   assert.ok(!raw.includes(first) && !raw.includes(second));
 });
 
-test("the README shows a workflow that uploads the SARIF file", () => {
-  const readme = readFileSync("README.md", "utf8");
+test("docs/output-formats.md shows a workflow that uploads the SARIF file", () => {
+  const readme = readFileSync("docs/output-formats.md", "utf8");
   assert.match(readme, /--format sarif > vefkit\.sarif/);
   assert.match(readme, /github\/codeql-action\/upload-sarif@[0-9a-f]{40}/);
   assert.match(readme, /security-events: write/);

@@ -33,7 +33,7 @@ skills/x/SKILL.md
 document it is based on.
 
 In CI, the exit code is `1` on an error; `--format json` and
-[SARIF](../../README.md#sarif-output) are available.
+[SARIF](../output-formats.md#sarif-output) are available.
 
 It does not judge whether your instructions are good, and it does not read
 Cursor or Copilot rule files. If you need those, or an editor plugin, look at

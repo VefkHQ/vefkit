@@ -158,9 +158,9 @@ test("an unknown --format value is a usage error for archive, scan and the helpe
   assert.throws(() => parseFormat("x", ["text", "json", "sarif"]), /must be "text", "json" or "sarif"/);
 });
 
-test("the README documents every key of both JSON documents", async () => {
+test("docs/output-formats.md documents every key of both JSON documents", async () => {
   const { repo } = archive();
-  const readme = readFileSync("README.md", "utf8");
+  const readme = readFileSync("docs/output-formats.md", "utf8");
   const keys = (value: unknown, out = new Set<string>()): Set<string> => {
     if (Array.isArray(value)) value.forEach((item) => keys(item, out));
     else if (value && typeof value === "object") {
@@ -173,7 +173,7 @@ test("the README documents every key of both JSON documents", async () => {
   writeFileSync(path.join(dir, "broken.gz"), Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0xff, 0xff]));
   const docs = [(await json(archiveCommand, repo, [])).doc, (await json(scanCommand, dir, [])).doc];
   for (const key of [...keys(docs[0]), ...keys(docs[1])]) {
-    assert.ok(readme.includes(`"${key}"`), `README does not document "${key}"`);
+    assert.ok(readme.includes(`"${key}"`), `docs/output-formats.md does not document "${key}"`);
   }
 });
 
