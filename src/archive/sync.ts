@@ -52,6 +52,8 @@ export interface SourcePlan {
   remove: string[];
   /** the part of `remove` that comes back under a name git may take for the same file, e.g. `a.md` as `A.md` */
   renamed?: string[];
+  /** files mirror mode left alone because the source has no file at all */
+  keptForEmptySource?: number;
   unchanged: number;
   skipped: SkippedEntry[];
   /** new and changed session pages with masked values (`onSecret: "redact"`), and how many each rule found */
@@ -225,8 +227,28 @@ export function* planSteps(
   secretRules?: readonly SecretRule[],
 ): Generator<{ pages: PageJob<SessionInput>[] }, SourcePlan[], { pages?: Map<SessionInput, PageResult> } | undefined> {
   const plans: SourcePlan[] = [];
-  for (const source of config.sources) plans.push(yield* planSource(config, source, secretRules));
+  for (const source of config.sources) {
+    const plan = yield* planSource(config, source, secretRules);
+    if (plan.remove.length && isEmptySource(source.from)) {
+      plan.keptForEmptySource = plan.remove.length;
+      plan.remove = [];
+    }
+    plans.push(plan);
+  }
   return plans;
+}
+
+/** Files the system puts in a folder by itself. */
+const SYSTEM_FILES = new Set([".DS_Store", ".localized", "Thumbs.db", "desktop.ini"]);
+
+/**
+ * True when there is no file at all below `dir`. That is what a disk that is not
+ * connected or a folder that is not synced yet looks like, so mirror mode must
+ * not take it for a folder whose files were deleted.
+ */
+function isEmptySource(dir: string): boolean {
+  return readdirSync(dir, { withFileTypes: true }).every((entry) =>
+    entry.isDirectory() ? isEmptySource(path.join(dir, entry.name)) : SYSTEM_FILES.has(entry.name));
 }
 
 function* planSource(

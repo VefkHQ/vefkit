@@ -139,6 +139,8 @@ test("archive --index commits the page and copies together, then stays clean", a
   assert.equal(page(), first);
   await archive();
   assert.equal(git("rev-list", "--count", "HEAD"), "1");
+  // mirror mode deletes nothing when the source has no file at all
+  write("source/other.log", "x");
   rmSync(file);
   await archive();
   assert.doesNotMatch(page(), /Main idea/);
@@ -266,6 +268,7 @@ test("mirror removes only this reader's generated pages and indexes after CRLF c
     writeFileSync(file, readFileSync(file, "utf8").replaceAll("\n", "\r\n"));
   }
   const manual = write("archive/work/design/mine.session.md", "# Journal\r\n");
+  write("source/other.txt", "the source is not empty");
   rmSync(file);
   const plan = runArchive(config, { dryRun: true }, log).plans[0]!;
   assert.deepEqual(plan.remove, ["work/design/INDEX.md", "work/design/id.session.md"]);

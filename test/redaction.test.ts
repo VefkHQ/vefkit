@@ -340,6 +340,7 @@ test("mirror removal lines mask a secret in the removed file name", () => {
     const archived = path.join(repo, "notes", `${secret}.md`);
     mkdirSync(path.dirname(archived), { recursive: true });
     writeFileSync(archived, "gone from the source\n");
+    writeFileSync(path.join(notes, "other.md"), "the source is not empty\n");
     execFileSync("git", ["add", "-A"], { cwd: repo });
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "seed"], { cwd: repo });
 

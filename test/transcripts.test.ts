@@ -479,6 +479,7 @@ test("invalid replacements keep prior pages, including in mirror mode", t => {
   assert.equal(lines.filter(line => line.includes("keeping 1 previous page")).length, 3);
   assert.equal(git("rev-parse", "HEAD"), before);
   assert.ok(read(path.join(repo, "muse/INDEX.md")).includes(prompt));
+  write("input/muse/other.txt", "the source is not empty");
   rmSync(file);
   assert.equal(run().status, "committed");
   assert.ok(!existsSync(path.join(repo, "muse/tree.session.md")));

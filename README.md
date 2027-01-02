@@ -195,7 +195,7 @@ to copy, each checked by a test, are in [`examples/`](examples/).
 | `allowSecrets` | `[]` | Patterns for files that are archived without a secret scan. See below. |
 | `maxFileSize` | `10MB` | Larger files are skipped. |
 | `decodeDepth` | `1` | Levels of base64 the secret scan decodes: `0` is off, `3` is the most. See [the secret scan](#the-secret-scan). |
-| `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). |
+| `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). A source folder with no file left in it deletes nothing: the run says so instead. |
 
 Unknown keys inside `archive` or a `sources[]` entry are rejected with a
 `did you mean` hint, so a typo like `exlude` cannot silently turn a rule off.

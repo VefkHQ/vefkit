@@ -124,7 +124,7 @@ function printCoverage(log: Logger, report: Logger, plan: SourcePlan, verbose: b
 function printPlans(log: Logger, report: Logger, plans: readonly SourcePlan[], verbose: boolean): void {
   for (const plan of plans) {
     if (plan.missing) {
-      log(`- ${printablePath(redactText(plan.source.from))}${redactText(via(plan))} → ${printablePath(redactText(plan.source.to))}/  skipped (source folder missing)`);
+      log(`- ${printablePath(redactText(plan.source.from))}${redactText(via(plan))} → ${printablePath(redactText(plan.source.to))}/  skipped (${linkNote(plan.source) ? "source" + linkNote(plan.source) : "source folder missing"})`);
       continue;
     }
     // Source-side symlinks are counted next to the ordinary excludes so a
@@ -143,6 +143,11 @@ function printPlans(log: Logger, report: Logger, plans: readonly SourcePlan[], v
     if (!verbose && excluded.length > 0) log(formatSkippedSummary(excluded));
     if (verbose) {
       for (const s of plan.skipped) log(`    ! ${printablePath(redactText(`${plan.source.to}/${s.rel}`))}  (${redactText(s.reason)})`);
+    }
+    if (plan.keptForEmptySource) {
+      const to = printablePath(redactText(plan.source.to));
+      report(`! ${printablePath(redactText(plan.source.from))} is empty, so nothing was deleted from ${to}/ (${plural(plan.keptForEmptySource, "file")}). ` +
+        `Is a disk not connected, or a folder not synced? If the files are gone for good, delete ${to}/ in the archive repo yourself.`);
     }
     printCoverage(log, report, plan, verbose);
     if (plan.redacted) {
@@ -248,11 +253,17 @@ function missingSource(source: ArchiveSource): boolean {
   return !existsSync(source.from) || !lstatSync(source.from).isDirectory();
 }
 
+/** A source that is a symlink exists for everybody but vefkit, so say why it is left out. */
+function linkNote({ from }: ArchiveSource): string {
+  if (!lstatSync(from, { throwIfNoEntry: false })?.isSymbolicLink()) return "";
+  return existsSync(from) ? " is a symlink, which is never followed: name the folder it points to" : " is a symlink to a folder that does not exist";
+}
+
 function noSourcesMessage(config: ArchiveConfig, options: ArchiveOptions): string {
   const where = options.configFile ?? "your config";
   const lines = [
     `none of the source folders in ${where} exist:`,
-    ...config.sources.map((source) => `    ${source.from}`),
+    ...config.sources.map((source) => `    ${source.from}${linkNote(source)}`),
   ];
   if (options.starterConfig) lines.push("  this looks like the unedited starter config from \"vefkit init\"");
   lines.push(

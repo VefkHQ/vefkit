@@ -354,6 +354,7 @@ test("incomplete and oversized live sessions retain their last good page and ind
   rmSync(garden, { recursive: true });
   assert.equal(run().status, "no-changes");
   assert.equal(read(path.join(dest, "INDEX.md")), index);
+  writeFileSync(path.join(path.dirname(garden), "other.txt"), "the source is not empty");
   config.mirror = true;
   assert.equal(run().status, "committed");
   assert(!existsSync(dest));
@@ -399,6 +400,7 @@ test("only generated files are mirrored and a hand-written index is never overwr
   assert.equal(readdirSync(dest).length, 2);
   rmSync(index);
   run();
+  writeFileSync(path.join(path.dirname(garden), "other.txt"), "the source is not empty");
   rmSync(garden, { recursive: true });
   run();
   assert.deepEqual(readdirSync(dest), ["notes.session.md"]);

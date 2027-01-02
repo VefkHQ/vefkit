@@ -142,6 +142,11 @@ release notes can credit its author.
 
 ### Fixed
 
+- `vefkit archive` no longer deletes a whole target folder when its source is
+  empty, as with a disk that is not connected or a folder that is not synced yet.
+  With the default `"mirror": true` such a run removed every file. It now keeps them
+  and says so.
+- A source that is a symlink is reported as one, and no longer as missing.
 - `vefkit archive` stops before it copies anything when a merge, a cherry-pick or a
   rebase is in progress in the archive repo. Until now the commit failed after the
   copy, or landed in the middle of the rebase, and `archive --pull` aborted a rebase
