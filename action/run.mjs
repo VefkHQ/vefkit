@@ -6,7 +6,7 @@
 
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,6 +40,85 @@ export function annotation(level, { file, line, title, message }) {
     `title=${escapeProperty(title)}`,
   ];
   return `::${level} ${properties.join(",")}::${escapeData(message)}`;
+}
+
+/** GitHub shows this many annotations of each level for one step and drops the rest. */
+const SHOWN = 10;
+/** Rows in the summary table: a step may write 1 MB, and nobody reads more. */
+const ROWS = 200;
+
+/**
+ * One log line: a file name can hold a line break or a terminal escape.
+ * @param {unknown} value
+ */
+const oneLine = (value) =>
+  String(value).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+/**
+ * Text for the Markdown summary. Names come from the checked repository, so
+ * every character that could be markup, a link or a mention becomes an entity.
+ * @param {unknown} value
+ */
+const plain = (value) => oneLine(value).replace(/[^\p{L}\p{N} .,/_-]/gu, (c) => `&#${c.codePointAt(0)};`);
+
+/**
+ * The findings and unchecked files of a report, in one shape for both commands.
+ * @param {string} command
+ * @param {any} report
+ * @returns {{ place: string, level: "error" | "warning", rule: string, text: string }[]}
+ */
+function problems(command, report) {
+  const at = (/** @type {any} */ f) =>
+    f.member === undefined ? `${f.file}${f.line ? `:${f.line}` : ""}` : `${f.file} (${f.member} line ${f.line})`;
+  const findings = command === "lint"
+    ? report.findings.map((/** @type {any} */ f) => ({ place: at(f), level: f.severity === "error" ? "error" : "warning", rule: f.rule, text: f.message }))
+    : report.secrets.map((/** @type {any} */ f) => ({
+        place: at(f), level: "error", rule: f.rule, text: `${f.entry ? `${f.entry}: ` : ""}${f.description} ${f.preview}`,
+      }));
+  const unchecked = (command === "lint" ? report.skipped : report.unscanned)
+    .map((/** @type {any} */ u) => ({ place: u.file, level: "warning", rule: "not checked", text: u.reason }));
+  return [...findings, ...unchecked];
+}
+
+/**
+ * Every problem as plain text for the log. The log shows an annotation without
+ * its file, and GitHub keeps only the first ones of a step.
+ * @param {string} command
+ * @param {any} report
+ * @returns {string[]}
+ */
+export function list(command, report) {
+  return problems(command, report).map((p) => oneLine(`${p.place}  ${p.level}  [${p.rule}]  ${p.text}`));
+}
+
+/**
+ * Markdown for the summary page of the run.
+ * @param {string} command
+ * @param {any} report
+ * @returns {string}
+ */
+export function summary(command, report) {
+  const rows = problems(command, report);
+  const failed = rows.some((p) => p.level === "error");
+  const checked = command === "lint" ? report.files.length : report.scanned;
+  const files = `${checked} ${checked === 1 ? "file" : "files"} checked`;
+  const out = [`### vefkit ${command}: ${failed ? "failed" : checked === 0 ? "nothing checked" : "passed"}`, ""];
+  out.push(command === "lint"
+    ? `${files}, ${report.errors} errors, ${report.warnings} warnings.`
+    : `${files}, ${report.secrets.length} findings${report.baseline ? `, ${report.baseline.suppressed} suppressed by the baseline` : ""}.`, "");
+  if (rows.length) {
+    out.push("| Where | Level | Rule | |", "| --- | --- | --- | --- |");
+    for (const p of rows.slice(0, ROWS)) out.push(`| <code>${plain(p.place)}</code> | ${p.level} | ${plain(p.rule)} | ${plain(p.text)} |`);
+    if (rows.length > ROWS) out.push("", `And ${rows.length - ROWS} more, listed in the log of the step.`);
+    out.push("");
+  }
+  if (command === "scan" && report.secrets.length) {
+    out.push(
+      "What to do: revoke or rotate each credential at its provider first, because it stays in the git history after you delete it here. Then remove it from the file.",
+      "For a false positive, put `vefkit-allow` in a comment on that line. For a repository with old findings, commit a [baseline](https://github.com/VefkHQ/vefkit/blob/main/docs/secret-scan.md#adopt-it-in-a-repo-that-already-has-findings).",
+      "",
+    );
+  }
+  return out.join("\n");
 }
 
 /**
@@ -105,8 +184,13 @@ export function describe(command, report) {
     ...report.unscanned.map((/** @type {any} */ u) =>
       annotation("warning", { file: u.file, title: "vefkit: not checked", message: `Not checked for secrets: ${u.reason}` }),
     ),
-    ...(report.scanned + report.skipped === 0
-      ? [annotation("warning", { title: "vefkit: nothing checked", message: "No file was found to scan. Run actions/checkout before this step, or check the path input." })]
+    ...(report.scanned === 0 && report.secrets.length === 0
+      ? [annotation("warning", {
+          title: "vefkit: nothing checked",
+          message: report.skipped === 0
+            ? "No file was found to scan. Run actions/checkout before this step, or check the path input."
+            : `No file was checked, ${report.skipped} skipped. Check the path input and the --exclude options.`,
+        })]
       : []),
     ...report.notices.map((/** @type {any} */ n) => annotation("warning", { title: "vefkit", message: typeof n === "string" ? n : JSON.stringify(n) })),
     `vefkit scan: findings ${report.secrets.length}, files scanned ${report.scanned}, skipped ${report.skipped}`,
@@ -146,15 +230,33 @@ export function run(env, print, getCli = install) {
     const { command, version, argv } = readInputs(env);
     const child = spawnSync(process.execPath, [getCli(version), ...argv], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
     if (child.error) throw child.error;
-    if (child.stderr.trim()) {
-      // text about files of the repository: no line of it may act as a command
+    // text about files of the repository: no line of it may act as a command
+    const printText = (/** @type {string[]} */ text) => {
       const token = randomUUID();
       print(`::stop-commands::${token}`);
-      print(child.stderr.trimEnd());
+      for (const line of text) print(line);
       print(`::${token}::`);
+    };
+    const stderr = child.stderr.trim();
+    if (stderr) printText([stderr]);
+    if (child.status !== 0 && child.status !== 1) {
+      throw new Error(`${oneLine(stderr.split("\n")[0] || `vefkit ${command} gave no reason`).slice(0, 500)} (exit code ${child.status})`);
     }
-    if (child.status !== 0 && child.status !== 1) throw new Error(`vefkit ${command} stopped with exit code ${child.status}; the reason is above`);
-    for (const line of describe(command, JSON.parse(child.stdout))) print(line);
+    const report = JSON.parse(child.stdout);
+    const all = list(command, report);
+    const count = (/** @type {string} */ level) => problems(command, report).filter((p) => p.level === level).length;
+    if (all.length) printText(all);
+    for (const line of describe(command, report)) print(line);
+    if (Math.max(count("error"), count("warning")) > SHOWN) {
+      print(`GitHub shows ${SHOWN} annotations of a kind for one step. All ${all.length} are listed above and in the summary of the run.`);
+    }
+    if (env.GITHUB_STEP_SUMMARY) {
+      try {
+        appendFileSync(env.GITHUB_STEP_SUMMARY, `${summary(command, report)}\n`);
+      } catch (err) {
+        print(annotation("warning", { title: "vefkit", message: `The summary could not be written: ${err instanceof Error ? err.message : String(err)}` }));
+      }
+    }
     return child.status;
   } catch (err) {
     print(annotation("error", { title: "vefkit", message: err instanceof Error ? err.message : String(err) }));

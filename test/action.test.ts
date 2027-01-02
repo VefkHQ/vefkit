@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 // @ts-expect-error a plain .mjs script without type declarations
-import { annotation, describe, readInputs, run } from "../../action/run.mjs";
+import { annotation, describe, list, readInputs, run, summary } from "../../action/run.mjs";
 
 // the CLI this test run was compiled from, so no test needs npm or the network
 const CLI = path.join(process.cwd(), ".test-build", "src", "cli.js");
@@ -22,7 +22,10 @@ test("action: a finding fails the step and is annotated on its file and line, wi
   writeFileSync(path.join(root, "notes, old.md"), `one\nkey ${TOKEN}\n`);
   const { code, out } = runAction({ VEFKIT_PATH: root });
   assert.equal(code, 1);
-  assert.match(out[0]!, /^::error file=.*notes%2C old\.md,line=2,title=vefkit github-token::GitHub token ghp_\*{8} \(40 chars\)/);
+  // the log names file and line in plain text, with commands switched off
+  assert.match(out[0]!, /^::stop-commands::/);
+  assert.match(out[1]!, /notes, old\.md:2  error  \[github-token\]  GitHub token ghp_\*{8} \(40 chars\)$/);
+  assert.match(out[3]!, /^::error file=.*notes%2C old\.md,line=2,title=vefkit github-token::GitHub token ghp_\*{8} \(40 chars\)/);
   assert.equal(out.at(-1), "vefkit scan: findings 1, files scanned 1, skipped 0");
   assert.ok(!out.join("\n").includes(TOKEN.slice(4)));
   // a pattern in "args" reaches the command as one argument
@@ -37,7 +40,7 @@ test("action: lint errors fail the step, warnings do not", (t) => {
   writeFileSync(path.join(root, "ok", "CLAUDE.md"), "Run the tests.\n");
   const failed = runAction({ VEFKIT_COMMAND: "lint", VEFKIT_PATH: root });
   assert.equal(failed.code, 1);
-  assert.match(failed.out[0]!, /^::error file=.*CLAUDE\.md,line=1,title=vefkit memory\/broken-reference::/);
+  assert.match(failed.out.find((line) => line.startsWith("::error"))!, /^::error file=.*CLAUDE\.md,line=1,title=vefkit memory\/broken-reference::/);
   assert.equal(runAction({ VEFKIT_COMMAND: "lint", VEFKIT_PATH: path.join(root, "ok") }).code, 0);
   const report = { files: ["a"], findings: [{ file: "a", line: 1, severity: "warning", rule: "r", message: "m" }], skipped: [], errors: 0, warnings: 1 };
   assert.match(describe("lint", report)[0], /^::warning file=a,line=1,title=vefkit r::m$/);
@@ -115,4 +118,55 @@ test("action: -h is refused inside a group of short flags too, and a value that 
   for (const args of ["-v", "-ehidden", "-vehidden/", "-chere.json", "--exclude=-vh", "-e=h"]) {
     assert.ok(readInputs({ VEFKIT_VERSION: "0.2.0", VEFKIT_ARGS: args }).argv.includes(args), args);
   }
+});
+
+const scanOf = (files: string[]) => ({
+  secrets: files.map((file) => ({ file, line: 3, rule: "github-token", description: "GitHub token", preview: "ghp_********" })),
+  unscanned: [], notices: [], scanned: files.length, skipped: 0,
+});
+
+test("action: the summary lists the findings, says what to do and escapes names from the repository", () => {
+  const text: string = summary("scan", scanOf(["a|b.md", "<img src=x>.md", "x`\n## y](http://z) @org.md"]));
+  assert.match(text, /^### vefkit scan: failed\n/);
+  assert.match(text, /rotate each credential at its provider first/);
+  const rows = text.split("\n").filter((line) => line.startsWith("| <code>"));
+  assert.equal(rows.length, 3);
+  for (const row of rows) {
+    assert.equal(row.split("|").length, 6, row);
+    assert.ok(!/<(?!\/?code>)|[`@[\]()]/.test(row), row);
+  }
+  assert.match(summary("scan", { ...scanOf([]), scanned: 4, baseline: { suppressed: 2 } }), /scan: passed\n\n4 files checked, 0 findings, 2 suppressed by the baseline\./);
+  assert.match(summary("scan", scanOf(Array.from({ length: 201 }, (_, i) => `f${i}.md`))), /And 1 more, listed in the log/);
+  const lint = { files: ["a"], findings: [{ file: "a", line: 1, severity: "warning", rule: "r", message: "m" }], skipped: [], errors: 0, warnings: 1 };
+  assert.match(summary("lint", lint), /lint: passed[^]*\| <code>a&#58;1<\/code> \| warning \| r \| m \|/);
+});
+
+test("action: the log keeps one line for each problem, whatever the file is called", () => {
+  assert.deepEqual(list("scan", scanOf(["a\n::error::b\u001b[2K.md"])), ["a\\u000a::error::b\\u001b[2K.md:3  error  [github-token]  GitHub token ghp_********"]);
+});
+
+test("action: the summary file is written, and more findings than GitHub shows are pointed out", (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "vefkit-action-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, "src"));
+  for (let i = 0; i < 11; i++) writeFileSync(path.join(root, "src", `f${i}.md`), `key ${TOKEN}\n`);
+  const file = path.join(root, "summary.md");
+  const { code, out } = runAction({ VEFKIT_PATH: path.join(root, "src"), GITHUB_STEP_SUMMARY: file });
+  assert.equal(code, 1);
+  assert.match(out.at(-1)!, /^GitHub shows 10 annotations .* All 11 are listed above/);
+  const text = readFileSync(file, "utf8");
+  assert.match(text, /11 files checked, 11 findings\./);
+  assert.ok(!text.includes(TOKEN.slice(4)));
+  // a summary that cannot be written does not hide the result
+  assert.equal(runAction({ VEFKIT_PATH: path.join(root, "src"), GITHUB_STEP_SUMMARY: root }).code, 1);
+});
+
+test("action: a run that skipped every file, and one that stopped, say why in the annotation", (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "vefkit-action-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(path.join(root, "a.md"), "ok\n");
+  assert.match(runAction({ VEFKIT_PATH: root, VEFKIT_ARGS: "--exclude=*.md" }).out[0]!, /nothing checked::No file was checked, 1 skipped\./);
+  const stopped = runAction({ VEFKIT_PATH: path.join(root, "gone") });
+  assert.equal(stopped.code, 2);
+  assert.match(stopped.out.at(-1)!, /^::error title=vefkit::vefkit scan: path does not exist: .*gone \(exit code 2\)$/);
 });
