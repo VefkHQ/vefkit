@@ -199,7 +199,14 @@ export const nameMismatch: LintRule = {
           },
         ];
       }
-      findings.push({ line: entry.line, column, message: `name "${name}" differs from its folder "${folder}"` });
+      // one finding for one name: "team:review" in the folder "review" is already reported as not kebab-case,
+      // and the valid name to write is the folder's
+      const last = findings.at(-1);
+      if (last && name.length <= SKILL_NAME_MAX && !NAME.test(name) && NAME.test(folder)) {
+        last.message = `name "${name}" is not kebab-case and differs from its folder: write "${folder}"`;
+      } else {
+        findings.push({ line: entry.line, column, message: `name "${name}" differs from its folder "${folder}"` });
+      }
     }
     return findings;
   },

@@ -157,6 +157,8 @@ release notes can credit its author.
   findings are the same.
 - `vefkit archive` says next to each file why it could not be fully checked for
   secrets, instead of one list of all possible reasons.
+- `vefkit lint`: `skill/name-mismatch` reports a name such as `team:review` in
+  the folder `review` once, with the name to write, instead of as two errors.
 - A mistyped option prints the message, the usage line and a pointer to `--help`.
   The whole help used to follow and push the message off the screen.
 - `vefkit archive` reads sessions on up to four threads when there are 8 MB or more.
