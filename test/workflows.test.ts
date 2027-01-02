@@ -147,3 +147,13 @@ test("the Claude Code plugin has the version of the package, and its skill names
   }
   for (const [text, option] of skill.matchAll(/`--([a-z-]+)`/g)) assert.ok(known.archive!.includes(option!), text);
 });
+
+test("every action is pinned to a commit, and no checkout leaves its token on disk for the code it runs", () => {
+  for (const { name, text } of workflows) {
+    for (const [line, ref] of text.matchAll(/uses: (?!\.\/)\S+@(\S+).*/g)) assert.match(ref!, /^[0-9a-f]{40}$/, `${name}: ${line}`);
+    for (const step of text.split(/^ {6}- /m).filter((part) => part.startsWith("uses: actions/checkout@") || part.includes("\n        uses: actions/checkout@"))) {
+      assert.match(step, /persist-credentials: false/, name);
+    }
+    assert.match(text, /^permissions:/m, name);
+  }
+});
