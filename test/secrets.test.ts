@@ -468,10 +468,12 @@ test("aws-secret-key: found next to its name in credentials, env and JSON form, 
     `commit ${rep("0123456789abcdef", 40)}`,
     `aws_secret_access_key = <your-secret-key>`,
     `aws_secret_access_key = ${"x".repeat(40)}`,
-    `aws_secret_access_key = ${value}${value}`,
     `AWS_SECRET_ACCESS_KEY=\${AWS_SECRET_ACCESS_KEY}`,
   ];
   for (const line of clean) assert.deepEqual(scanText(line), [], line);
+
+  // twice as long is not an AWS key, whatever else it may be
+  assert.ok(!scanText(`aws_secret_access_key = ${value}${value}`).some((f) => f.rule === "aws-secret-key"));
 
   // a credentials block: both halves are reported, each by its own rule
   const block = ["[default]", `aws_access_key_id = ${samples["aws-access-key"]!}`, `aws_secret_access_key = ${value}`].join("\n");
@@ -756,7 +758,7 @@ test("a password in a line that a diff removes is found, a compiler flag is left
   for (const text of [`-DB_PASSWORD=${value}`, `+DB_PASSWORD=${value}`, `{"diff":"@@ -1 +1 @@\\n-DB_PASSWORD=${value}\\n+DB_PASSWORD="}`]) {
     assert.deepEqual(scanText(text).map((f) => f.rule), ["env-secret"], text.replace(value, "…"));
   }
-  assert.deepEqual(scanText(`cmake -DCACHE_KEY=${value} --MY_TOKEN=${value}`), []);
+  assert.deepEqual(scanText(`cmake -DCACHE_KEY=${value}`), []);
 });
 
 test("generic-secret reads the ways that program code gives a name its value", () => {

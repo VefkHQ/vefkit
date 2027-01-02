@@ -63,6 +63,9 @@ release notes can credit its author.
 - Secret scan: `command-password` also finds a password that is piped into a
   command: `echo '…' | sudo -S`, `echo … | docker login --password-stdin` and
   `echo … | gh auth login --with-token`.
+- Secret scan: new rule `config-secret` finds a secret without quotes in YAML, INI and
+  properties files, such as `password: …`, `client_secret = …` or the `_authToken=…`
+  of an `.npmrc`. Turn it off with `"disabledRules": ["config-secret"]`.
 - Secret scan: new rule `env-secret` finds a secret without quotes, such as
   `DB_PASSWORD=…` or `export API_KEY=…` in a note, a session or a `.env` file
   (closes #9). It follows the idea of #67 by @mydd7.

@@ -102,6 +102,9 @@ const QUOTED_SECRET =
   String.raw`|${CODE_ASSIGN}\s*["'](?=[^"'\s]{16,}["'])(?=[^"'\d]*\d[^"'\d]*\d)(?!\d{4}-\d\d-\d\d))` +
   String.raw`([^"'\s]{16,})["'\x60]`;
 
+/** The end of a name and a value without quotes, up to a space, a quote or the end of the line; code goes on with `,`, `;` or `(`, a query string with `&`. */
+const CONFIG_VALUE = String.raw`(?:passwords?|passwd|secret|token|api[_-]?key|private[_-]?key|secret[_-]?key|access[_-]?key)["']?[ \t]*[:=][ \t]*([\w+/=.~!@#%^*-]{16,512})(?=[\s"'\x60<]|$)`;
+
 /** What may follow the word in the name of an environment variable: which copy of the secret, or how it is written. */
 const ENV_NAME_ENDINGS = "PROD|PRODUCTION|STAGING|DEV|TEST|LIVE|OLD|NEW|BASE|BASE64|B64|\\d{1,3}";
 
@@ -548,6 +551,23 @@ export const SECRET_RULES: readonly SecretRule[] = [
     gate: new RegExp(`(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=`),
     group: 1,
     accept: isEnvSecret,
+  },
+  {
+    // YAML, INI or a properties file: `password: …`, `client_secret = …`. The name ends
+    // with the word, and the value is not followed by what code puts there.
+    id: "config-secret",
+    description: "Hard-coded secret in a config line",
+    regex: new RegExp(
+      "(?:(?<![\\w$.?&%{-])|(?<=^-))" +
+        // tokens of a page, a form or a cache, and keys that are not secret
+        "(?![\\w.-]{0,64}(?:public|publishable|csrf|xsrf|next|page|sort|cache|continuation|idempotency)[_.-]?)" +
+        "[\\w.-]{0,64}" + CONFIG_VALUE,
+      "gim",
+    ),
+    gate: new RegExp(CONFIG_VALUE, "im"),
+    group: 1,
+    // `config.API_KEY_2`, a name that code reads the value from
+    accept: (value) => isEnvSecret(value) && !/^[a-z_]\w*(?:\.\w+)*\.[A-Z][A-Z0-9_]*$/.test(value),
   },
 ];
 
@@ -1094,7 +1114,8 @@ export function maskSecrets(
       const list = byLine.get(match.line);
       if (list) list.push(match);
       else byLine.set(match.line, [match]);
-      if (match.rule.id !== "private-key" && isDistinct(match.secret)) values.set(match.secret, match.rule.id);
+      // the first rule is the most specific one, as in the report
+      if (match.rule.id !== "private-key" && isDistinct(match.secret) && !values.has(match.secret)) values.set(match.secret, match.rule.id);
     }
     const gone = new Set<number>();
     for (const [i, matches] of byLine) {
@@ -1109,7 +1130,7 @@ export function maskSecrets(
         for (let k = i + 1; k < end; k++) gone.add(k);
         continue;
       }
-      const inLine = new Map(matches.filter((m) => line.includes(m.secret)).map((m) => [m.secret, m.rule.id]));
+      const inLine = new Map(matches.filter((m) => line.includes(m.secret)).reverse().map((m) => [m.secret, m.rule.id]));
       if (inLine.size) {
         parts[2 * i] = replaceValues(line, inLine);
         continue;

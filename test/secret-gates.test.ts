@@ -11,6 +11,7 @@ const PIECES: Record<string, string[]> = {
   "url-credentials": ["http", "postgres", "://", "://", "://user:", "user", ":", "@", "@", "host.com"],
   "command-password": ["mysql -u root", "mysqldump", "mariadb", " -p", " -a ", "redis-cli", "sshpass", "docker login", "aws configure set aws_secret_access_key ",
     "kubectl create secret generic x", " --from-literal=token=", " --password=", "echo ", " | sudo -S ls", " | gh auth login --with-token", " | docker login --password-stdin", "wget"],
+  "config-secret": ["password", "secret", "token", "api_key", "access-key", "db_", "- ", ": ", ": ", " = ", "\n", "\n", "12→", "+", " # note"],
   "env-secret": ["export ", "API", "DB_", "KEY", "SECRET", "TOKEN", "PASSWORD", "PASSPHRASE", "_PWD", "_PROD", "_BASE64", "_2", "=", "="],
 };
 

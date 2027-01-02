@@ -686,6 +686,10 @@ access. The link itself works until it expires.
 variable of the code around it (`{user}:{config.password}@`) and a user name that
 is its own password on this computer (`postgres:postgres@localhost`).
 
+`config-secret` finds a value without quotes in YAML, INI or a properties file
+(`password: …`, `client_secret = …`). The value needs 16 characters, a letter and a
+digit, and words with a number are not one.
+
 `env-secret` finds a value without quotes, as in a `.env` file, an `export` or
 `docker run -e DB_PASSWORD=…`. The name is in capitals and ends in `_KEY`,
 `APIKEY`, `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PASSPHRASE` or `_PWD`, where

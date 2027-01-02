@@ -23,7 +23,7 @@ test("a fake token base64-encoded inside a JSON string is found, at its own line
 test("a pasted .env file in base64 is found, URL-safe alphabet and missing padding included", () => {
   const env = Buffer.from("A=1\nB=2\nANTHROPIC" + "_KEY=" + token + "\n?>>>>");
   const urlSafe = env.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  assert.equal(scan("secret: " + urlSafe).findings[0]?.rule, "github-token");
+  assert.ok(scan("secret: " + urlSafe).findings.some((f) => f.rule === "github-token"));
 });
 
 test("a normal base64 string that decodes to binary produces no finding", () => {
