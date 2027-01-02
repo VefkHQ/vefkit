@@ -123,7 +123,7 @@ release notes can credit its author.
   `client`, `scim`, and `webhook` keys (`tskey-<type>-<id>-<secret>`)
   (closes #294). By @rajatkolhapure in #308.
 - Secret scan: new rule `notion-token` detects Notion tokens (`ntn_` followed
-  by 11 digits and 35 alphanumeric characters) (closes #309). By @vanshoberoi-dev in #PR.
+  by 11 digits and 35 alphanumeric characters) (closes #309). By @vanshoberoi-dev in #313.
 
 ### Changed
 
