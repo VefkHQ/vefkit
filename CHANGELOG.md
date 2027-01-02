@@ -75,6 +75,15 @@ release notes can credit its author.
 - Secret scan: new rule `config-secret` finds a secret without quotes in YAML, INI and
   properties files, such as `password: …`, `client_secret = …` or the `_authToken=…`
   of an `.npmrc`. Turn it off with `"disabledRules": ["config-secret"]`.
+- Secret scan: new rule `named-secret` finds a value that stands apart from its name:
+  `name: DB_PASSWORD` with `value: …` beside it or on the next line, as in a Kubernetes
+  manifest, `<add key="ApiKey" value="…"/>`, `<password>…</password>` and
+  `<string name="api_key">…</string>`.
+- Secret scan: new rule `connection-password` finds the password in a connection string
+  (`Server=…;User Id=sa;Password=…;`), also `Pwd=…` and the `SharedAccessKey=…` of Azure.
+- Secret scan: `env-secret` also reads `setenv X …`, `set -gx X …` and `ENV X …`,
+  `command-password` reads `gh secret set X --body …` and `machine … login … password …`,
+  and `url-query-secret` the address of a JDBC database.
 - Secret scan: new rule `env-secret` finds a secret without quotes, such as
   `DB_PASSWORD=…` or `export API_KEY=…` in a note, a session or a `.env` file
   (closes #9). It follows the idea of #67 by @mydd7.
@@ -188,6 +197,8 @@ release notes can credit its author.
   (`FieldAWSSecretAccessKey = "aws_secret_access_key"`), GitHub workflows that list the
   names of secrets, translations, `$(<file)`, and tokens of documentation that spell
   the alphabet. A key under such a name is still found.
+- The key of the Cosmos DB emulator, which Microsoft publishes and which is the same on
+  every computer, is no finding, like the key of the storage emulator.
 - A file with more than about 5 MB of zeros in a row, such as a disk image, or a tar
   archive with such a gap, no longer ends `vefkit scan` and `vefkit archive` with
   "Maximum call stack size exceeded". One such file stopped the check of all others.

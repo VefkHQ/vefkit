@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { SECRET_RULES, isBinary, scanBuffer, scanFile, redactText, scanText } from "../src/archive/secrets.js";
+import { SECRET_RULES, isBinary, maskSecrets, scanBuffer, scanFile, redactText, scanText } from "../src/archive/secrets.js";
 import { unpack } from "../src/archive/unpack.js";
 import { checkClaudeSettings } from "../src/archive/claude-settings.js";
 import { RULE_SAMPLES, samples } from "./helpers/secret-samples.js";
@@ -766,6 +766,25 @@ test("a password in a line that a diff removes is found, a compiler flag is left
     assert.deepEqual(scanText(text).map((f) => f.rule), ["env-secret"], text.replace(value, "…"));
   }
   assert.deepEqual(scanText(`cmake -DCACHE_KEY=${value}`), []);
+});
+
+test("named-secret: a value on the line after its name is found on its own line", () => {
+  const value = "kQ7wR2tY9u" + "I4oP6sZx";
+  const found = (text: string) => scanText(text).map((f) => [f.rule, f.line]);
+  for (const text of [
+    `env:\n  - name: DB_PASSWORD\n    value: ${value}\n`,
+    `env:\r\n  - name: API_TOKEN\r\n    value: "${value}"\r\n`,
+    `{\n"name": "STRIPE_SECRET_KEY_PROD",\n"value": "${value}"\n}`,
+    `  11\u2192env:\n  12\u2192  - name: DB_PASSWORD\n  13\u2192    value: ${value}`,
+    ` env:\n+  - name: DB_PASSWORD\n+    value: ${value}`,
+  ]) assert.deepEqual(found(text), [["named-secret", 3]], text.replace(value, "…"));
+  const pair = `env:\n  - name: DB_PASSWORD\n    value: ${value}`;
+  assert.deepEqual(found(`${pair} # vefkit-allow`), []);
+  // two pairs: each value belongs to the name right above it
+  assert.deepEqual(found(`${pair}\n  - name: BUILD_ID\n    value: ${value}`), [["named-secret", 3]]);
+  const masked = maskSecrets(pair);
+  assert.equal(masked.text, "env:\n  - name: DB_PASSWORD\n    value: [REDACTED:named-secret]");
+  assert.deepEqual(masked.masked, { "named-secret": 1 });
 });
 
 test("generic-secret reads the ways that program code gives a name its value", () => {

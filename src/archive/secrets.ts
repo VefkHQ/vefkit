@@ -33,7 +33,9 @@ export interface SecretRule {
   /** `secrets.allowPatterns` of the config: a value that matches one is not a finding */
   allow?: readonly RegExp[];
   /** a check the regex cannot make; a match it refuses is not a finding. It must never print or keep the value. */
-  accept?: (value: string) => boolean;
+  accept?: (value: string, match: string) => boolean;
+  /** the value can stand on the line after its name: such a line is also read together with the one above it */
+  pair?: RegExp;
 }
 
 export interface SecretFinding {
@@ -88,8 +90,8 @@ const COMMAND_START = String.raw`(?:^\s*|[;|&(\x60"']\s*|:\s+|\bRUN\s+)(?:[$#>-]
 /** From the command name to one of its flags, without leaving the command (`;`, `|`, `&`); bounded so a long line stays linear. */
 const FLAG_GAP = String.raw`(?=\s)[^\n;|&]{0,200}?\s`;
 
-/** `:=`, `=>`, a declared type (`token: String = …`) or the comma of PHP's `define('X', …)` between a name and its value. */
-const CODE_ASSIGN = String.raw`(?::=|=>|:\s*&?[A-Za-z][\w.]{0,30}\??\s*=|(?<=\bdefine\(\s?["']\w{1,64}["']\s?),)`;
+/** `:=`, `=>`, a declared type (`token: String = …`) or the comma of `define('X', …)` in PHP and `SetEnvironmentVariable("X", …)` in .NET between a name and its value. */
+const CODE_ASSIGN = String.raw`(?::=|=>|:\s*&?[A-Za-z][\w.]{0,30}\??\s*=|(?<=\b(?:define|SetEnvironmentVariable)\(\s?["']\w{1,64}["']\s?),)`;
 /**
  * A name with one of the words in it, and the quoted value it gets; `generic-secret`
  * puts the start of the name before it. Program code names many constants that way
@@ -108,6 +110,15 @@ const CONFIG_VALUE = String.raw`(?:passwords?|passwd|secret|token|api[_-]?key|pr
 /** What may follow the word in the name of an environment variable: which copy of the secret, or how it is written. */
 const ENV_NAME_ENDINGS = "PROD|PRODUCTION|STAGING|DEV|TEST|LIVE|OLD|NEW|BASE|BASE64|B64|\\d{1,3}";
 
+/** A name that ends with the word for a secret, in a `name` and `value` pair or as an XML element. */
+const NAMED_SECRET = String.raw`[\w.:-]{0,64}(?:passwords?|passwd|passphrase|_pwd|secret|token|api[_-]?key|private[_-]?key|secret[_-]?key|access[_-]?key)(?:_(?:${ENV_NAME_ENDINGS}))?`;
+/** `name: DB_PASSWORD` and `value:`, next to each other or on two lines (in a transcript with line numbers), as YAML, JSON, HCL or the attributes of an XML element. */
+const NAME_AND_VALUE =
+  String.raw`(?<![\w.-])(?:name|key)["']?\s{0,8}[:=]\s{0,8}["']?${NAMED_SECRET}["']?(?:,|[\s+])[\s+]{0,200}(?:\d{1,6}\u2192[\s+]{0,200})?` +
+  String.raw`["']?value["']?\s{0,8}[:=]\s{0,8}["']?`;
+/** `<password>` or `<string name="api_key">`, with an end tag after the value: `Map<Token>` in code has none. */
+const XML_ELEMENT = String.raw`<(?:[\w.:-]{1,40}\s[^<>\n]{0,80}?\bname=["'])?${NAMED_SECRET}["']?>(?=[^<>]{12,600}</)`;
+
 /**
  * `$DB_PASSWORD`, and `\$…` or `$$…` where the line is escaped. In small letters only with
  * a word for what it holds, because a password can start with a dollar sign.
@@ -116,8 +127,8 @@ const SHELL_VARIABLE = /^\\*\$\$?(?:[A-Z_][A-Z0-9_]*|(?=\w*(?:pass|pwd|secret|to
 
 /** Capitals only, as documentation writes what to fill in: `mysql -pSECRET`, `curl -u USER:PASSWORD`. */
 const CAPITALS = /^[\p{Lu}_-]+$/u;
-/** The word itself, as in `user:password@host`. */
-const BARE_WORD = /^(?:password|passwd|passphrase)$/i;
+/** The word itself, as in `user:password@host`, or what GitHub takes as the password next to a token. */
+const BARE_WORD = /^(?:password|passwd|passphrase|x-oauth-basic)$/i;
 /**
  * The place where code or a reader puts the value: `{config.password}`, `$${DB_PASSWORD}`,
  * `[PASSWORD]`, `<password>` or the end of `<user:password>`. Without a digit, and only with
@@ -390,7 +401,6 @@ export const SECRET_RULES: readonly SecretRule[] = [
     description: "Azure Storage account key",
     regex: /\bAccountKey=([A-Za-z0-9+/]{86}==)(?![A-Za-z0-9+=])/gi,
     group: 1,
-    accept: (value) => !isAzureEmulatorKey(value),
     rotate: "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage",
   },
   {
@@ -490,25 +500,28 @@ export const SECRET_RULES: readonly SecretRule[] = [
         COMMAND_START + "(?:(?:mysql|mysqldump|mariadb)" + FLAG_GAP + "-p(?!assword\\b)|redis-cli" + FLAG_GAP + "-a[\\s=]+)" +
         "|\\b(?:sshpass\\s+-p|docker\\s+login" + FLAG_GAP + "(?:-p|--password)|(?:mysql|mysqldump|mariadb|wget)" + FLAG_GAP + "--password|aws\\s+configure\\s+set\\s+aws_(?:secret_access_key|session_token))[\\s=]+" +
         "|\\bkubectl" + FLAG_GAP + "--from-literal[\\s=]+[\\w.-]{0,40}(?:[Pp]assword|PASSWORD|[Pp]asswd|[Ss]ecret|SECRET|[Tt]oken|TOKEN|api[_-]?key|API[_-]?KEY)[\\w.-]{0,40}=" +
+        // a secret of a repository, and a line of a .netrc as scripts write it
+        "|\\bgh\\s+secret\\s+set" + FLAG_GAP + "(?:-b|--body)[\\s=]+" +
+        "|\\bmachine\\s+\\S{1,200}\\s+login\\s+\\S{1,200}\\s+password\\s+" +
         // echo 'password' | sudo -S …: what is piped into a command that reads a password from its input
         "|\\becho\\s+(?:-n\\s+)?(?=[^|\\n]{6,200}\\|\\s*(?:sudo\\b(?:\\s+-[A-Za-z]+){0,4}\\s+(?:-[A-Za-z]*S\\b|--stdin\\b)|(?:sudo\\s+)?[\\w./-]{1,60}\\s[^|;&\\n]{0,200}?(?:--password-stdin|--with-token)\\b))" +
         ")\\\\?[\"']?([^\\s\"'`$\\\\<]{6,})",
       "gm",
     ),
     // a password flag, or what echo is piped into
-    gate: /mysql|mariadb|redis-cli|sshpass|docker\s+login|--password|aws\s+configure\s+set|--from-literal|--with-token|sudo\s+-/,
+    gate: /mysql|mariadb|redis-cli|sshpass|docker\s+login|--password|aws\s+configure\s+set|--from-literal|--with-token|sudo\s+-|gh\s+secret\s+set|machine\s/,
     group: 1,
     accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value) && !FILL_IN.test(value),
   },
   {
     // A key in the query string of a URL ends up in logs, histories and
     // transcripts. Only parameter names that say "this is a credential", and
-    // only inside an http(s) URL; the distance from the scheme is bounded. The link that
+    // only inside an http(s) or JDBC URL; the distance from the scheme is bounded. The link that
     // Firebase makes for a file is how an app shows it, and opens that one file.
     id: "url-query-secret",
     description: "Secret in the query string of a URL",
     regex:
-      /\bhttps?:\/\/(?!firebasestorage\.googleapis\.com\/v0\/b\/[^\s"'<>`\\?]{1,300}\?alt=media&token=)[^\s"'<>`\\]{1,300}?[?&](?:api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|token|secret|password|passwd)=([A-Za-z0-9._~+%-]{16,})/gi,
+      /\b(?:https?|jdbc:[a-z\d:]{2,30}):\/\/(?!firebasestorage\.googleapis\.com\/v0\/b\/[^\s"'<>`\\?]{1,300}\?alt=media&token=)[^\s"'<>`\\]{1,300}?[?&](?:api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|token|secret|password|passwd)=([A-Za-z0-9._~+%-]{16,})/gi,
     group: 1,
   },
   {
@@ -522,6 +535,29 @@ export const SECRET_RULES: readonly SecretRule[] = [
     group: 2,
     // the word itself, as documentation writes it: scheme://user:password@host
     accept: (value) => !CAPITALS.test(value) && !BARE_WORD.test(value) && !SHELL_VARIABLE.test(value) && !FILL_IN.test(value),
+  },
+  {
+    // ADO.NET, ODBC and Azure: `Server=…;User Id=sa;Password=…;`. The word alone is not enough,
+    // another `Name=value` has to stand next to it, with a semicolon between the two.
+    id: "connection-password",
+    description: "Password in a connection string",
+    regex:
+      /(?:;\s{0,4}(?:password|pwd|sharedaccesskey)|(?<![\w;.$-])(?:password|pwd)(?=\s?=[^;\n"'`]{8,128};\s?[a-z][a-z ]{1,30}=))\s?=\s?([^\s"'`;<>{}\\]{8,128})(?=[\s"'`;\\]|$)/gi,
+    gate: /(?:password|pwd|sharedaccesskey)\s?=/i,
+    group: 1,
+    // `password=decrypt(input);` is code
+    accept: (value) => isEnvSecret(value) && !FILL_IN.test(value) && !/^[a-z_][\w.]*\([^()]*\)$/i.test(value),
+  },
+  {
+    // The name and the value apart: an environment variable in a Kubernetes manifest or a task
+    // definition, a setting in a web.config or a settings.xml.
+    id: "named-secret",
+    description: "Hard-coded secret in a name and value pair",
+    regex: new RegExp(`(?:${NAME_AND_VALUE}|${XML_ELEMENT})([^\\s"'\x60<>{}\\\\]{12,512})(?=[\\s"'\x60<}\\\\]|$)`, "gi"),
+    gate: /\bvalue["']?\s{0,8}[:=]|>[^\s"'\x60<>{}\\]{12}/i,
+    pair: /^[\s+-]{0,200}(?:\d{1,6}\u2192[\s+]{0,200})?["']?value["']?\s{0,8}[:=]/i,
+    group: 1,
+    accept: (value, match) => isEnvSecret(value) && !isPageToken(match),
   },
   {
     // Backticks quote a template string in code but also any word in Markdown
@@ -544,12 +580,13 @@ export const SECRET_RULES: readonly SecretRule[] = [
     regex: new RegExp(
       // "-" before the name is a flag (-DAPI_KEY=…), at the start of a line it is a line that a diff removes
       "(?:(?<![\\w$.?&%{-])|(?<=\\\\[nrt]|^-))" +
-        `(?=[A-Z0-9_]{0,64}(?:(?:API|_)KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=)` +
+        `(?=[A-Z0-9_]{0,64}(?:(?:API|_)KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?[= ])` +
         "(?![A-Z0-9_]{0,64}(?:PUBLIC|PUB|PUBLISHABLE|SITE|CACHE|SORT|PRIMARY|FOREIGN|PARTITION|IDEMPOTENCY)_)" +
-        "[A-Z][A-Z0-9_]{0,96}=(?!=)(?=([^\\s\"'`\\\\<>;|()]{12,}))\\1(?!\\()",
+        // csh, fish and a Dockerfile put a space between the two: `setenv X …`, `set -gx X …`, `ENV X …`
+        "[A-Z][A-Z0-9_]{0,96}(?:=(?!=)|(?<=\\b(?:setenv|set -[A-Za-z]{1,4}|ENV) [A-Z0-9_]{1,97}) {1,4}[\"']?)(?=([^\\s\"'`\\\\<>;|()]{12,}))\\1(?!\\()",
       "gm",
     ),
-    gate: new RegExp(`(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=`),
+    gate: new RegExp(`(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASSPHRASE|_PWD)(?:_(?:${ENV_NAME_ENDINGS}))?=|\\b(?:setenv|set -[A-Za-z]{1,4}|ENV) [A-Z]`),
     group: 1,
     accept: isEnvSecret,
   },
@@ -605,12 +642,17 @@ function isSuppressed(rule: SecretRule, value: string): boolean {
   return matchesAllowPatterns(value, rule.allow);
 }
 
-/** SHA-256 of the key of the storage emulator's devstoreaccount1 account, which Microsoft publishes. */
-const AZURE_EMULATOR_KEY_SHA256 = "0011cc25eb4320717494d2703e8cba85743e71b500283c21c8b88147992f9059";
+/** SHA-256 of the two keys that Microsoft publishes, each the same on every computer. */
+const AZURE_EMULATOR_KEYS_SHA256 = new Set([
+  // the devstoreaccount1 account of the storage emulator (Azurite)
+  "0011cc25eb4320717494d2703e8cba85743e71b500283c21c8b88147992f9059",
+  // https://learn.microsoft.com/en-us/azure/cosmos-db/emulator
+  "aa6547439583c3a275d4542a0df6c1ad6a863971be9f2a2220f027cc02aef615",
+]);
 
-/** True for the public key of the storage emulator (Azurite), which is not a secret. */
+/** True for the public key of the storage emulator or the Cosmos DB emulator, which is not a secret. */
 function isAzureEmulatorKey(value: string): boolean {
-  return createHash("sha256").update(value).digest("hex") === AZURE_EMULATOR_KEY_SHA256;
+  return value.length === 88 && AZURE_EMULATOR_KEYS_SHA256.has(createHash("sha256").update(value).digest("hex"));
 }
 
 /** Pairs that documentation uses for HTTP Basic; the first is the example of RFC 7617. */
@@ -661,6 +703,18 @@ function isEnvSecret(value: string): boolean {
   if (!/[A-Za-z]/.test(value) || !/\d/.test(value)) return false;
   if (/^(?:[${[]|%\w+%|arn:|[a-z][a-z0-9+.-]{0,31}:\/\/)/i.test(value)) return false;
   return !TYPED_SAMPLE.test(value) && !WORDS_VALUE.test(value) && !isMember(value) && !looksLikeReference(value);
+}
+
+/**
+ * True when the name says that the value is not a secret or is made for one page or request: a form
+ * field such as `name="authenticity_token"`, a key that is public, the place in a list. Most pairs
+ * with the lone name `token` are a form field too.
+ */
+function isPageToken(match: string): boolean {
+  const pair = /^(?:name|key)["']?\s*[:=]\s*["']?([\w.:-]+)|\bname=["']([\w.:-]+)/i.exec(match);
+  const name = pair?.[1] ?? pair?.[2] ?? /^<([\w.:-]+)/.exec(match)?.[1] ?? "";
+  if (/public|publishable|csrf|xsrf|authenticity|verification|(?<![a-z])(?:form|next|page|sync|continuation)[_.-]?token/i.test(name)) return true;
+  return pair !== null && /^_?token$/.test(name);
 }
 
 /** A value that code reads from an object: `stripe3DSData.paymentIntent.clientSecret`. */
@@ -977,6 +1031,7 @@ function scanLines(
   const lines = text.split(/\r\n|\r|\n/);
   // base64 that `base64` wrapped over several lines: decoded as one text, reported on its first line
   const wrapped64 = decode && decode.depth > 0 ? wrappedBase64(lines) : null;
+  const pairs = rules.filter((rule) => rule.pair);
   const skip = (i: number) =>
     honorMarkers && (hasAllowMarker(lines[i]!) || (i > 0 && NEXT_LINE_ALLOW.test(lines[i - 1]!)));
   for (let i = 0; i < lines.length; i++) {
@@ -998,12 +1053,12 @@ function scanLines(
         ...(rule.rotate ? { rotate: rule.rotate } : {}),
       });
     };
-    const scan = (text: string, note = "", end?: number) => {
-      for (const rule of rules) {
+    const scan = (text: string, note = "", end?: number, only = rules) => {
+      for (const rule of only) {
         for (const m of matchesOf(rule, text, () => (pieces = true))) {
           const secret = m[rule.group ?? 0] ?? m[0];
-          if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
-          if (rule.accept && !rule.accept(secret)) continue;
+          if (rule.group !== undefined && (looksLikePlaceholder(secret) || isAzureEmulatorKey(secret))) continue;
+          if (rule.accept && !rule.accept(secret, m[0])) continue;
           // only the catch-all rule reads a path or a variable name as "not a secret";
           // a value matched by its own format (an AWS secret key may start with "/") is one
           if (rule.id === "generic-secret" && (looksLikeReference(secret) || looksLikeDigestOrId(m[0], secret) || looksLikeText(m[0], secret, text.slice(Math.max(0, m.index! - 60), m.index)))) continue;
@@ -1018,6 +1073,8 @@ function scanLines(
       }
     };
     scan(line);
+    const above = i > 0 ? pairs.filter((rule) => rule.pair!.test(line)) : [];
+    if (above.length) scan(`${lines[i - 1]!.slice(-300)}\n${line}`, "", undefined, above);
     const plain = plainForm(line);
     if (plain !== line) {
       // the same secret in its decoded spelling is not a second finding

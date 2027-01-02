@@ -665,7 +665,8 @@ the three MySQL clients, `kubectl --from-literal` for a name that contains
 `password`, `secret`, `token` or `api_key`, and `aws configure set
 aws_secret_access_key`. It also finds one that is piped in:
 `echo '…' | sudo -S`, or into a command with `--password-stdin` or
-`--with-token`. `api-key-header`
+`--with-token`. `gh secret set NAME --body …` and a `.netrc` line in a script
+(`machine … login … password …`) count as well. `api-key-header`
 finds the value of an `X-API-Key` header. A shell variable (`-p "$PASSWORD"`)
 and `--password-stdin` by itself are not findings. For the short flags (`-p` of the MySQL
 clients, `-a` of `redis-cli`) the name has to be the command itself: at the
@@ -698,7 +699,18 @@ is its own password on this computer (`postgres:postgres@localhost`).
 (`password: …`, `client_secret = …`). The value needs 16 characters, a letter and a
 digit, and words with a number are not one.
 
-`env-secret` finds a value without quotes, as in a `.env` file, an `export` or
+`named-secret` finds a value that stands apart from its name: `name: DB_PASSWORD`
+with `value: …` next to it or on the line below (a Kubernetes manifest, the
+environment of a container), `<add key="ApiKey" value="…"/>`, `<password>…</password>`
+and `<string name="api_key">…</string>`. The value needs 12 characters, with a letter
+and a digit. The hidden fields of a web form (`authenticity_token`) are not findings.
+
+`connection-password` finds `Password=…`, `Pwd=…` and `SharedAccessKey=…` in a
+connection string (`Server=…;User Id=sa;Password=…;`), 8 characters or more, with a
+letter and a digit.
+
+`env-secret` finds a value without quotes, as in a `.env` file, an `export`,
+`setenv DB_PASSWORD …`, `set -gx DB_PASSWORD …`, `ENV DB_PASSWORD …` or
 `docker run -e DB_PASSWORD=…`. The name is in capitals and ends in `_KEY`,
 `APIKEY`, `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `PASSPHRASE` or `_PWD`, where
 an ending such as `_PROD`, `_OLD`, `_BASE` or `_2` may follow. The value has 12
@@ -708,7 +720,7 @@ path, a URL, a function call, an example (`abc123…`, `whsec_…` cut short wit
 value is public or only an identifier (`VAPID_PUBLIC_KEY`, `CACHE_KEY`). A
 password made only of letters, or of words and a number, is therefore missed.
 
-`url-query-secret` finds a credential in the query string of an `http(s)` URL
+`url-query-secret` finds a credential in the query string of an `http(s)` or JDBC URL
 (`?api_key=…`, `access_token`, `auth_token`, `client_secret`, `token`,
 `secret`, `password`), 16 characters or more. The download link that Firebase makes
 for a file (`?alt=media&token=…`) is not one. Other parameter names
