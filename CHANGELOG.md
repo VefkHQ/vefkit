@@ -153,6 +153,11 @@ release notes can credit its author.
 - `generic-secret` also reads `token := "…"` (Go), `'password' => '…'` (PHP, Ruby),
   `token: String = "…"` (a declared type) and `define('DB_PASSWORD', '…')`. There the
   value needs two digits, because code gives many constants a name in that way.
+- Claude Code pages were missing what you typed while Claude was still working: Claude
+  Code saves such a message in another kind of record. It now stands in its place in
+  the conversation. So do messages from other sessions, in the form newer versions
+  write, and messages from subagents that run in the background, shortened like a tool
+  result. A page that only gains messages is not reported as changed.
 - `env-secret` finds a value in a line that a diff removes (`-DB_PASSWORD=…`).
 - The secret scan finds a value right after an escape: at the start of a line inside a
   JSON string (`"…\nghp_…"`), after `%0A`, after `=3D` in an e-mail and in colored

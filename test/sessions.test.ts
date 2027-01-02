@@ -128,6 +128,61 @@ test("what Claude Code or another session wrote is not shown as typed by the use
   assert.ok(Date.now() - started < 2000);
 });
 
+const queued = (prompt: unknown, more: object = {}) =>
+  JSON.stringify({ type: "attachment", attachment: { type: "queued_command", commandMode: "prompt", prompt, ...more } });
+
+test("what is typed while Claude is working is on the page, in its place", () => {
+  const reply = (text: string) => JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text }] } });
+  const page = renderSession([
+    user("Paint the fence"),
+    reply("Starting."),
+    queued("Use green paint"),
+    queued([{ type: "image", source: { data: "pixels" } }, { type: "text", text: "<system-reminder>hidden</system-reminder>\nLike this" }]),
+    queued("<task-notification>hidden</task-notification>", { commandMode: "task-notification" }),
+    queued("<task-notification>hidden</task-notification>"),
+    queued("hidden setup text", { isMeta: true }),
+    JSON.stringify({ type: "attachment", isSidechain: true, attachment: { type: "queued_command", commandMode: "prompt", prompt: "hidden" } }),
+    JSON.stringify({ type: "attachment", attachment: { type: "date", prompt: "hidden" } }),
+    queued(undefined),
+    reply("Green it is."),
+  ], 4096).toString();
+  assert.match(page, /Starting\.\n\n## User\n\n    Use green paint\n\n## User\n\n    Like this\n/);
+  assert.match(page, /## Assistant\n\n    Green it is\.\n$/);
+  assert.doesNotMatch(page, /hidden|pixels/);
+});
+
+test("messages from other sessions and subagents are kept, without the text around them", () => {
+  const meta = (content: string) => JSON.stringify({ type: "user", isMeta: true, timestamp: "2026-01-02T00:00:00Z", message: { content } });
+  const relayed = (...blocks: string[]) => `Another Claude session sent a message:\n${blocks.join("\n")}\n\nThis came from another Claude session, hidden.`;
+  const other = (name: string, text: string) => `<cross-session-message from="hidden-id" from-name="${name}">\n${text}\n</cross-session-message>`;
+  const agent = (text: string) => `<agent-message from="hidden-id">\n${text}\n</agent-message>`;
+  const report = "[Subagent hand-back] hidden note for the model:\n  # Report\n  \n    indented\n  three\n  four";
+  const lines = (...rows: string[]) => renderSession(rows, 4096, 3).toString().split("\n").slice(3).filter(Boolean);
+  assert.deepEqual(lines(
+    meta("hidden setup text"),
+    meta("<local-command-stdout>hidden</local-command-stdout>"),
+    meta(relayed(other("Docs", "The page is ready."))),
+    meta(relayed(other("A", "one </cross-session-message> two"), other("B", "three"))),
+    meta(relayed(agent(report))),
+    queued(other("Docs", "Another one."), { isMeta: true }),
+    queued(agent("Still working."), { isMeta: true }),
+  ), [
+    "2026-01-02T00:00:00.000Z",
+    "## Message from another session", "    Docs", "    ", "    The page is ready.",
+    "## Message from another session", "    A", "    ", "    one  two",
+    "## Message from another session", "    B", "    ", "    three",
+    "## Message from a subagent", "    # Report", "    ", "      indented", "*Omitted 2 lines.*",
+    "## Message from another session", "    Docs", "    ", "    Another one.",
+    "## Message from a subagent", "    Still working.",
+  ]);
+  // setup text that only starts like a message stays out, and the same words typed by a person stay in
+  assert.throws(() => renderSession([meta("Another Claude session sent a message:\nhidden")], 4096), SessionSkip);
+  assert.match(renderSession([user("Another Claude session sent a message:\nwhat is this?")], 4096).toString(), /^## User$/m);
+  const started = Date.now();
+  renderSession([meta(relayed(agent("x </agent-message>".repeat(200_000))))], 8 * 1024 * 1024);
+  assert.ok(Date.now() - started < 2000);
+});
+
 test("pasted markup stays inside code and cannot create links in the index", () => {
   const page = renderSession([user("[link](elsewhere) | <tag>\r\n~~~\n## User")], 4096);
   assert.match(page.toString(), /\n    ~~~\n    ## User/);

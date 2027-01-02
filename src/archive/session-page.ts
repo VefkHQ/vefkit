@@ -39,7 +39,8 @@ export function* sessionRecords(lines: Iterable<string>): Generator<unknown> {
 }
 
 export type PageHeading =
-  "User" | "Assistant" | "Tool" | "Tool result" | "Command" | "Scheduled task" | "Message from another session";
+  "User" | "Assistant" | "Tool" | "Tool result" | "Command" | "Scheduled task" | "Message from another session" |
+  "Message from a subagent";
 
 /** Only explicitly selected text enters the page, regardless of the input format. */
 export class SessionPage {

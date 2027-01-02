@@ -98,7 +98,46 @@ const NOTICE_TAGS = ["local-command-stdout", "local-command-stderr", "local-comm
 const SHELL_TAGS = ["bash-input", "bash-stdout", "bash-stderr"];
 const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/;
 // One block with attributes around text that is worth keeping, but that the person did not type here.
-const SENT = /^<(scheduled-task|cross-session-message)((?: [\w-]{1,40}="[^"]{0,1000}")*)>/;
+const SENT = /^<(scheduled-task|cross-session-message|agent-message)((?: [\w-]{1,40}="[^"]{0,1000}")*)>/;
+
+// Written in front of messages from other sessions and subagents; an explanation for the model follows the last one.
+const RELAYED = "Another Claude session sent a message:\n";
+const NEXT_SENT = /<\/(?:cross-session|agent)-message>\s*(?=<(?:cross-session|agent)-message from=")/;
+// The first line of a subagent's report explains the report to the model; the report itself is indented.
+const HAND_BACK = /^\[Subagent hand-back\][^\n]*\n/;
+
+type HarnessRecord = { heading: PageHeading; text: string };
+
+const SENT_HEADINGS: Record<string, PageHeading> = {
+  "scheduled-task": "Scheduled task",
+  "cross-session-message": "Message from another session",
+  "agent-message": "Message from a subagent",
+};
+
+/** One block from `SENT`. The closing tag has to be the end of the text: what follows it was typed. */
+function sentBlock(block: string): HarnessRecord | null {
+  const sent = SENT.exec(block);
+  if (!sent) return null;
+  const close = `</${sent[1]}>`;
+  if (block.indexOf(close) !== block.length - close.length) return null;
+  const name = / (?:from-)?name="([^"]+)"/.exec(sent[2]!)?.[1];
+  let body = block.slice(sent[0].length, -close.length).trim();
+  if (sent[1] === "agent-message" && HAND_BACK.test(body)) body = body.replace(HAND_BACK, "").replace(/^ {2}/gm, "");
+  return { heading: SENT_HEADINGS[sent[1]!]!, text: name ? `${name}\n\n${body}` : body };
+}
+
+/** The messages in a record that Claude Code wrote to pass them on, or null for any other text. */
+function relayedMessages(text: string): HarnessRecord[] | null {
+  if (!text.startsWith(RELAYED)) return null;
+  const rest = text.slice(RELAYED.length).trimStart();
+  const end = Math.max(rest.lastIndexOf("</cross-session-message>"), rest.lastIndexOf("</agent-message>"));
+  if (end < 0) return null;
+  const records = rest.slice(0, end).split(NEXT_SENT).map((part) => {
+    const sent = SENT.exec(part);
+    return sent && sentBlock(`${sent[0]}${part.slice(sent[0].length).replaceAll(`</${sent[1]}>`, "")}</${sent[1]}>`);
+  });
+  return records.every((record) => record !== null) ? records : null;
+}
 
 /**
  * Reads a message that consists of nothing but closed `<tag>…</tag>` blocks
@@ -127,30 +166,23 @@ function onlyBlocks(text: string, tags: readonly string[]): Map<string, string> 
  * Claude Code writes slash commands, local command output and background task
  * notices as user records. None of them is something the user typed as a
  * prompt: a command becomes one line under its own heading, the prompt of a
- * scheduled task and a message from another session get theirs, the rest is left out.
+ * scheduled task and a message from another session or a subagent get theirs, the
+ * rest is left out. Returns null for what was typed.
  */
-function harnessRecord(text: string): { heading: PageHeading; text: string } | "skip" | null {
+function harnessRecord(text: string): HarnessRecord[] | null {
   const command = onlyBlocks(text, COMMAND_TAGS);
   if (command?.has("command-name")) {
     const name = command.get("command-name")!.trim();
     const args = (command.get("command-args") ?? "").trim().replace(/\s+/g, " ");
-    return { heading: "Command", text: args ? `${name} ${args}` : name };
+    return [{ heading: "Command", text: args ? `${name} ${args}` : name }];
   }
   const shell = onlyBlocks(text, SHELL_TAGS)?.get("bash-input")?.trim();
-  if (shell) return { heading: "Command", text: `! ${shell}` };
+  if (shell) return [{ heading: "Command", text: `! ${shell}` }];
   const block = text.trim();
-  if (INTERRUPTED.test(block)) return "skip";
-  const sent = SENT.exec(block);
-  // the closing tag has to be the end of the message: text after it was typed
-  if (sent && block.indexOf(`</${sent[1]}>`) === block.length - sent[1]!.length - 3) {
-    const name = / (?:from-)?name="([^"]+)"/.exec(sent[2]!)?.[1];
-    const body = block.slice(sent[0].length, -(sent[1]!.length + 3)).trim();
-    return {
-      heading: sent[1] === "scheduled-task" ? "Scheduled task" : "Message from another session",
-      text: name ? `${name}\n\n${body}` : body,
-    };
-  }
-  return onlyBlocks(text, NOTICE_TAGS) ? "skip" : null;
+  if (INTERRUPTED.test(block)) return [];
+  const sent = sentBlock(block);
+  if (sent) return [sent];
+  return relayedMessages(block) ?? (onlyBlocks(text, NOTICE_TAGS) ? [] : null);
 }
 
 /** The text of a user turn on a page, or "" when Claude Code or another session wrote it. */
@@ -159,22 +191,39 @@ export const typedInClaude = (text: string) => (harnessRecord(text) ? "" : text)
 /** Pure conversion. Only explicitly supported content blocks enter the document. */
 export function renderSession(lines: Iterable<string>, maxBytes: number, toolResultLines = 20): Buffer {
   const page = new SessionPage("claude-code", maxBytes);
+  const excerpt = (text: string): [text: string, note: string] => {
+    const rows = text ? text.split("\n") : [];
+    const omitted = rows.length - toolResultLines;
+    return [rows.slice(0, toolResultLines).join("\n"), omitted > 0 ? `*Omitted ${omitted} ${omitted === 1 ? "line" : "lines"}.*` : ""];
+  };
   for (const row of sessionRecords(lines)) {
-    if (!isRecord(row) || row.isMeta || row.isCompactSummary || row.isSidechain) continue;
-    if ((row.type !== "user" && row.type !== "assistant") || !isRecord(row.message)) continue;
-    if (typeof row.timestamp === "string") page.start(row.timestamp);
-    const role = row.type === "user" ? "User" : "Assistant";
-    const content = row.message.content;
-    const synthetic = row.message.model === "<synthetic>";
+    if (!isRecord(row) || row.isCompactSummary || row.isSidechain) continue;
+    // What is typed while Claude is working is only saved as an attachment.
+    const queued = row.type === "attachment" && isRecord(row.attachment) && row.attachment.type === "queued_command" &&
+      row.attachment.commandMode === "prompt" ? row.attachment : undefined;
+    const message = queued ? { content: queued.prompt } : row.message;
+    if ((!queued && row.type !== "user" && row.type !== "assistant") || !isRecord(message)) continue;
+    const role = row.type === "assistant" ? "Assistant" : "User";
+    // Setup text for the model is marked as meta, and so are messages from other sessions, which are kept.
+    const meta = !!(row.isMeta || queued?.isMeta);
+    if (meta && role === "Assistant") continue;
+    if (!meta && typeof row.timestamp === "string") page.start(row.timestamp);
+    const content = message.content;
+    const synthetic = message.model === "<synthetic>";
     const say = (raw: string) => {
       // Claude Code writes this reply itself when a turn needs no answer
       if (role !== "User") return synthetic && raw === "No response requested." ? undefined : page.append(role, raw);
       const text = withoutReminders(raw);
       const harness = harnessRecord(text);
-      if (harness === "skip") return;
-      // its own heading, so a session that starts with /clear is not titled "/clear" in the index
-      if (harness) return page.append(harness.heading, harness.text);
-      page.append(role, text);
+      if (!harness) return meta ? undefined : page.append(role, text);
+      for (const record of harness) {
+        const agent = record.heading === "Message from a subagent";
+        if (meta && !agent && record.heading !== "Message from another session") continue;
+        if (typeof row.timestamp === "string") page.start(row.timestamp);
+        // its own heading, so a session that starts with /clear is not titled "/clear" in the index
+        if (agent) page.append(record.heading, ...excerpt(record.text));
+        else page.append(record.heading, record.text);
+      }
     };
     if (typeof content === "string") say(content);
     if (!Array.isArray(content)) continue;
@@ -183,13 +232,10 @@ export function renderSession(lines: Iterable<string>, maxBytes: number, toolRes
     for (const block of content as unknown[]) {
       if (!isRecord(block)) continue;
       if (block.type === "text" && typeof block.text === "string") say(block.text);
+      if (meta) continue;
       if (block.type === "tool_use" && typeof block.name === "string") page.append("Tool", block.name);
       if (block.type === "tool_result") {
-        const text = resultText(block.content).replace(/\r\n?/g, "\n").replace(/\n$/, "");
-        const rows = text ? text.split("\n") : [];
-        const omitted = rows.length - toolResultLines;
-        const note = omitted > 0 ? `*Omitted ${omitted} ${omitted === 1 ? "line" : "lines"}.*` : "";
-        page.append("Tool result", rows.slice(0, toolResultLines).join("\n"), note);
+        page.append("Tool result", ...excerpt(resultText(block.content).replace(/\r\n?/g, "\n").replace(/\n$/, "")));
       }
     }
   }
