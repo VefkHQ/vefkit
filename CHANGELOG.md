@@ -145,6 +145,11 @@ release notes can credit its author.
 
 ### Fixed
 
+- `vefkit archive --pull` works on the second of two machines that cloned the same
+  empty repository. It said that there was no upstream, and the push was rejected.
+- When a push is rejected because another machine pushed first, the message says to
+  run `vefkit archive --pull --push`. The note on `"mirror": true` after a pull
+  appears only when the run deletes something.
 - `vefkit archive` no longer deletes a whole target folder when its source is
   empty, as with a disk that is not connected or a folder that is not synced yet.
   With the default `"mirror": true` such a run removed every file. It now keeps them

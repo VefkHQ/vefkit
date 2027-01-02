@@ -59,6 +59,26 @@ export function upstream(repo: string): string | null {
   }
 }
 
+/**
+ * `upstream`, after a fetch when the branch is set to follow one that this
+ * repository has not seen yet. That is the second machine of two that cloned
+ * the same empty repository, once the first one has pushed.
+ */
+export function findUpstream(repo: string): string | null {
+  const known = upstream(repo);
+  if (known) return known;
+  let remote: string;
+  try {
+    const branch = git(repo, ["symbolic-ref", "--short", "HEAD"]).trim();
+    git(repo, ["config", "--get", `branch.${branch}.merge`]);
+    remote = git(repo, ["config", "--get", `branch.${branch}.remote`]).trim();
+  } catch {
+    return null; // detached HEAD, or a branch that follows nothing
+  }
+  git(repo, ["fetch", "--", remote]);
+  return upstream(repo);
+}
+
 /** The branch HEAD is on, or null when HEAD is detached (or `repo` is not a git repo). */
 export function currentBranch(repo: string): string | null {
   try {
@@ -358,7 +378,11 @@ function remoteForHint(repo: string): string {
 }
 
 /** Runs only after a failed push. Says what to type; never runs git remote add or push -u itself. */
-function explainPushFailure(repo: string): string {
+function explainPushFailure(repo: string, output: string): string {
+  // git's own words: another machine pushed first
+  if (/\((?:fetch first|non-fast-forward)\)/.test(output)) {
+    return `the remote has commits that are not here yet. Bring them in and push again: vefkit archive --pull --push. ${SAVED}`;
+  }
   if (git(repo, ["remote"]).trim() === "") {
     return `no remote is configured. Add one with: git remote add origin <url>. ${SAVED}`;
   }
@@ -382,5 +406,5 @@ export function push(repo: string): void {
   const stderr = redactText((result.stderr ?? "").trim());
   if (stdout) console.log(stdout);
   if (stderr) console.error(stderr);
-  if (result.status !== 0) throw new GitError(explainPushFailure(repo));
+  if (result.status !== 0) throw new GitError(explainPushFailure(repo, stderr));
 }

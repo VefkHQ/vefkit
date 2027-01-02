@@ -68,3 +68,50 @@ test("a commit on a detached HEAD is called out, also with --quiet", (t) => {
   // nothing was committed this time
   assert.ok(!archive().lines.some((line) => line.includes("detached")));
 });
+
+/** Two machines that cloned the same repository while it was empty, each with a folder of its own. */
+function emptyHub(t: TestContext) {
+  const root = mkdtempSync(path.join(tmpdir(), "vefkit-hub-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  git("init", "-q", "--bare", "-b", "main", "hub.git");
+  return ["a", "b"].map((name) => {
+    const src = path.join(root, `source-${name}`);
+    mkdirSync(src);
+    writeFileSync(path.join(src, `${name}.md`), name);
+    git("clone", "-q", "hub.git", name);
+    const config = parseArchiveConfig({ sources: [{ from: src, to: name }] }, path.join(root, name), root, {});
+    return {
+      src,
+      archive: (options: object) => {
+        const lines: string[] = [];
+        runArchive(config, options, (line) => lines.push(line));
+        return lines.join("\n");
+      },
+      files: () => git("-C", name, "ls-files"),
+      subjects: () => git("-C", "hub.git", "log", "--format=%s", "main").split("\n"),
+    };
+  }) as [Machine, Machine];
+}
+interface Machine { src: string; archive: (options: object) => string; files: () => string; subjects: () => string[] }
+
+test("the second machine that cloned an empty repository can pull and push", (t) => {
+  const [a, b] = emptyHub(t);
+  // the remote is still empty: nothing to pull, and the push makes the branch
+  assert.match(a.archive({ pull: true, push: true }), /no upstream; skipping[^]*✓ pushed/);
+  // nothing was ever pulled on b, where the branch already follows origin/main
+  const first = b.archive({ pull: true, push: true });
+  assert.match(first, /✓ pulled[^]*✓ pushed/);
+  assert.doesNotMatch(first, /"mirror"/, "each machine has its own folder, so nothing is removed");
+  assert.equal(b.files(), "a/a.md\nb/b.md");
+  assert.equal(b.subjects().length, 2);
+});
+
+test("a push that another machine came before says to pull", (t) => {
+  const [a, b] = emptyHub(t);
+  a.archive({ push: true });
+  assert.throws(() => b.archive({ push: true }), /the remote has commits that are not here yet\. Bring them in and push again: vefkit archive --pull --push\. Any commit from this run is saved locally/);
+  // and that is what works, with the commit that stayed here
+  assert.match(b.archive({ pull: true, push: true }), /✓ pulled[^]*No changes to commit[^]*✓ pushed/);
+  assert.deepEqual(b.subjects(), ["b: sync 1 file (+1 ~0 -0)", "a: sync 1 file (+1 ~0 -0)"]);
+});

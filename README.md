@@ -1651,7 +1651,8 @@ stay listed when they share one `INDEX.md`.
 `--pull` runs `git pull --rebase` in the archive repo **before** the plan, so
 the plan and mirror mode see the files the first machine added. If the repo has
 no upstream, vefkit says so and continues. `--dry-run --pull` only says that it
-would pull. If the working tree has uncommitted changes in the folders vefkit
+would pull. Two machines may both clone a new, empty repository: the second one
+finds the first one's branch on its first `--pull`. If the working tree has uncommitted changes in the folders vefkit
 archives, or the rebase stops on a conflict, vefkit aborts the rebase, changes
 nothing and exits `3` with a message naming the repo and what to do: commit or
 stash those changes, or resolve the rebase by hand, then retry. Without the
@@ -1660,7 +1661,7 @@ flag nothing is pulled.
 **Mirror mode caveat.** With the default `"mirror": true`, a file that exists
 only on the other machine is in the archive after the pull but not in this
 machine's source folders, so mirror mode plans to **delete** it. vefkit prints
-a warning when `--pull` is combined with mirror mode. To keep both machines'
+a warning when a run with `--pull` deletes files in mirror mode. To keep both machines'
 files, either set `"mirror": false` when they archive the same source folders,
 or give each machine its own `"to"` folder (for example `notes/laptop` and
 `notes/desktop`) so mirror mode only manages files that machine owns.

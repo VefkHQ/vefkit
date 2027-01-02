@@ -384,7 +384,13 @@ function* archiveSteps(
               "\n  commit or stash them, then retry: vefkit archive --pull",
           );
         }
-        if (!git.upstream(config.repo)) {
+        let upstream: string | null;
+        try {
+          upstream = git.findUpstream(config.repo);
+        } catch (err) {
+          throw new git.GitError(`git fetch failed in ${config.repo}: ${(err as Error).message}\n  Nothing was changed.`);
+        }
+        if (!upstream) {
           log(`! archive repo ${config.repo} has no upstream; skipping git pull --rebase.`);
         } else {
           try {
@@ -442,7 +448,7 @@ function* archiveRepo(
 ): Steps<ArchiveResult> {
   const result: ArchiveResult = { status: "no-changes", plans, secrets: [], allowed: [], unscanned: [], suppressed: 0, pushed: false };
   if (options.dryRun) log("Dry run: nothing will be copied, committed or pushed.");
-  if (pulled && config.mirror) {
+  if (pulled && config.mirror && (options.dryRun || plans.some((plan) => plan.remove.length))) {
     log('! "mirror": true removes files that exist only on the other machine; use "mirror": false or per-machine "to" folders (see README "Two machines").');
   }
   // 0. A file or folder name is committed too. Check the names first, so the
